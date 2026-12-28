@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070a18">
+<title>Выживший · Разлом</title>
+<link rel="icon" href="art/ship_04.webp"><link rel="preload" href="art/cover.webp" as="image">
+<link rel="stylesheet" href="flight.css">
+</head>
+<body>
+<main id="stage">
+<canvas id="space" aria-label="Поле боя"></canvas>
+<section id="menu">
+ <div class="poster"></div><div class="stars"></div>
+ <div class="intro">
+  <div class="episode"><i></i>Эпизод 01 <span></span> Разлом</div>
+  <h1>Выживший</h1>
+  <p>Крейсер заблокировал врата. Прорвитесь к&nbsp;кольцу и откройте путь домой.</p>
+  <div class="row"><button id="launch" class="prime"><span class="play"></span><span id="launchText">Начать вылет</span></button><button id="mode" class="soft"></button></div>
+  <button id="fresh" class="under" hidden>Новый вылет</button>
+ </div>
+ <div class="foot"><button id="help" class="flat"><span data-icon="stick"></span>Управление</button><button id="log" class="flat"><span data-icon="award"></span>Журнал</button></div>
+</section>
+<div id="hud" hidden>
+ <div class="shipstats"><div class="shipmark"><img src="art/ship_04.webp" alt=""></div>
+  <div class="bars"><div><span data-icon="shield"></span><i><em id="shield"></em></i><b id="sv"></b></div><div><span data-icon="heart"></span><i><em id="hull"></em></i><b id="hp"></b></div></div>
+ </div>
+ <div class="objective"><div id="phase" class="micro"></div><div id="task"></div><div id="meter" hidden><div id="progress"></div></div></div>
+ <div id="cargo"><span data-icon="ore"></span><b id="ore">0</b><span id="reward"></span></div>
+ <div id="flash" role="status"></div>
+ <div id="tip"></div>
+ <div id="abilities">
+  <button id="boost" class="action"><span data-icon="bolt"></span><span class="aname">Рывок</span><kbd>Space</kbd><i></i></button>
+  <button id="pulse" class="action"><span data-icon="pulse"></span><span class="aname">Импульс</span><kbd>Q</kbd><i></i></button>
+ </div>
+ <div id="stick"><i></i></div>
+</div>
+<div class="tools"><button id="sound" class="tool" aria-label="Звук"></button><button id="full" class="tool" data-icon="expand" aria-label="На весь экран"></button><button id="pause" class="tool" data-icon="pause" aria-label="Пауза" hidden></button></div>
+<div id="shade" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
+</main>
+<script type="module" src="main.mjs"></script>
+</body></html>
