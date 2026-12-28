@@ -1,9 +1,10 @@
 import {TAU,clamp,distance,objectives,color,randomFor} from './flight.mjs'
+import {Impact} from './impact.mjs'
 import {Lens,Renderer} from './lens.mjs'
 const {cos,sin,min,max,abs,PI}=Math
 const {ice,fire,mint,gold,violet}=color
 const art={}
-export const ready=Promise.all(['sky','asteroid-realistic','world0','world1','world2','nebula-a','nebula-b'].map(async name=>{
+export const ready=Promise.all(['sky','plume','asteroid-realistic','world0','world1','world2','nebula-a','nebula-b'].map(async name=>{
  const i=new Image();i.src='art/'+name+'.webp';await i.decode();art[name]=i
 })).then(()=>true,()=>false)
 const tile=(w,h=w)=>{const a=document.createElement('canvas');a.width=w;a.height=h;return a}
@@ -61,6 +62,7 @@ export class View{
   this.reset();this.resize()
  }
  reset(){
+  this.impact=new Impact(light,ring,disk)
   this.fx=[];this.shake=0;this.red=0;this.tip=null;this.trail=[];this.bakeId=-1
   this.roll=0;this.last=null;this.clean=false
  }
@@ -68,6 +70,12 @@ export class View{
    this.w=innerWidth;this.h=innerHeight;this.dpr=min(devicePixelRatio||1,1.8,Math.sqrt((this.eco?780000:2440000)/(this.w*this.h)))
    for(let c of [this.canvas,this.render.canvas,this.back]){
     c.width=Math.round(this.w*this.dpr);c.height=Math.round(this.h*this.dpr)
+   }
+   if(this.render.cpu&&this.eco){
+     // Only lower the depth buffer resolution. The HUD stays at full density.
+     const k=min(this.dpr,Math.sqrt(295000/(this.w*this.h)))
+     this.render.canvas.width=Math.round(this.w*k)
+     this.render.canvas.height=Math.round(this.h*k)
    }
    this.bakeId=-1
  }
@@ -101,7 +109,8 @@ export class View{
   c.setTransform(this.dpr,0,0,this.dpr,0,0);c.drawImage(this.bg,0,0,w,h)
   const x=l.x*l.u-l.y*l.v,y=l.y*l.u+l.x*l.v
   const tx=x+sin(l.yaw)*540,ty=y+(1-cos(l.yaw))*230
-  for(const [a,b,v,r] of this.stars){
+  for(let i=0;i<this.stars.length;i+=this.eco?2:1){
+   const [a,b,v,r]=this.stars[i]
    let u=wrap(a*w-tx*v,w),j=wrap(b*h-ty*v,h)
    if(s.p.dash&&!this.reduce)line(c,u,j,u-(s.p.vx*l.u-s.p.vy*l.v)*v*.56,j-(s.p.vx*l.v+s.p.vy*l.u)*v*.56,'#72cef999',r)
    else {c.fillStyle=v>.27?'#dcf6ffba':'#adc6fc7a';c.fillRect(u,j,r,r)}
@@ -119,7 +128,8 @@ export class View{
   light(c,px-k*257,py-k*252,125*k,'#ffd3a4',.59)
   c.fillStyle=s.roam?'#0105160c':'#01061635';c.fillRect(0,0,w,h)
   // Dust is behind the combat layer, never a collision target.
-  for(let [a,b,v,i,r] of this.debris){
+  for(let n=0;n<this.debris.length;n+=this.eco?3:1){
+   let [a,b,v,i,r]=this.debris[n]
    let xx=wrap(a*(w+100)-tx*v+s.t*17*v,w+100)-50
    let yy=wrap(b*(h+100)-ty*v+s.t*6*v,h+100)-50
    let width=r*min(1.7,.64+.35*Math.sqrt(z))
@@ -134,9 +144,14 @@ export class View{
  }
  add(e){
    if(['note','shot','warn','beam'].includes(e.type))return
+   this.impact.add(e,this.reduce,this.eco)
+   if(e.type==='rail'){this.shake=max(this.shake,e.q*7);return}
+   if(e.type==='boom'||e.type==='rupture'||e.type==='nova'){
+      this.shake=max(this.shake,e.count>35?12:5);return
+   }
    if(e.type==='arc'){this.fx.push({...e,arc:true,life:1});return}
    if(e.type==='hurt')this.red=.3
-   if(['hurt','boom','pulse'].includes(e.type))this.shake=e.count>35?11:4
+   if(['hurt','pulse','parry'].includes(e.type))this.shake=max(this.shake,e.type==='pulse'?6:4)
    if(['pulse','boom','gate','heal','dash','hurt'].includes(e.type)){
      this.fx.push({...e,r:e.type==='pulse'?292:e.type==='gate'?166:e.count>35?174:e.type==='heal'?41:63,life:1,wave:true})
    }
@@ -189,6 +204,7 @@ export class View{
  }
  enemy(a,s){
    const c=this.c,boss=a.type==='boss',body=a.type==='relay'||a.type==='node',r=a.r,z=this.lens.scale
+   if(a.evade>s.t)for(let i=0;i<2;i++)ring(c,a.x,a.y,r+6+9*i,'#ffb371bd',1.8,.29,a.dir+PI*.74)
    const back=this.sky
    light(back,a.x,a.y,r*2.35,a.stun>0?ice:fire,.44)
    if(a.lock>0||a.beam>0){
@@ -280,13 +296,13 @@ export class View{
  draw(s,dt){
    if(!this.eco&&dt>0){
      this.slowFrames=dt>.044?(this.slowFrames||0)+1:max(0,(this.slowFrames||0)-1)
-     if(this.slowFrames>=15){this.eco=true;this.resize()}
+     if(this.slowFrames>=(this.render.cpu?7:15)){this.eco=true;this.resize()}
    }
    const c=this.c,p=s.p,w=this.w,h=this.h,l=this.lens,R=this.render
    l.update(s,w,h,dt,this.reduce?0:this.shake)
    const z=l.scale
    this.shake=max(0,this.shake-dt*27);this.red=max(0,this.red-dt)
-   this.blend=(this.blend||0)+dt*1.3;this.background(s);R.begin(l)
+   this.blend=(this.blend||0)+dt*1.3;this.background(s);R.begin(l);this.impact.lights(s,R)
    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,this.canvas.width,this.canvas.height)
    this.plane(c);this.plane(this.sky)
    const visible=(o,extra=120)=>{let [x,y]=l.screen(o.x,o.y);const b=extra*z;return x>-b&&x<w+b&&y>-b&&y<h+b}
@@ -301,13 +317,24 @@ export class View{
      c.setLineDash([6,13]);line(c,s.home.x,s.home.y,a.x,a.y,'#ff88614a',1.6);c.setLineDash([])
    }
    for(const o of s.rocks)if(visible(o)){
-     if(o.gold)light(this.sky,o.x,o.y,o.r*1.58,gold,.46)
+     if(o.gold){
+       light(this.sky,o.x,o.y,o.r*2.08,gold,.61)
+       if(!this.clean&&z<2.1&&(distance(p,o)<620||l.zoom<.58)){
+         const h=o.y-o.r-13/z
+         c.save();c.translate(o.x,h);c.rotate(PI/4);c.fillStyle='#ffbe49';c.strokeStyle='#391d0e';c.lineWidth=1.5/z
+         c.fillRect(-4.4/z,-4.4/z,8.8/z,8.8/z);c.strokeRect(-4.4/z,-4.4/z,8.8/z,8.8/z);c.restore()
+       }
+     }
+     if(o.cut)for(let j=0;j<7;j++){
+       const a=j*2.4+o.a
+       line(c,o.x,o.y,o.x+cos(a)*o.r*o.cut,o.y+sin(a)*o.r*o.cut,'#ffc156c7',2.2)
+     }
      if(o.vx){
        const v=o.vx*.7;line(this.sky,o.x,o.y,o.x-v,o.y-.32*v,'#c7dbef37',o.r*.53)
        if(!s.roam)ring(c,o.x,o.y,o.r*1.1,'#ff9b4fc7',1.6/z,.32,o.vx>0?-.69:2.45)
      }
-     const size=z*o.r,level=size>80?3:size>22?2:1
-     R.object((o.gold?'ore:':'rock:')+(o.idx%8)+':'+level,o.x,o.y,o.r,o.a+s.t*o.spin,o.a+s.t*.21,o.spin*s.t)
+     const size=z*o.r,level=size>(this.eco?110:80)?3:size>(this.eco?35:22)?2:1
+     R.object((o.gold?'ore:':'rock:')+(o.idx%8)+':'+level,o.x,o.y,o.r,o.a+s.t*o.spin,o.a+s.t*.21,o.spin*s.t,0,(o.cut||0)*.24)
    }
    if(s.ark){
      let a=s.ark
@@ -319,7 +346,7 @@ export class View{
    if(s.ally){let a=s.ally;R.object('ark',a.x,a.y,1,(a.dir||0)+PI/2);ring(c,a.x,a.y,37,'#83ffca6e',1.7)
      if(a.heal>5.6)line(c,p.x,p.y,a.x,a.y,mint,2)}
    for(let o of s.drops){
-     light(c,o.x,o.y,24,gold,.55);c.save();c.translate(o.x,o.y);c.rotate(s.t*2);c.fillStyle=gold;c.fillRect(-5,-5,10,10);c.restore()
+     light(c,o.x,o.y,29,gold,.67);R.object('shard:2',o.x,o.y,max(6,4/z),s.t*2,s.t*2.5,1.3,5)
    }
    for(let m of s.mines){ring(c,m.x,m.y,164*min(1,m.life*2),gold,2);light(c,m.x,m.y,45,gold,.9);disk(c,m.x,m.y,7,'#fff2b6')}
    if(s.shielded){
@@ -334,12 +361,24 @@ export class View{
      line(c,x,y,o.x,o.y,'#fff7dd',2)
      if(!o.friendly)disk(c,o.x,o.y,max(2/z,rocket?7:4),'#ffdfb4')
    }
-   this.player(s,dt);R.end();this.effects(dt)
+   this.player(s,dt);this.impact.solids(s,this,dt);R.end()
+   this.impact.paint(this,dt,art.plume)
+   this.impact.field(s,this);this.effects(dt)
    if(this.tip)ring(c,this.tip.x,this.tip.y,10/z,ice,1.4/z)
    c.setTransform(this.dpr,0,0,this.dpr,0,0)
    if(this.red>.03){c.strokeStyle='rgba(255,60,67,'+this.red+')';c.lineWidth=18;c.strokeRect(0,0,w,h)}
    this.markers=[]
-   if(!this.clean)for(const o of objectives(s))this.marker(s,o)
+   if(!this.clean){
+     for(const o of objectives(s))this.marker(s,o)
+     if(!s.roam&&s.stage===0&&s.seams<2&&l.zoom<=1.65){
+       const best=s.rocks.filter(r=>r.gold&&!r.dead).sort((a,b)=>distance(a,p)-distance(b,p))[0]
+       if(best){
+         const [x,y]=l.screen(best.x,best.y)
+         if(x<40||x>w-40||y<46||y>h-46)this.marker(s,{...best,label:'Жила',color:gold})
+         else if(!s.drill&&distance(best,p)<300)label(c,x,y+best.r*z+19,'РЕЗАК',gold,11)
+       }
+     }
+   }
    if(s.counter>0){
     c.globalAlpha=min(1,s.counter*3)
     c.strokeStyle='#6be9ff99';c.lineWidth=7;c.strokeRect(0,0,w,h)

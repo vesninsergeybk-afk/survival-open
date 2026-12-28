@@ -1,0 +1,70 @@
+// Input contract tests in an isolated Node process. Real simulation, no browser or GPU.
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
+const elements=new Map(),events={},frames=[]
+const nothing=()=>{}
+function fake(){
+ return {hidden:false,textContent:'',style:{},firstElementChild:{style:{}},classList:{add:nothing,toggle:nothing,remove:nothing},addEventListener:nothing,querySelectorAll:()=>[],querySelector:fake,replaceChildren:nothing,append:nothing,focus:nothing,removeAttribute:nothing,setAttribute:nothing,setPointerCapture:nothing}
+}
+function id(k){if(!elements.has(k))elements.set(k,fake());return elements.get(k)}
+let lock=''
+Object.assign(globalThis,{
+ document:{addEventListener:nothing,fullscreenEnabled:false,getElementById:id,querySelectorAll:()=>[],createElement:fake},
+ screen:{orientation:{lock:async dir=>{lock=dir}}},
+ window:globalThis,innerWidth:844,innerHeight:390,matchMedia:()=>({matches:true}),
+ requestAnimationFrame:cb=>{frames[0]=cb},addEventListener:(k,fn)=>{events[k]=fn}
+})
+const hook=registerHooks({load(url,context,next){
+ if(url.endsWith('/dist/view.mjs'))return {format:'module',shortCircuit:true,source:`
+  import {Lens} from './lens.mjs'
+  export const ready=Promise.resolve(true)
+  export class View{
+    constructor(){this.lens=new Lens()}
+    resize(){} reset(){} add(){} pick(){return null}
+    draw(s,dt){globalThis.flight=s;this.lens.update(s,innerWidth,innerHeight,dt)}
+  }
+ `}
+ return next(url,context)
+}})
+await import('./dist/main.mjs')
+hook.deregister()
+function input(target,action,pointerId,clientX=0,clientY=0){
+ const type='pointer'+action
+ id(target)['on'+type]({pointerId,clientX,clientY,pointerType:'touch',type,button:0,preventDefault:nothing})
+}
+let clock=performance.now()
+function run(n){for(let i=0;i<n;i++)frames[0](clock+=17)}
+test('pitch and yaw gestures remain distinct from thrust and gun aim',async()=>{
+ await id('launch').onclick();clock=performance.now()
+ assert.equal(lock,'landscape');assert.equal(id('rotate').hidden,true)
+ input('space','down',1,63,322);input('space','move',1,63,265)
+ input('rail','down',2,778,317);input('rail','move',2,826,317)
+ run(12)
+ const s=globalThis.flight
+ assert.ok(s.p.y<430&&s.volts>.1&&s.scope.x>s.p.x)
+ assert.equal(id('zoom').textContent,'1,0×')
+ input('rail','up',2);run(2);assert.ok(s.railCd>0)
+ const y=s.p.y;run(3);assert.ok(s.p.y<y)
+ input('space','up',1)
+ input('space','down',4,241,140);input('space','down',5,355,140);input('space','move',5,490,140)
+ run(1);assert.notEqual(id('zoom').textContent,'1,0×')
+ input('space','up',4);input('space','up',5)
+})
+test('right thumb can mine independently, portrait freezes time and clears held inputs',async()=>{
+ await id('roam').onclick();clock=performance.now()
+ input('mine','down',7,650,325);input('space','down',8,60,321);input('space','move',8,92,321)
+ run(8);const s=globalThis.flight;assert.ok(s.drill&&s.p.x>0)
+ const prev=s.t
+ globalThis.innerWidth=390;globalThis.innerHeight=844;events.resize()
+ run(20);assert.equal(s.t,prev);assert.equal(id('rotate').hidden,false)
+ globalThis.innerWidth=844;globalThis.innerHeight=390;events.resize()
+ run(3);assert.ok(s.t>prev);assert.equal(s.drill,null);assert.equal(id('rotate').hidden,true)
+})
+test('a brief tap fires once, a cancelled contact never queues a shot',async()=>{
+ await id('roam').onclick();clock=performance.now()
+ input('rail','down',3);input('rail','cancel',3);run(2)
+ assert.equal(globalThis.flight.railCd,0)
+ input('rail','down',7);input('rail','up',7);run(2)
+ assert.ok(globalThis.flight.railCd>0);run(40);assert.equal(globalThis.flight.railCd,0)
+})

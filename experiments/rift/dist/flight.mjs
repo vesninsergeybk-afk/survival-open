@@ -1,3 +1,4 @@
+import {prepare,tickTools,tactics,sabotage,rescue} from './systems.mjs'
 // Rift flight model. World coordinates and time are independent of the screen and frame rate.
 export const TAU = Math.PI*2, clamp=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export const color={ice:'#74efff',mint:'#74ffbb',gold:'#ffbc58',fire:'#ff5964',violet:'#beb0ff'}
@@ -25,7 +26,7 @@ export function start(seed=1,hard=false){
  return {seed,hard,stage:0,core:-1,captures:0,route:'',kit:-1,kills:0,ore:0,points:0,time:0,hull:100,retries:0}
 }
 export function scene(save){
- const s={core:-1,captures:0,...save,volley:0,deflections:0,counter:0,mines:[],echo:0,focus:0,discoveries:0,rand:randomFor(save.seed+save.stage*4267),t:0,age:0,mode:'play',hitReason:'',events:[],ships:[],shots:[],rocks:[],drops:[],friends:[],marks:[],exit:null,timer:6.5,serial:0,
+ const s={core:-1,captures:0,seams:0,mined:0,mod:-1,...save,volley:0,deflections:0,counter:0,mines:[],echo:0,focus:0,discoveries:0,rand:randomFor(save.seed+save.stage*4267),t:0,age:0,mode:'play',hitReason:'',events:[],ships:[],shots:[],rocks:[],drops:[],friends:[],marks:[],exit:null,timer:6.5,serial:0,
    p:{x:0,y:500,vx:0,vy:0,dir:-Math.PI/2,r:16,shield:45,hp:save.hull,dash:0,cd:0,inv:1.6,reload:0,charge:100,regen:0},wx:1060,wy:910}
  s.dashMax=s.kit===2?1.2:2.4
  s.home=point(0,-550)
@@ -41,7 +42,12 @@ export function scene(save){
    }
    spawn(s,'dart',166,197);spawn(s,'dart',-225,122)
  }else if(s.stage===1){
-   if(s.route==='rescue'){
+   if(rescue(s)){
+     if(s.route==='ghost'){
+       for(const side of [-1,1]){
+         let o=spawn(s,'relay',side*302,-68);o.decoder=true;o.hp=o.max=175
+       }
+     }
      s.ark={x:0,y:-30,r:35,repair:0}
      spawn(s,'hunter',-290,-100);spawn(s,'dart',160,48);spawn(s,'ram',308,-175)
    }else{
@@ -53,8 +59,8 @@ export function scene(save){
    }
  }else{
    const b=spawn(s,'boss',0,-128)
-   if(s.route==='jam'){b.hp=b.max=Math.round(b.hp*.74)}
-   else {s.ally={x:-140,y:525,r:35,heal:2.5,reload:.4};spawn(s,'dart',-195,90);spawn(s,'dart',195,90)}
+   if(sabotage(s)){b.hp=b.max=Math.round(b.hp*.74)}
+   if(rescue(s)){s.ally={x:-140,y:525,r:35,heal:2.5,reload:.4};spawn(s,'dart',-195,90);spawn(s,'dart',195,90)}
    s.timer=9
  }
  for(let j=0;j<s.captures;j++)wing(s)
@@ -73,6 +79,7 @@ export function scene(save){
    const r={x,y:lane+x*.32,lane,vx:sign*(68+gen()*65),r:16+gen()*18,gold:j%5===3,a:gen()*6,spin:gen()-.5,idx:j}
    if(distance(s.p,r)>165)s.rocks.push(r)
  }
+ prepare(s)
  return s
 }
 function wing(s){
@@ -81,18 +88,21 @@ function wing(s){
 }
 export function roam(seed){return {...start(seed),roam:true}}
 export function checkpoint(s,route,kit){
- return {stage:s.stage+1,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(100,s.p.hp+35),time:s.time,retries:s.retries}
+ return {stage:s.stage+1,mined:s.mined,seams:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(100,s.p.hp+35),time:s.time,retries:s.retries}
 }
 export function objectives(s){
  if(s.roam)return s.beacons.filter(o=>!o.found).map(o=>({...o,color:color.mint,r:83}))
  if(s.shielded)return s.ships.filter(a=>a.anchor&&a.hp>0).map(a=>({...a,label:'Излучатель',color:color.gold}))
  if(s.exit)return [{...s.exit,label:'Врата',color:color.mint}]
+ if(s.ark&&s.route==='ghost'&&s.ships.some(a=>a.decoder&&a.hp>0))return s.ships.filter(a=>a.decoder&&a.hp>0).map(a=>({...a,label:'Глушитель',color:color.fire}))
  if(s.ark)return [{...s.ark,label:'Искра',color:color.mint}]
  return s.ships.filter(a=>a.hp>0&&['node','relay','boss'].includes(a.type)).map(a=>({...a,label:names[a.type],color:a.type==='boss'?color.fire:color.gold}))
 }
 export function objectiveText(s){
  if(s.roam)return s.discoveries<3?'Найдите маяки · '+s.discoveries+'/3':'Все маяки найдены'
  if(s.exit)return 'Пролетите через врата'
+ if(s.ark&&s.route==='ghost'&&s.ships.some(a=>a.decoder&&a.hp>0))return 'Сбейте глушители · '+(2-objectives(s).length)+'/2'
+ if(s.ark&&s.route==='ghost')return 'Передайте код у «Искры» · '+Math.floor(s.ark.repair*100)+'%'
  if(s.ark)return 'Держитесь рядом с «Искрой» · '+Math.floor(s.ark.repair*100)+'%'
  if(s.shielded)return 'Разбейте излучатели щита'
  if(s.stage===2)return 'Уничтожьте «Стража»'
@@ -178,12 +188,12 @@ function pulse(s,echo=false){
    hit(s,a,80)
    if(a.type!=='boss'){a.stun=1.6;a.lock=0;a.lunge=0}
  }
- for(const r of s.rocks)if(r.gold&&distance(p,r)<292+r.r)crack(s,r)
+ for(const r of s.rocks)if(r.gold&&!r.dead&&r!==s.cutter&&distance(p,r)<292+r.r)crack(s,r)
  effect(s,'pulse',p,color.ice,22)
 }
 function crack(s,r){
  if(r.dead)return
- r.dead=true;pickup(s,r,3);effect(s,'boom',r,color.gold,13)
+ r.dead=true;if(r.gold)pickup(s,r,3);effect(s,'boom',r,r.gold?color.gold:'#afbbda',13)
 }
 function drift(s,dt){for(const r of s.rocks)if(r.vx){
    r.x+=r.vx*dt
@@ -191,6 +201,7 @@ function drift(s,dt){for(const r of s.rocks)if(r.vx){
    r.y=r.lane+r.x*.32
  }
 }
+const tools={pay,hit,crack,spawn}
 function pilot(s,dt,input){
  const p=s.p
  if(s.echo>0){s.echo-=dt;if(s.echo<=0)pulse(s,true)}
@@ -211,6 +222,7 @@ function pilot(s,dt,input){
    if(s.core===2)s.mines.push({x:p.x,y:p.y,life:.86})
    effect(s,'dash',p,color.ice,9)
  }
+ tickTools(s,input,dt,tools)
  if(p.dash){
    move(p,p.dir,dt*(s.roam?1360:915));p.vx=Math.cos(p.dir)*280;p.vy=Math.sin(p.dir)*280
    for(const a of s.ships)if(a.hp>0&&distance(a,p)<a.r+30&&!p.hitSet.has(a.id)){
@@ -218,11 +230,13 @@ function pilot(s,dt,input){
      if(s.kit===2)p.shield=Math.min(45,p.shield+13)
    }
  }else{
-   p.vx+=(x/Math.max(1,mag)*293-p.vx)*dt*7
-   p.vy+=(y/Math.max(1,mag)*293-p.vy)*dt*7
+   const speed=s.drill&&s.mod!==1?151:293
+   p.vx+=(x/Math.max(1,mag)*speed-p.vx)*dt*7
+   p.vy+=(y/Math.max(1,mag)*speed-p.vy)*dt*7
    p.x+=p.vx*dt;p.y+=p.vy*dt
  }
  for(const r of s.rocks){
+   if(r.dead)continue
    const d=distance(r,p)
    if(d<r.r+13){
      if(p.dash&&r.gold){crack(s,r);continue}
@@ -234,9 +248,9 @@ function pilot(s,dt,input){
  }
  p.x=clamp(p.x,-s.wx,s.wx);p.y=clamp(p.y,-s.wy,s.wy)
  if(input.pulse)pulse(s)
- const mark=towards(s,p,355)
+ const mark=(input.mine||input.fire||s.railCd>.31)?null:towards(s,p,355)
  if(!p.dash){
-   const a=mark?angle(p,mark):dir
+   const a=s.drill?.dir??s.scope?.dir??(mark?angle(p,mark):dir)
    p.dir+=Math.atan2(Math.sin(a-p.dir),Math.cos(a-p.dir))*Math.min(1,dt*16)
    if(mark&&!p.reload){
      const n=s.ore>=8?15:12
@@ -273,6 +287,7 @@ function ai(s,a,dt){
  a.flash=Math.max(0,a.flash-dt);a.stun-=dt
  if(a.stun>0||a.hp<=0)return
  const rage=boss&&a.hp<a.max*.5
+ if(!a.beam&&!a.lock&&!a.lunge&&tactics(s,a,d,dt))return
  if(a.beam>0){
    a.beam-=dt
    let delta=dir-a.dir
@@ -345,6 +360,7 @@ function ballistics(s,dt){
    b.x+=b.vx*tick;b.y+=b.vy*tick
    let wall=s.rocks.find(r=>!r.dead&&distance(b,r)<r.r)
    if(wall){
+     if((wall===s.cutter&&wall.cut>0)||(wall.vein&&s.stage===0&&s.t<8)){b.life=0;effect(s,'spark',b,color.gold,2);continue}
      wall.wear=(wall.wear||0)+b.damage
      if(wall.wear>(wall.gold?28:70)) {if(wall.gold)crack(s,wall);else{wall.dead=true;effect(s,'boom',wall,'#bcaddd',10)}}
      b.life=0;effect(s,'spark',b,color.gold,2);continue
@@ -407,8 +423,8 @@ export function step(s,input={},dt=1/60){
  }
  if(!s.p.hp){s.mode='lost';effect(s,'boom',s.p,color.fire,32);return}
  if(s.ark){
-   if(distance(s.ark,s.p)<182){
-     s.ark.repair=Math.min(1,s.ark.repair+dt/17)
+   if(distance(s.ark,s.p)<182&&!s.ships.some(a=>a.decoder)){
+     s.ark.repair=Math.min(1,s.ark.repair+dt/(s.route==='ghost'?9:17))
      if(s.ark.repair>=1){effect(s,'heal',s.ark,color.mint,17);s.ark=null;s.points+=600}
    }
  }
@@ -429,7 +445,7 @@ export function step(s,input={},dt=1/60){
    s.timer-=dt
    if(s.timer<=0){
      s.timer=s.stage===1&&s.ark?5.8:9.5
-     if(s.ships.length<8&&!(s.stage===2&&s.route==='jam'))support(s,s.hard?3:2)
+     if(s.ships.length<8&&!(s.stage===2&&sabotage(s)))support(s,s.hard?3:2)
    }
  }
 }

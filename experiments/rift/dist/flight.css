@@ -150,3 +150,87 @@ kbd{font:700 12px Inter,sans-serif;color:#fff;border:1px solid #bccfe059;backgro
  #camera #zoom{height:25px}#abilities{bottom:5px}
 }
 @media(max-width:360px){.intro .explore{gap:10px}#roam{font-size:13px}#fresh{font-size:12px}.foot{gap:14px}}
+#arsenal{display:flex;position:absolute;bottom:max(23px,env(safe-area-inset-bottom));left:calc(50% + 7px);gap:14px}
+#abilities{left:auto;right:calc(50% + 7px);transform:none}
+#rail{color:#8cf0ff}#mine{color:var(--amber);border-color:#ffb9669c}#mine[data-active]{background:#643707bb}
+#rail[data-active]{background:#066d94bb}
+#drive{display:none}
+#signal{position:absolute;top:calc(var(--edge) + 91px);left:max(24px,env(safe-area-inset-left));width:max-content;font-size:12px;color:#ffca76;font-weight:700;text-shadow:0 2px 6px #000}
+#signal i{display:block;width:93px;background:#d3d5ff36;height:3px;margin-top:5px}
+#signal em{display:block;height:100%;background:currentColor;transform-origin:left}
+#signal.alert{color:#ff8268}
+#rotate{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:18px;padding:24px;z-index:9;background:linear-gradient(#05091751,#040615 70%),url(art/cover.webp) 73% center /cover}
+#rotate svg{width:63px;height:63px;color:var(--ice)}
+#rotate strong{font:700 33px Os, sans-serif;text-transform:uppercase}
+#rotate p{max-width:290px}
+#rotate button{height:48px;min-width:0;padding:0 20px;font-size:14px}
+#dialog .group .option>strong{line-height:1.2}
+#flash{max-width:57%;background:#030b1ad4;padding:5px 10px;border-radius:4px}#flash:empty{display:none}
+#cargo{font-weight:bold;font-variant-numeric:tabular-nums}#reward{font-weight:400}
+@media (pointer:coarse),(max-width:740px),(max-height:540px){
+ :root{--left:max(16px,env(safe-area-inset-left));--right:max(16px,env(safe-area-inset-right));--bt:max(13px,env(safe-area-inset-bottom));--d:clamp(78px,25vh,111px);--a:clamp(54px,15vh,69px)}
+ #abilities,#arsenal{bottom:var(--bt);display:contents}
+ .action{position:absolute;min-width:0;width:var(--a);height:var(--a);border-radius:50%;background:#060d1ebd;gap:1px;font-size:11px;flex-direction:column;font-weight:700;padding:0;bottom:calc(var(--bt) + 4px);touch-action:none;box-shadow:inset 0 0 13px #599bff18}
+ .action kbd{display:none}.action svg{height:21px;width:21px}
+ .action i{bottom:6px;left:22%;width:56%}
+ #drive,#rail{width:var(--d);height:var(--d);bottom:var(--bt);border:1px solid #8cebffaa;border-radius:50%;background:radial-gradient(circle,#328ac246 15%,#0a111edb 17%,#0f233e88 57%,#719bd65e 59%,#060b1e6e 61%);display:flex;align-items:center;justify-content:center;position:absolute}
+ #rail{right:calc(var(--right) + 12px);touch-action:none;overflow:visible}
+ #rail:active,#mine:active{transform:none}
+ #rail i{overflow:hidden;bottom:17%;height:2px;left:30%;width:40%}
+ #rail .aname{font-size:11px}
+ #rail span:first-of-type{background:#81d9ff18;border:1px solid #8defff82;border-radius:50%;padding:5px}
+ #rail[data-active] span:first-of-type{background:#73e8ffbc;color:#0b1528}
+ #drive{left:calc(var(--left) + 12px);opacity:.73}
+ #drive i{width:34%;height:34%;background:#75c5fd45;border-radius:50%;border:1px solid #78c9fc}
+ #drive small{position:absolute;bottom:15%;font-size:9px;color:#bef4ff;letter-spacing:1px;font-weight:bold}
+ #stick{width:var(--d);height:var(--d)}
+ #stick[style*="grid"]~#arsenal #rail{opacity:1}
+ #drive:has(+#stick[style*="grid"]){visibility:hidden}
+ #boost{left:calc(var(--left) + var(--d) + 21px)}
+ #mine{right:calc(var(--right) + var(--d) + 21px)}
+ #pulse{right:calc(var(--right) + var(--d) + 10px);bottom:calc(var(--bt) + var(--a) + 11px)}
+ #tip{max-width:calc(100% - var(--d) * 2 - var(--a) * 2 - 107px);bottom:var(--bt);font-size:12px;padding:4px 7px}
+ #signal{left:var(--left);top:calc(var(--edge) + 69px);font-size:11px}
+ #camera{flex-direction:row;right:var(--right);top:calc(var(--edge) + 50px);transform:none}
+ #camera button,#camera #zoom{height:37px;width:39px;font-size:11px}
+ #camera #turn{border:0;border-left:1px solid #91c6fa59}
+ #hud:not([hidden])~.tools{right:var(--right)}
+ #hud:not([hidden])~.tools .tool{width:39px;height:39px}
+ #flash{top:calc(var(--edge) + 54px);max-width:48%;font-size:12px}
+ .shipstats,#cargo{left:var(--left)}#cargo{top:calc(var(--edge) + 44px)}
+ #reward{font-size:11px}#stage.roaming #cargo{display:flex;top:var(--edge)}#stage.roaming #signal{top:calc(var(--edge) + 23px)}
+ #stage.roaming:not(.scenic) #hud .objective{left:50%;top:var(--edge);max-width:47%}
+ .intro{left:max(7%,var(--left))}.foot{left:max(7%,var(--left))}
+}
+@media (orientation:landscape) and (max-height:430px){
+ #dialog .group:has(>:nth-child(4)){display:grid;grid-template-columns:repeat(4,1fr)}
+ #dialog .group:has(>:nth-child(4)) .option strong{font-size:14px}
+ #dialog .group:has(>:nth-child(4)) .option small{font-size:12px}
+ #dialog .details>div{padding:7px 0}
+ #dialog .row{margin-top:13px}
+ #dialog h2{margin-bottom:8px}.group{flex-direction:row}
+ .group .option{padding:11px;position:static}.group .option svg{position:static}
+ #stage .micro{font-size:10px}
+ #roam{min-height:39px}.intro p{font-size:13px;line-height:1.36;max-width:min(53vw,385px)}
+}
+@media(max-height:345px) and (orientation:landscape){
+ #camera{top:calc(var(--edge) + 42px)}#camera button,#camera #zoom{width:34px;height:31px}
+ #flash{top:calc(var(--edge) + 44px);font-size:11px}
+ #tip{font-size:11px}.intro{top:42%}
+ #stage .group .option{padding:8px;gap:6px}#stage .group .option small{font-size:12px}
+ #stage .group .option strong{font-size:14px}
+}
+@media (max-width:650px) and (orientation:landscape){
+ #stage .objective{width:45%;top:var(--edge)}#task{font-size:12px}
+ #flash{max-width:42%}#signal{font-size:10px}#tip{max-width:35vw}
+ #stage .group:has(>:nth-child(4)){grid-template-columns:repeat(2,1fr)}
+ #stage .group .option svg{display:none}
+ .intro .prime{min-width:0;padding-inline:16px}
+}
+@media (orientation:portrait){
+ #camera{top:40%;flex-direction:column;transform:translateY(-50%)}
+ #signal{top:calc(var(--edge) + 57px)}
+ #tip{max-width:86%;bottom:calc(var(--bt,15px) + 159px)}
+ #flash{top:30%}
+ #stage.roaming:not(.scenic) #hud .objective,.objective{top:calc(var(--edge) + 92px);width:100%;max-width:94%}
+}

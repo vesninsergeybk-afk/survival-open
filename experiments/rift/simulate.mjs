@@ -1,5 +1,6 @@
+import {mineral} from './dist/systems.mjs'
 import {start,scene,step,objectives,checkpoint,distance,randomFor} from './dist/flight.mjs'
-export function fly(save,strategy='orbit',core=-1){
+export function fly(save,strategy='orbit',core=-1,mod=-1){
  const s=scene(save),rand=randomFor(save.seed+143)
  let dir=1,change=3,next=0,motion={},stats={hp:100,shield:45}
  for(let frame=0;frame<60*110&&s.mode==='play';frame++){
@@ -16,7 +17,15 @@ export function fly(save,strategy='orbit',core=-1){
      if(motion.boost)next=s.t+2.7
      if(strategy==='idle')motion={}
    }
-   step(s,motion);motion.boost=false;motion.pulse=false;s.events.length=0
+   let command=motion
+   if(mod>=0&&s.stage===0&&s.seams<2&&s.t<16){
+    const target=mineral(s),o=s.rocks.filter(r=>r.gold).sort((a,b)=>distance(a,p)-distance(b,p))[0]
+    const a=o?Math.atan2(o.y-p.y,o.x-p.x):0
+    if(target?.gold)command={mine:true,pulse:s.alert>0}
+    else if(o)command={x:Math.cos(a),y:Math.sin(a)}
+   }
+   step(s,command);motion.boost=false;motion.pulse=false;s.events.length=0
+   if(mod>=0&&s.mined>=4&&s.mod<0)s.mod=mod
    if(core>=0&&s.stage===0&&s.core<0&&s.mode==='play'&&s.ships.filter(a=>a.type==='node').length<2){
      s.core=core;s.p.inv=Math.max(s.p.inv,1.3)
      if(core===1||core===3)s.p.charge=100

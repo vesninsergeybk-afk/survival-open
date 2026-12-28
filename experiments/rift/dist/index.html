@@ -13,9 +13,9 @@
 <section id="menu">
  <div class="poster"></div><div class="stars"></div>
  <div class="intro">
-  <div class="episode"><i></i>Эпизод 01 <span></span> Разлом</div>
+  <div class="episode"><i></i>Разлом <span></span> Позывной</div>
   <h1>Выживший</h1>
-  <p>Крейсер заблокировал врата. Прорвитесь к&nbsp;кольцу и откройте путь домой.</p>
+  <p>«Искра» в ловушке. Вскройте две золотые жилы резаком, чтобы перехитрить крейсер.</p>
   <div class="row"><button id="launch" class="prime"><span class="play"></span><span id="launchText">Начать вылет</span></button><button id="mode" class="soft"></button></div>
   <div class="explore"><button id="roam" class="flat"><span data-icon="planet"></span>Свободный полёт</button><button id="fresh" class="under" hidden>Новый вылет</button></div>
  </div>
@@ -39,10 +39,17 @@
   <button id="far" aria-label="Отдалить" title="Отдалить" data-icon="minus"></button>
   <button id="turn" aria-label="Повернуть камеру" title="Повернуть камеру" data-icon="rotate"></button>
  </div>
+ <div id="drive" aria-hidden="true"><i></i><small>КУРС</small></div>
  <div id="stick"><i></i></div>
+ <div id="arsenal">
+   <button id="mine" aria-label="Резак" class="action"><span data-icon="ore"></span><span class="aname">Резак</span><kbd>F</kbd><i></i></button>
+   <button id="rail" aria-label="Рельса" class="action"><span data-icon="cross"></span><span class="aname">Рельса</span><kbd>E</kbd><i></i></button>
+ </div>
+ <div id="signal"><span></span><i><em></em></i></div>
 </div>
 <div class="tools"><button id="clean" class="tool" aria-label="Скрыть интерфейс" data-icon="eye" hidden></button><button id="sound" class="tool" aria-label="Звук"></button><button id="full" class="tool" data-icon="expand" aria-label="На весь экран"></button><button id="pause" class="tool" data-icon="pause" aria-label="Пауза" hidden></button></div>
 <div id="shade" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
+<aside id="rotate" hidden><span data-icon="rotate"></span><strong>Поверните телефон</strong><p>Слева — полёт, справа — прицел и резак.</p><button id="tryFull" class="prime">На весь экран</button></aside>
 </main>
 <script type="module" src="main.mjs"></script>
 </body></html>

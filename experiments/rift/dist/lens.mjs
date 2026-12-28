@@ -196,11 +196,18 @@ export class Renderer {
   this.canvas.replaceWith(c);this.canvas=c;this.engine=software(c);this.cpu=true
  }
  end(){this.engine.end?.()}
- begin(lens){this.lens=lens;this.engine.begin(lens)}
+ begin(lens){this.lens=lens;this.lights=[];this.engine.begin(lens)}
+ light(x,y,r,col,power){
+   if(this.lights.length<8)this.lights.push({x,y,r,col,power})
+ }
  object(key,x,y,size,angle=0,roll=0,pitch=0,z=0,flash=0,tint=[1,1,1]){
   const l=this.lens,xyz=l.screen(x,y,z),k=size*l.scale
   const r=k*(/^(hero|ark|boss|dart|hunter|ram|gun)/.test(key)?47:1.4)
   if(xyz[0]<-r||xyz[1]<-r||xyz[0]>l.w+r||xyz[1]>l.h+r)return
+  for(const a of this.lights){
+    const amt=1-((x-a.x)**2+(y-a.y)**2)/(a.r*a.r)
+    if(amt>0)tint=tint.map((v,i)=>v+a.col[i]*amt*amt*a.power)
+  }
   this.engine.object(key,xyz,l.matrix(angle,roll,pitch),k,flash,tint)
  }
 }

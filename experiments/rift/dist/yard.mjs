@@ -177,11 +177,29 @@ function asteroid(seed,ore,lod){
  for(let x of [-1,1])for(let y of [-1,1])for(let z of [-1,1])face([x,0,0],[0,y,0],[0,0,z],lod)
  return h.data
 }
+function debris(i){
+ const h=new Hull()
+ if(i===2){
+   h.solid([[-.7,0,0],[0,-.8,0],[.7,0,0],[0,.8,0]],[[0,0,1.3],[0,0,1.3],[0,0,1.3],[0,0,1.3]],gold,1)
+   h.solid([[-.7,0,0],[0,-.8,0],[.7,0,0],[0,.8,0]],[[0,0,-1.3],[0,0,-1.3],[0,0,-1.3],[0,0,-1.3]],copper)
+ }else{
+   h.plate([[-.32,-1],[.51,-.59],[.28,.88],[-.48,.61]],-.21,.47,i?steel:ash,.74)
+   h.box(0,.1,.24,.14,1.12,.08,i?gold:copper,1)
+ }
+ return h.data
+}
+function jet(){
+ const h=new Hull()
+ h.tube(0,0,0,0,2.2,.95,.46,0x528aff,1,7)
+ h.tube(0,0,0,.32,1.36,1.01,.22,0xeaffff,1,7)
+ h.tube(0,0,0,2.18,3.54,.46,.02,0x2b77ff,1,7)
+ return h.data
+}
 const cache=new Map()
 export function geometry(name){
  if(cache.has(name))return cache.get(name)
  let [type,id,level]=name.split(':')
- let mesh=type==='hero'?kestrel(+level,+id):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type)
+ let mesh=type==='shard'?debris(+id):type==='jet'?jet():type==='hero'?kestrel(+level,+id):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type)
  const vertices=new Float32Array(mesh)
  cache.set(name,vertices)
  return vertices
