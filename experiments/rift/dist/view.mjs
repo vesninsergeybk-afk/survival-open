@@ -57,6 +57,11 @@ export class View{
   canvas.dataset.graphics=this.render.cpu?'canvas3d':'webgl'
   let r=randomFor(26)
   this.stars=Array.from({length:390},(_,j)=>[r(),r(),.035+(j%8)*.04,r()*1.34+.32])
+  const beltRandom=randomFor(57)
+  this.belt=Array.from({length:220},(_,j)=>{
+   const u=beltRandom()*2-1
+   return [u,(beltRandom()+beltRandom()-1)*.16,beltRandom(),j%30]
+  })
   this.debris=Array.from({length:175},(_,j)=>[r(),r(),.16+.48*r(),j%30,2+r()**3*16])
   this.reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
   this.reset();this.resize()
@@ -127,6 +132,22 @@ export class View{
   c.restore()
   light(c,px-k*257,py-k*252,125*k,'#ffd3a4',.59)
   c.fillStyle=s.roam?'#0105160c':'#01061635';c.fillRect(0,0,w,h)
+  // Distant fragments follow a curved orbit below the fight. Never draw them as targets.
+  const wide=clamp((1.45-l.zoom)/1.18,0,1)
+  if(wide>0){
+   c.save()
+   c.translate(w*.50-tx*.046,h*.60-ty*.043)
+   c.rotate(-.29+.12*sin(l.yaw))
+   for(let i=0;i<this.belt.length;i+=this.eco?2:1){
+     let [u,b,depth,index]=this.belt[i]
+     u=wrap(u+s.t*.013*(.6+depth)-tx*.00013*depth+1,2)-1
+     const size=(1.1+depth**3*16)*(.5+wide*.7)
+     const xx=u*w*.89,yy=(b-.34*u*u)*h-ty*.063*depth
+     c.globalAlpha=wide*(.13+depth*.34)
+     c.drawImage(art['asteroid-realistic'],index%6*85,Math.floor(index/6)*100,85,100,xx,yy,size,size*.94)
+   }
+   c.restore()
+  }
   // Dust is behind the combat layer, never a collision target.
   for(let n=0;n<this.debris.length;n+=this.eco?3:1){
    let [a,b,v,i,r]=this.debris[n]
@@ -190,9 +211,9 @@ export class View{
   }
   this.render.object('gate',x,y,r,t*.068,0,0,-12)
  }
- exhaust(o,spd,player=true){
+ exhaust(o,spd,player=true,scale=1){
   const c=this.sky,t=player?ice:fire
-  c.save();c.translate(o.x,o.y);c.rotate(o.dir+PI/2)
+  c.save();c.translate(o.x,o.y);c.rotate(o.dir+PI/2);c.scale(scale,scale)
   for(let i of player?[-12,0,12]:[0]){
    const start=player?22:o.r*.83,len=(player?16:9)+spd*(player?35:13)+(o.dash?84:0)
    light(c,i,start,player?14:10,t,.94)
@@ -219,7 +240,7 @@ export class View{
      }
      c.restore()
    }
-   let k=body?r*1.25:boss?2.75:r/23
+   let k=(body?r*1.25:boss?2.75:r/23)*clamp(((boss||body) ? .32 : .39)/z,1,2.25)
    if(!body&&!boss)this.exhaust(a,a.lunge?2:1,false)
    this.render.object(a.type,a.x,a.y,k,body?s.t*.28:a.dir+PI/2,body?0:sin(a.id+s.t*2)*.14,0,0,a.flash>0?.68:0)
    if(boss&&s.shielded){disk(c,a.x,a.y,106,'#a995ff1d');ring(c,a.x,a.y,106,'#c7abff',2.5)}
@@ -237,10 +258,12 @@ export class View{
    const p=s.p,c=this.c,l=this.lens,z=l.scale
    let spd=min(1,Math.hypot(p.vx,p.vy)/270)
    const side=(-sin(p.dir)*p.vx+cos(p.dir)*p.vy)/293
-   this.roll+=(side*.46+.083*sin(1.65*s.t)-this.roll)*min(1,dt*9)
+   this.roll+=(side*.52+.107*sin(1.65*s.t)-this.roll)*min(1,dt*9)
    let h=2+sin(s.t*1.7)*1.3
-   this.render.object('hero:'+s.kit+':'+(z>1.65?1:0),p.x,p.y,1,p.dir+PI/2,this.roll,.06*cos(s.t*1.6),h)
-   this.exhaust(p,spd)
+   // A minimum projected wingspan keeps the craft legible in tactical view.
+   const hull=clamp(.53/z,1,3.8)
+   this.render.object('hero:'+s.kit+':'+(z>.85?1:0),p.x,p.y,hull,p.dir+PI/2,this.roll,.06*cos(s.t*1.6),h)
+   this.exhaust(p,spd,true,hull)
    if(p.dash||spd>.39)this.trail.push({x:p.x,y:p.y,dir:p.dir,life:.29,dash:p.dash})
    for(let j=0;j<this.trail.length;j++){
     const a=this.trail[j],b=this.trail[j+1]
@@ -252,8 +275,8 @@ export class View{
    }
    this.trail=this.trail.filter(a=>a.life>0)
    if(!s.roam){
-    const r=max(38,9/z)
-    if(p.shield>0){ring(c,p.x,p.y,r,'#77e7ff59',1.25/z);ring(c,p.x,p.y,r,ice,2.2/z,.46*p.shield/45,PI*.27)}
+    const r=max(42*hull,17/z)
+    if(p.shield>0){ring(c,p.x,p.y,r,'#77e7ff59',1.25/z);ring(c,p.x,p.y,r,ice,1.55/z,.46*p.shield/45,PI*.27)}
     if(p.hp<45&&!this.reduce){
      const dx=p.x-16*cos(p.dir),dy=p.y-16*sin(p.dir)
      light(c,dx,dy,13+sin(s.t*27)*4,'#ff7327',.75)
@@ -319,7 +342,7 @@ export class View{
    for(const o of s.rocks)if(visible(o)){
      if(o.gold){
        light(this.sky,o.x,o.y,o.r*2.08,gold,.61)
-       if(!this.clean&&z<2.1&&(distance(p,o)<620||l.zoom<.58)){
+       if(!this.clean&&z<2.1&&distance(p,o)<(l.zoom<.58?420:620)){
          const h=o.y-o.r-13/z
          c.save();c.translate(o.x,h);c.rotate(PI/4);c.fillStyle='#ffbe49';c.strokeStyle='#391d0e';c.lineWidth=1.5/z
          c.fillRect(-4.4/z,-4.4/z,8.8/z,8.8/z);c.strokeRect(-4.4/z,-4.4/z,8.8/z,8.8/z);c.restore()
@@ -333,7 +356,7 @@ export class View{
        const v=o.vx*.7;line(this.sky,o.x,o.y,o.x-v,o.y-.32*v,'#c7dbef37',o.r*.53)
        if(!s.roam)ring(c,o.x,o.y,o.r*1.1,'#ff9b4fc7',1.6/z,.32,o.vx>0?-.69:2.45)
      }
-     const size=z*o.r,level=size>(this.eco?110:80)?3:size>(this.eco?35:22)?2:1
+     const size=z*o.r,level=size>(this.eco?26:14)?3:size>3.1?2:1
      R.object((o.gold?'ore:':'rock:')+(o.idx%8)+':'+level,o.x,o.y,o.r,o.a+s.t*o.spin,o.a+s.t*.21,o.spin*s.t,0,(o.cut||0)*.24)
    }
    if(s.ark){

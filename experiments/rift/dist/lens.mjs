@@ -18,11 +18,11 @@ export class Lens{
   this.yaw=mix(this.yaw,this.bearing,1-Math.exp(-dt*14))
   this.u=cos(this.yaw);this.v=sin(this.yaw)
   const detail=clamp((this.zoom-1)/5,0,1),map=clamp((.55-this.zoom)/.37,0,1)
-  this.pitch=.38*min(this.zoom,1)+detail*.67
+  this.pitch=.59+detail*.46+.10*map
   this.c=cos(this.pitch);this.d=sin(this.pitch)
   const base=min(w/(w<600?620:888),h/666,1.8)
-  const sector=min(w/((abs(this.u)*s.wx+abs(this.v)*s.wy)*2.22),h/((abs(this.v)*s.wx+abs(this.u)*s.wy)*2.45))
-  this.scale=this.zoom<.55?mix(base*.55,sector,map):min(base*this.zoom,w/91,h/67)
+  const sector=min(w/((abs(this.u)*s.wx+abs(this.v)*s.wy)*2.22),h/((abs(this.v)*s.wx+abs(this.u)*s.wy)*2.32*this.c))
+  this.scale=this.zoom<.55?mix(max(base*.55,sector),sector,map):min(max(base*this.zoom,sector),w/91,h/67)
   this.x=mix(this.x,(p.x+clamp(p.vx*.085,-32,32)*(1-detail))*(1-map),k)
   this.y=mix(this.y,(p.y+clamp(p.vy*.085,-32,32)*(1-detail))*(1-map),k)
   this.ox=w*.5-(w<570?detail*14:0)+shake*(Math.random()-.5);this.oy=h*(.5+.055*detail)+shake*(Math.random()-.5)
@@ -88,12 +88,13 @@ void main(){
    base*=1.-seam*.17;
  }
  float diff=max(dot(n,L),0.);
- vec3 shade=vec3(.29,.37,.53)+vec3(1.11,1.02,.91)*diff;
+ vec3 shade=vec3(.19,.26,.41)+vec3(1.24,1.13,.99)*diff;
  shade+=vec3(.16,.42,.71)*max(dot(n,vec3(.63,.68,.13)),0.);
  float spec=pow(max(0.,dot(n,halfV)),22.);
  vec3 col=base*shade+rough*(vec3(.97,.89,.73)*spec+vec3(.16,.38,.55)*rim);
  if(C.w>1.5&&C.w<2.5)col=vec3(.025,.11,.22)+vec3(.18,.65,.94)*(rim+.36*diff)+spec;
  if(C.w>.5&&C.w<1.5)col=base*1.34+.08;
+ if(C.w>2.5)col+=vec3(.12,.29,.48)*rim*max(0.,dot(n,vec3(.83,.56,.0)));
  gl_FragColor=vec4(col*lighting+flash*vec3(1.,.86,.68),1.);
 }`
 function gpu(canvas){
@@ -167,7 +168,7 @@ function software(canvas){
      let value=a[i+6+j]*(t+sun)+spec*.61+rim*shine
      if(material===1)value=a[i+6+j]*1.3+.14
      if(material===2)value=shine*(.4+sun*.4+1.6*rim)+spec
-     if(material===3)value=a[i+6+j]*(t+sun)*.87
+     if(material===3)value=a[i+6+j]*(t*.67+sun*1.22)+rim*shine*max(0,nx*.8+ny*.53)
      return min(255,255*((value+f)*tint[j]))|0
     }
     const rgb=color(0,.27,.11)|(color(1,.38,.43)<<8)|(color(2,.54,.75)<<16)|0xff000000

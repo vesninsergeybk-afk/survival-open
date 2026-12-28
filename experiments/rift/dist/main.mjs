@@ -1,5 +1,5 @@
 import {start,scene,step,checkpoint,objectiveText,roam,CORES,KIT,clamp,names} from './flight.mjs'
-import {BLUEPRINTS,secret,epilogue} from './systems.mjs'
+import {BLUEPRINTS,secret,epilogue,mineral} from './systems.mjs'
 import {View,ready} from './view.mjs'
 import {sfx,audio,unlock,engine,toolsFX} from './sfx.mjs'
 const $=id=>document.getElementById(id)
@@ -38,6 +38,17 @@ let touch=matchMedia('(pointer:coarse)').matches
 const phase=i=>i.roam?'Свободный полёт':['Внешний пояс',i?.route==='ghost'?'Чужая частота':i?.route==='jam'?'Радиотень':'Сигнал бедствия','Кольцо'][i.stage]
 const routeName=r=>r==='ghost'?'Подмена':r==='jam'?'Диверсия':r==='rescue'?'Спасение':'Внешний пояс'
 const clock=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
+let left=get('leftTools',true),latched=null,pressAt=0
+const hands=()=>left?'Справа — курс, слева — оружие и резак.':'Слева — курс, справа — оружие и резак.'
+function layout(){
+ $('stage').classList.toggle('leftTools',left)
+ $('handTitle').textContent=left?'Оружие слева':'Оружие справа'
+ $('hand').setAttribute('aria-label',left?'Перенести оружие вправо':'Перенести оружие влево')
+ $('handHint').textContent=hands()
+}
+function swap(){left=!left;put('leftTools',left);layout();if(overlay==='pause')pause()}
+$('hand').onclick=swap
+layout()
 function header(){
  $('sound').innerHTML=icon(sound?'loud':'mute');$('sound').title=sound?'Выключить звук':'Включить звук'
  $('sound').setAttribute('aria-label',$('sound').title);audio(sound)
@@ -68,7 +79,7 @@ $('tryFull').onclick=wide
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(touch)await wide();else await $('stage').requestFullscreen()}catch{$('full').hidden=true}}
 document.addEventListener('fullscreenchange',rotate)
 function resetInput(){
- trigger=drilling=tap=aimAt=null
+ trigger=drilling=tap=aimAt=latched=null
  for(const name of ['rail','mine'])$(name).removeAttribute('data-active')
  $('rail').firstElementChild.style.transform='none'
  pinch=orbit=null;fingers.clear();engine(0);toolsFX()
@@ -106,10 +117,10 @@ function dialog(kind,tag,title,body,buttons=[],opts=[]){
 const details=items=>'<div class="details">'+items.map(([a,b])=>'<div><b>'+a+'</b><span>'+b+'</span></div>').join('')+'</div>'
 function help(){
  dialog('help','Лётная школа','Управление',details([
- [touch?'Палец':'WASD / стрелки',touch?'Ведите пальцем, чтобы лететь. Касание маяка или врат задаёт курс.':'Летите клавишами или задайте курс сочетанием Ctrl и щелчка по точке.'],
+ [touch?'Палец':'WASD / стрелки',touch?hands()+' Поменять руки можно на паузе.':'Летите клавишами или задайте курс сочетанием Ctrl и щелчка по точке.'],
  ['Камера',touch?'Сведите или разведите два пальца для масштаба. Поверните ими вид. Одно касание числа справа меняет масштаб.':'Колесо или + и − меняют масштаб. Клавиши Z и X поворачивают камеру. C переключает три вида.'],
- [touch?'Рельса':'E или мышь','Удерживайте для мощного залпа. Ведите правый стик или курсор для прицеливания. Без направления работает автоприцел. Луч пробивает строй, но упирается в породу.'],
- [touch?'Резак':'F','Удерживайте возле жилы с золотой меткой. Резак приносит сплав и часть кода. Вскройте две жилы до первого прыжка, чтобы открыть третий маршрут.'],
+ [touch?'Рельса':'E или мышь','Удерживайте для мощного залпа. Ведите стик «Рельса» или курсор для прицеливания. Без направления работает автоприцел. Луч пробивает строй, но упирается в породу.'],
+ [touch?'Резак':'F','Коснитесь один раз для добычи из одной жилы. Повторное касание отменяет её. Для непрерывной добычи удерживайте кнопку. Вскройте две жилы до первого прыжка, чтобы открыть третий маршрут.'],
  ['Перехват','Если шум достигнет 100%, за вами вышлют патруль. Дайте импульс до конца отсчёта или уходите с места добычи.'],
  ['Автоогонь','Отпустите резак и рельсу — пушки снова откроют огонь. Касание врага задаёт приоритет атаки.'],
  ['Астероиды','Камни с оранжевой дугой движутся. Уклоняйтесь или пройдите сквозь них рывком. За астероидами можно укрыться от ракет.'],
@@ -130,16 +141,16 @@ function journal(){
  dialog('log','Бортовой журнал','Вылеты',rows.length?details(rows):'<p>Здесь появятся итоги вылетов и выбранные маршруты.</p>',[['Закрыть',close,true],['Об игре',credits]])
 }
 function credits(){
- dialog('credits','Выживший · Разлом','Об игре','<p>Экспериментальный эпизод. Версия 0.3.0 · Позывной</p><p>Объёмные корабли, врата и планеты созданы для «Разлома». Дальний пояс астероидов из «Выжившего». Туманности — Zuujis, CC0. Обложка и звёздный фон созданы с помощью ИИ.</p><div class="hint"><a target="_blank" rel="noopener" href="license/survivor.txt">Survivor</a> · <a target="_blank" rel="noopener" href="license/zuujis.txt">Zuujis</a> · <a target="_blank" rel="noopener" href="license/inter-OFL.txt">Inter</a> · <a target="_blank" rel="noopener" href="license/oswald-OFL.txt">Oswald</a></div>',[['Назад',journal,true]])
+ dialog('credits','Выживший · Разлом','Об игре','<p>Экспериментальный эпизод. Версия 0.3.1 · Позывной</p><p>Объёмные корабли, врата и планеты созданы для «Разлома». Дальний пояс астероидов из «Выжившего». Туманности — Zuujis, CC0. Обложка и звёздный фон созданы с помощью ИИ.</p><div class="hint"><a target="_blank" rel="noopener" href="license/survivor.txt">Survivor</a> · <a target="_blank" rel="noopener" href="license/zuujis.txt">Zuujis</a> · <a target="_blank" rel="noopener" href="license/inter-OFL.txt">Inter</a> · <a target="_blank" rel="noopener" href="license/oswald-OFL.txt">Oswald</a></div>',[['Назад',journal,true]])
 }
 $('log').onclick=journal
 function pause(){
  if(!s||s.mode!=='play')return
  if(s.roam){
-  dialog('pause','Свободный полёт','Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(unlocked?'Модуль «Эхо» открыт для боевых вылетов.':'Найдите все три маяка за один полёт, чтобы открыть модуль «Эхо».')+' Боевая контрольная точка сохранится.</div>',[['Продолжить',close,true],['Управление',help],['В меню',menu]])
+  dialog('pause','Свободный полёт','Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(unlocked?'Модуль «Эхо» открыт для боевых вылетов.':'Найдите все три маяка за один полёт, чтобы открыть модуль «Эхо».')+' Боевая контрольная точка сохранится.</div>',[['Продолжить',close,true],...((touch||innerHeight<=540)?[[left?'Оружие вправо':'Оружие влево',swap]]:[]),['Управление',help],['В меню',menu]])
   return
  }
- dialog('pause',phase(s),'Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(s.hard?'Ветеран':'Пилот')+' · '+(s.core>=0?CORES[s.core][0]+' · ':'')+(s.kit>=0?KIT[s.kit][0]:'Плазма')+' · '+s.points+' очк. · '+clock(s.time)+'</div>',[['Продолжить',close,true],['Управление',help],['Начать сектор заново',()=>confirmReset(false)],['В меню',()=>confirmReset(true)]])
+ dialog('pause',phase(s),'Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(s.hard?'Ветеран':'Пилот')+' · '+(s.core>=0?CORES[s.core][0]+' · ':'')+(s.kit>=0?KIT[s.kit][0]:'Плазма')+' · '+s.points+' очк. · '+clock(s.time)+'</div>',[['Продолжить',close,true],...((touch||innerHeight<=540)?[[left?'Оружие вправо':'Оружие влево',swap]]:[]),['Управление',help],['Начать сектор заново',()=>confirmReset(false)],['В меню',()=>confirmReset(true)]])
 }
 function confirmReset(exit){
  dialog('reset','Контрольная точка',exit?'Вернуться в меню?':'Повторить сектор?','<p>Прогресс с начала этого сектора будет потерян. Пройденные сектора сохранятся.</p>',[['Остаться',pause,true],[exit?'В меню':'Заново',()=>exit?menu():begin({...save,retries:save.retries+1})]])
@@ -245,12 +256,12 @@ function hud(){
  }
  let tip=''
  if(s.roam){
-   if(s.t<6)tip=touch?'Левый палец — курс. Правый — оружие.':'WASD · Удерживайте F для добычи, E для залпа'
+   if(s.t<6)tip=touch?hands():'WASD · Удерживайте F для добычи, E для залпа'
    else if(s.t<13)tip='Нажмите на глаз, чтобы скрыть приборы'
    else if(s.t<21&&!unlocked)tip='Три маяка откроют «Эхо» для боевых вылетов'
  }else if(s.exit)tip=s.stage===0&&!secret(s)?'Врата открыты. Две жилы дадут третий путь':'Влетите в центр кольца'
  else if(s.stage===0){
-   if(s.t<5&&s.mined===0)tip=touch?'Удерживайте «Резак» у золотой жилы':'WASD · Удерживайте F, чтобы добыть код из жилы'
+   if(s.t<5&&s.mined===0)tip=touch?'Коснитесь «Резака» один раз у золотой жилы':'WASD · Удерживайте F, чтобы добыть код из жилы'
    else if(s.t<11)tip=touch?'Зажмите «Рельсу» и ведите палец к цели':'Зажмите E или левую кнопку мыши для залпа'
    else if(s.t<16)tip=touch?'Импульс сбивает снаряды вокруг вас':'Q — импульс сбивает снаряды вокруг вас'
    else if(s.t<21)tip='Рывок отражает снаряды и ракеты'
@@ -258,7 +269,7 @@ function hud(){
  }else if(s.t<6)tip=s.stage===2?'Уходите с красной линии до выстрела':s.ark?'Оставайтесь внутри зелёного круга':'Сбейте обе антенны, чтобы ослабить крейсер'
  if(s.shots.some(b=>!b.friendly&&b.kind==='missile'&&Math.hypot(s.p.x-b.x,s.p.y-b.y)<345))tip='Ракета! Укройтесь за камнем или сделайте рывок'
  if(s.ark&&s.route==='ghost')tip=s.ships.some(a=>a.decoder)?'Ника • Сигнал глушат с двух сторон':'Держитесь у «Искры» до передачи кода'
- if(drilling!==null||keys.has('KeyF'))tip=s.drill?(s.drill.rock.gold&&s.stage===0&&!s.roam&&!secret(s)?'Извлечение кода и сплава':'Извлечение сплава'):'Подлетите ближе к астероиду'
+ if(latched||drilling!==null||keys.has('KeyF'))tip=s.drill?(s.drill.rock.gold&&s.stage===0&&!s.roam&&!secret(s)?'Извлечение кода и сплава':'Извлечение сплава'):'Подлетите ближе к астероиду'
  if(s.alert>0)tip=p.charge>=99.99?'Патруль! Импульс сорвёт перехват':'Уходите от места добычи!'
  if(s.shielded)tip='Летите вдоль фиолетовых лучей к излучателям'
  val('tip',tip)
@@ -296,7 +307,13 @@ for(const id of ['mine','rail']){
  btn.oncontextmenu=e=>e.preventDefault()
  btn.onpointerdown=e=>{
    if(!s||overlay||e.button!==0||trigger||drilling!==null)return
-   e.preventDefault();btn.setPointerCapture(e.pointerId);btn.setAttribute('data-active','')
+   e.preventDefault()
+   if(latched){
+    latched=null;$('mine').removeAttribute('data-active')
+    if(id==='mine')return
+   }
+   pressAt=performance.now()
+   btn.setPointerCapture(e.pointerId);btn.setAttribute('data-active','')
    if(id==='mine')drilling=e.pointerId
    else trigger={id:e.pointerId,x:e.clientX,y:e.clientY,u:0,v:0,seen:false}
  }
@@ -307,7 +324,14 @@ for(const id of ['mine','rail']){
    btn.firstElementChild.style.transform='translate('+trigger.u*25+'px,'+trigger.v*25+'px)'
  }
  btn.onlostpointercapture=btn.onpointerup=btn.onpointercancel=e=>{
-   if(id==='mine'&&drilling===e.pointerId)drilling=null
+   if(id==='mine'&&drilling===e.pointerId){
+     drilling=null
+     if(e.type==='pointerup'&&performance.now()-pressAt<310&&s&&!overlay){
+       latched=mineral(s)
+       if(latched)return
+       flash('Подлетите ближе к астероиду','#ffd27b',1.25)
+     }
+   }
    else if(trigger?.id===e.pointerId){
       if(!trigger.seen&&e.type==='pointerup')tap=trigger
       trigger=null;btn.firstElementChild.style.transform='none'
@@ -424,7 +448,11 @@ function readInput(){
  }else if(aimAt){
    const o=view.project(aimAt.x,aimAt.y);ax=o.x-s.p.x;ay=o.y-s.p.y;aimAt.seen=true
  }
- let i={x,y,boost,pulse,ax,ay,fire:!!(a||aimAt||keys.has('KeyE')),tap:!!tap,mine:drilling!==null||keys.has('KeyF')}
+ if(latched&&(boost||aimAt||keys.has('KeyE')||latched.dead||!s.rocks.includes(latched)||Math.hypot(s.p.x-latched.x,s.p.y-latched.y)-latched.r>278)){
+   latched=null;$('mine').removeAttribute('data-active')
+ }
+ if(latched)s.cutter=latched
+ let i={x,y,boost,pulse,ax,ay,fire:!!(a||aimAt||keys.has('KeyE')),tap:!!tap,mine:!!latched||drilling!==null||keys.has('KeyF')}
  tap=null;boost=pulse=false;return i
 }
 function update(now){

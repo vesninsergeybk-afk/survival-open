@@ -95,3 +95,10 @@ test('a pilot can finish each route with every core and module',()=>{
   }
  }
 })
+test('far view keeps a tilted camera, sector fits, height is visible',()=>{
+ const s=scene(start(9)),l=new Lens();l.update(s,844,390,0);l.setZoom(.18);l.update(s,844,390,4)
+ assert.ok(l.pitch>.5 && l.screen(0,0,45)[1]<l.screen(0,0,0)[1]-5)
+ for(const x of [-s.wx,s.wx])for(const y of [-s.wy,s.wy]){
+  const [u,v]=l.screen(x,y);assert.ok(u>=0&&v>=0&&u<=844&&v<=390)
+ }
+})

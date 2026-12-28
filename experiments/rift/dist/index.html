@@ -19,7 +19,7 @@
   <div class="row"><button id="launch" class="prime"><span class="play"></span><span id="launchText">Начать вылет</span></button><button id="mode" class="soft"></button></div>
   <div class="explore"><button id="roam" class="flat"><span data-icon="planet"></span>Свободный полёт</button><button id="fresh" class="under" hidden>Новый вылет</button></div>
  </div>
- <div class="foot"><button id="help" class="flat"><span data-icon="stick"></span>Управление</button><button id="log" class="flat"><span data-icon="award"></span>Журнал</button></div>
+ <div class="foot"><button id="help" class="flat"><span data-icon="stick"></span>Управление</button><button id="log" class="flat"><span data-icon="award"></span>Журнал</button><button id="hand" class="flat"><span data-icon="wing"></span><span id="handTitle">Оружие слева</span></button></div>
 </section>
 <div id="hud" hidden>
  <div class="shipstats"><div class="shipmark" data-icon="wing"></div>
@@ -49,7 +49,7 @@
 </div>
 <div class="tools"><button id="clean" class="tool" aria-label="Скрыть интерфейс" data-icon="eye" hidden></button><button id="sound" class="tool" aria-label="Звук"></button><button id="full" class="tool" data-icon="expand" aria-label="На весь экран"></button><button id="pause" class="tool" data-icon="pause" aria-label="Пауза" hidden></button></div>
 <div id="shade" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
-<aside id="rotate" hidden><span data-icon="rotate"></span><strong>Поверните телефон</strong><p>Слева — полёт, справа — прицел и резак.</p><button id="tryFull" class="prime">На весь экран</button></aside>
+<aside id="rotate" hidden><span data-icon="rotate"></span><strong>Поверните телефон</strong><p id="handHint"></p><button id="tryFull" class="prime">На весь экран</button></aside>
 </main>
 <script type="module" src="main.mjs"></script>
 </body></html>

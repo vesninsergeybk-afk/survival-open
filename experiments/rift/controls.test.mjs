@@ -68,3 +68,23 @@ test('a brief tap fires once, a cancelled contact never queues a shot',async()=>
  input('rail','down',7);input('rail','up',7);run(2)
  assert.ok(globalThis.flight.railCd>0);run(40);assert.equal(globalThis.flight.railCd,0)
 })
+test('tap the left cutter while steering on the right, stop automatically at the first rock',async()=>{
+ await id('roam').onclick();clock=performance.now()
+ assert.equal(id('handTitle').textContent,'Оружие слева')
+ input('space','down',31,779,316);input('space','move',31,795,317)
+ input('mine','down',32,159,338);input('mine','up',32,159,338)
+ run(12);const s=globalThis.flight
+ assert.ok(s.drill&&s.p.x>0)
+ run(70);assert.ok(s.mined>=2);assert.equal(s.drill,null);assert.ok(s.p.vx>0)
+ input('space','up',31)
+})
+test('swap hands and cancel a latched cut without releasing the other thumb',async()=>{
+ await id('roam').onclick();clock=performance.now()
+ id('hand').onclick();assert.equal(id('handTitle').textContent,'Оружие справа')
+ input('space','down',8,60,318);input('space','move',8,60,303)
+ input('mine','down',9);input('mine','up',9);run(6)
+ const s=globalThis.flight;assert.ok(s.drill);const y=s.p.y
+ input('mine','down',10);input('mine','up',10);run(6)
+ assert.equal(s.drill,null);assert.ok(s.p.y<y)
+ input('space','up',8);id('hand').onclick()
+})

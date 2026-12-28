@@ -234,3 +234,27 @@ kbd{font:700 12px Inter,sans-serif;color:#fff;border:1px solid #bccfe059;backgro
  #flash{top:30%}
  #stage.roaming:not(.scenic) #hud .objective,.objective{top:calc(var(--edge) + 92px);width:100%;max-width:94%}
 }
+#hand{display:none}
+@media (pointer:coarse),(max-width:740px),(max-height:540px){
+ #hand{display:flex;color:var(--ice);gap:5px}
+ .foot{gap:clamp(10px,3vw,26px)}
+ #mine[data-active]{border-color:#ffce6b;box-shadow:0 0 16px #f491336b,inset 0 0 20px #ffb43269}
+ #boost{left:auto;right:calc(var(--right) + 32px);bottom:calc(var(--bt) + var(--d) + 6px)}
+ .leftTools #drive{left:auto;right:calc(var(--right) + 12px)}
+ .leftTools #rail{right:auto;left:calc(var(--left) + 12px)}
+ .leftTools #mine{right:auto;left:calc(var(--left) + var(--d) + 21px)}
+ .leftTools #pulse{right:auto;left:calc(var(--left) + var(--d) + 10px)}
+ .leftTools #boost{right:auto;left:calc(var(--left) + 32px)}
+ .leftTools #signal,.leftTools #cargo,.leftTools .shipstats{left:auto;right:var(--right)}
+ .leftTools #hud:not([hidden])~.tools{right:auto;left:var(--left)}
+ .leftTools #camera{left:var(--left);right:auto}
+}
+@media (max-width:500px) and (orientation:portrait){
+ .foot{flex-wrap:wrap;gap:6px 12px;bottom:max(8px,env(safe-area-inset-bottom))}
+ .foot .flat{font-size:12px;gap:4px;padding-right:0}
+ .foot svg{display:none}
+}
+@media(max-height:345px) and (orientation:landscape){
+ #boost,.leftTools #boost{bottom:calc(var(--bt) + var(--d) + 4px)}
+ #hud #camera{top:calc(var(--edge) + 42px)}
+}
