@@ -1,5 +1,5 @@
 import {start,scene,step,objectives,checkpoint,distance,randomFor} from './dist/flight.mjs'
-export function fly(save,strategy='orbit'){
+export function fly(save,strategy='orbit',core=-1){
  const s=scene(save),rand=randomFor(save.seed+143)
  let dir=1,change=3,next=0,motion={},stats={hp:100,shield:45}
  for(let frame=0;frame<60*110&&s.mode==='play';frame++){
@@ -17,20 +17,25 @@ export function fly(save,strategy='orbit'){
      if(strategy==='idle')motion={}
    }
    step(s,motion);motion.boost=false;motion.pulse=false;s.events.length=0
+   if(core>=0&&s.stage===0&&s.core<0&&s.mode==='play'&&s.ships.filter(a=>a.type==='node').length<2){
+     s.core=core;s.p.inv=Math.max(s.p.inv,1.3)
+     if(core===1||core===3)s.p.charge=100
+     if(core===2)s.p.cd=0
+   }
    stats.hp=Math.min(stats.hp,p.hp);stats.shield=Math.min(stats.shield,p.shield)
  }
  return {s,stats}
 }
-if(process.argv[1]?.endsWith('simulate.mjs'))for(let hard of [false,true])for(let strategy of ["orbit"])for(let route of ['jam','rescue'])for(let kit=0;kit<3;kit++){
- let totals=[0,0,0],time=[0,0,0],hp=[0,0,0],run=12,k=0
+if(process.argv[1]?.endsWith('simulate.mjs'))for(let hard of [false,true])for(let strategy of ["orbit"])for(let core of [0,1,2,3])for(let route of ['jam','rescue'])for(let kit=0;kit<3;kit++){
+ let totals=[0,0,0],time=[0,0,0],hp=[0,0,0],run=6,k=0
  for(let seed=1;seed<=run;seed++){
    let save=start(seed,hard)
    for(let i=0;i<3;i++){
-     let {s,stats}=fly(save,strategy)
+     let {s,stats}=fly(save,strategy,core)
      if(s.mode==='lost'||s.mode==='play')break
      totals[i]++;time[i]+=s.t;hp[i]+=stats.hp
      if(i===2)k+=s.kills;else save=checkpoint(s,route,i===1?kit:undefined)
    }
  }
- console.log(hard,strategy,route,kit,totals,time.map((t,i)=>totals[i]?Math.round(t/totals[i]):null),hp.map((t,i)=>totals[i]?Math.round(t/totals[i]):null),totals[2]?Math.round(k/totals[2]):null)
+ console.log(JSON.stringify({hard,strategy,core,route,kit,totals,time:time.map((t,i)=>totals[i]?Math.round(t/totals[i]):null),hp:hp.map((t,i)=>totals[i]?Math.round(t/totals[i]):null),kills:totals[2]?Math.round(k/totals[2]):null}))
 }

@@ -17,12 +17,12 @@
   <h1>Выживший</h1>
   <p>Крейсер заблокировал врата. Прорвитесь к&nbsp;кольцу и откройте путь домой.</p>
   <div class="row"><button id="launch" class="prime"><span class="play"></span><span id="launchText">Начать вылет</span></button><button id="mode" class="soft"></button></div>
-  <button id="fresh" class="under" hidden>Новый вылет</button>
+  <div class="explore"><button id="roam" class="flat"><span data-icon="planet"></span>Свободный полёт</button><button id="fresh" class="under" hidden>Новый вылет</button></div>
  </div>
  <div class="foot"><button id="help" class="flat"><span data-icon="stick"></span>Управление</button><button id="log" class="flat"><span data-icon="award"></span>Журнал</button></div>
 </section>
 <div id="hud" hidden>
- <div class="shipstats"><div class="shipmark"><img src="art/ship_04.webp" alt=""></div>
+ <div class="shipstats"><div class="shipmark" data-icon="wing"></div>
   <div class="bars"><div><span data-icon="shield"></span><i><em id="shield"></em></i><b id="sv"></b></div><div><span data-icon="heart"></span><i><em id="hull"></em></i><b id="hp"></b></div></div>
  </div>
  <div class="objective"><div id="phase" class="micro"></div><div id="task"></div><div id="meter" hidden><div id="progress"></div></div></div>
@@ -33,9 +33,15 @@
   <button id="boost" class="action"><span data-icon="bolt"></span><span class="aname">Рывок</span><kbd>Space</kbd><i></i></button>
   <button id="pulse" class="action"><span data-icon="pulse"></span><span class="aname">Импульс</span><kbd>Q</kbd><i></i></button>
  </div>
+ <div id="camera">
+  <button id="near" aria-label="Приблизить" title="Приблизить" data-icon="plus"></button>
+  <button id="zoom" aria-label="Сменить масштаб" title="Сменить масштаб">1×</button>
+  <button id="far" aria-label="Отдалить" title="Отдалить" data-icon="minus"></button>
+  <button id="turn" aria-label="Повернуть камеру" title="Повернуть камеру" data-icon="rotate"></button>
+ </div>
  <div id="stick"><i></i></div>
 </div>
-<div class="tools"><button id="sound" class="tool" aria-label="Звук"></button><button id="full" class="tool" data-icon="expand" aria-label="На весь экран"></button><button id="pause" class="tool" data-icon="pause" aria-label="Пауза" hidden></button></div>
+<div class="tools"><button id="clean" class="tool" aria-label="Скрыть интерфейс" data-icon="eye" hidden></button><button id="sound" class="tool" aria-label="Звук"></button><button id="full" class="tool" data-icon="expand" aria-label="На весь экран"></button><button id="pause" class="tool" data-icon="pause" aria-label="Пауза" hidden></button></div>
 <div id="shade" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
 </main>
 <script type="module" src="main.mjs"></script>
