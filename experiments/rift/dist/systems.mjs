@@ -1,3 +1,5 @@
+import {prism} from './front.mjs'
+import {ridges} from './valley.mjs'
 // Combat decisions in world coordinates. No browser input, rendering or audio.
 const {hypot,cos,sin,abs,atan2,min,max}=Math
 const dist=(a,b)=>hypot(a.x-b.x,a.y-b.y)
@@ -23,13 +25,14 @@ export function prepare(s){
  }
 }
 export function mineral(s){
- const p=s.p
- if(s.cutter&&!s.cutter.dead&&s.rocks.includes(s.cutter)&&dist(p,s.cutter)<s.cutter.r+278)return s.cutter
+ const p=s.p,extra=s.ranks?.[0]?115:0
+ if(s.cyst&&!s.cyst.dead&&dist(p,s.cyst)<s.cyst.r+247+extra)return s.cyst
+ if(s.cutter&&!s.cutter.dead&&s.rocks.includes(s.cutter)&&dist(p,s.cutter)<s.cutter.r+278+extra)return s.cutter
  let best=Infinity,mark=null
  for(const r of s.rocks){
    if(r.dead)continue
    const d=dist(r,p)-r.r
-   if(d>247)continue
+   if(d>247+extra)continue
    const score=d-(r.gold?305:0)-(r.vein?208:0)
    if(score<best){best=score;mark=r}
  }
@@ -37,8 +40,15 @@ export function mineral(s){
 }
 export function abundance(s,r,api){
  r.dead=true
+ if(r.parasite){
+   s.cutter=null;prism(s,api);api.pay(s,3)
+   s.events.push({type:'rupture',x:r.x,y:r.y,count:26,col:'#f581ff'})
+   note(s,'Привод свободен · Заряд пошёл',teal)
+   return
+ }
  const n=r.gold?4:2
  s.mined+=n
+ if(s.campaign)prism(s,api)
  if(r.gold)s.seams++
  api.pay(s,n)
  s.events.push({type:'rupture',x:r.x,y:r.y,col:amber,count:s.mod===2?39:19})
@@ -61,7 +71,7 @@ export function trajectory(s,input){
  const p=s.p,free=hypot(input.ax||0,input.ay||0)>.12
  let dir=free?atan2(input.ay,input.ax):p.dir,score=Infinity,lock=null
  const range=664
- for(const a of s.ships){
+ for(const a of (s.beast?[...s.ships,s.beast]:s.ships)){
    if(a.hp<=0||a.type==='boss'&&s.shielded)continue
    const l=dist(p,a)
    if(l>range+a.r)continue
@@ -73,7 +83,8 @@ export function trajectory(s,input){
  if(lock)dir=aim(p,lock)
  const u=cos(dir),v=sin(dir)
  let length=range,wall=null
- for(const r of s.rocks){
+ if(s.land)for(const [x,y,r,h] of ridges)if(!s.high||h>96)length=min(length,entry(p,{x,y},u,v,r*.84))
+ for(const r of s.high?[]:s.rocks){
    if(r.dead)continue
    const q=entry(p,r,u,v,r.r)
    if(q<length){length=q;wall=r}
@@ -85,6 +96,7 @@ function discharge(s,api){
  const power=(32+q*q*92)*(s.ore>=8?1.18:1)
  let jumped=false
  const struck=new Set()
+ if(s.beast&&entry(p,s.beast,u,v,s.beast.r)<a.length){s.beast.hp-=power;s.beast.flash=.1}
  for(const o of s.ships.slice()){
    if(o.hp<=0||entry(p,o,u,v,o.r+5)>=a.length)continue
    if(o.type==='boss'&&s.shielded)continue
@@ -131,11 +143,11 @@ export function tickTools(s,input,dt,api){
      if(s.alert<=0)callPatrol(s,api)
    }else{s.alert=0;s.noise=0}
  }
- if(input.mine&&!p.dash){
+ if(input.mine&&!p.dash&&!s.high){
    s.volts=0;s.scope=null
    const r=s.cutter=mineral(s)
    if(r){
-     const time=r.gold?1.22:.81
+     const time=r.parasite?(s.ranks[0]?.63:1.32):r.gold?1.22:.81
      r.cut=min(1,(r.cut||0)+dt/time)
      const dir=aim(p,r)
      s.drill={rock:r,dir,x:r.x-cos(dir)*r.r*.84,y:r.y-sin(dir)*r.r*.84}

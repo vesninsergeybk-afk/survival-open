@@ -1,3 +1,5 @@
+import {available,initFront,frontGoals,briefing,before,after,intercept,strike} from './front.mjs'
+import {ridgeAt,constrain} from './valley.mjs'
 import {prepare,tickTools,tactics,sabotage,rescue} from './systems.mjs'
 // Rift flight model. World coordinates and time are independent of the screen and frame rate.
 export const TAU = Math.PI*2, clamp=(n,a,b)=>Math.max(a,Math.min(n,b)), distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -14,7 +16,7 @@ export const CORES=[
  ['Огненный след','После рывка остаётся мина. Заманите погоню к месту старта.'],
  ['Эхо','Через секунду импульс повторится вокруг корабля. Успейте сменить цель.']
 ]
-export const names={hunter:'Ракетоносец',dart:'Перехватчик',gun:'Батарея',ram:'Таран',node:'Замок',boss:'Страж',relay:'Ретранслятор'}
+export const names={hauler:'Рудовоз',hunter:'Ракетоносец',dart:'Перехватчик',gun:'Батарея',ram:'Таран',node:'Замок',boss:'Страж',relay:'Ретранслятор'}
 const stats={hunter:[115,21,91],dart:[55,15,121],gun:[133,23,68],ram:[56,19,88],node:[345,39,0],boss:[2240,69,67],relay:[495,41,0]}
 const point=(x,y)=>({x,y}),angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x)
 function move(o,a,v){o.x+=Math.cos(a)*v;o.y+=Math.sin(a)*v}
@@ -30,6 +32,7 @@ export function scene(save){
    p:{x:0,y:500,vx:0,vy:0,dir:-Math.PI/2,r:16,shield:45,hp:save.hull,dash:0,cd:0,inv:1.6,reload:0,charge:100,regen:0},wx:1060,wy:910}
  s.dashMax=s.kit===2?1.2:2.4
  s.home=point(0,-550)
+ if(s.campaign&&s.stage===-1){prepare(s);initFront(s,tools);return s}
  if(s.roam){
    s.wx=2250;s.wy=1680;s.p.y=200;s.home={x:780,y:-680}
    s.beacons=[{x:780,y:-680,label:'Кольцо'},{x:-1350,y:-990,label:'Маяк'},{x:-980,y:1040,label:'Верфь'}]
@@ -80,6 +83,7 @@ export function scene(save){
    if(distance(s.p,r)>165)s.rocks.push(r)
  }
  prepare(s)
+ if(s.campaign)initFront(s,tools)
  return s
 }
 function wing(s){
@@ -88,9 +92,10 @@ function wing(s){
 }
 export function roam(seed){return {...start(seed),roam:true}}
 export function checkpoint(s,route,kit){
- return {stage:s.stage+1,mined:s.mined,seams:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(100,s.p.hp+35),time:s.time,retries:s.retries}
+ return {...(s.campaign?{campaign:true,xp:Math.min(s.xp+1,available(s)),ranks:[...s.ranks],comet:s.comet,seedPod:s.seedPod,entryOre:s.mined}:{}),stage:s.stage+1,mined:s.mined,seams:s.land?0:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(100,s.p.hp+35),time:s.time,retries:s.retries}
 }
 export function objectives(s){
+ if(s.land)return frontGoals(s)
  if(s.roam)return s.beacons.filter(o=>!o.found).map(o=>({...o,color:color.mint,r:83}))
  if(s.shielded)return s.ships.filter(a=>a.anchor&&a.hp>0).map(a=>({...a,label:'Излучатель',color:color.gold}))
  if(s.exit)return [{...s.exit,label:'Врата',color:color.mint}]
@@ -99,6 +104,7 @@ export function objectives(s){
  return s.ships.filter(a=>a.hp>0&&['node','relay','boss'].includes(a.type)).map(a=>({...a,label:names[a.type],color:a.type==='boss'?color.fire:color.gold}))
 }
 export function objectiveText(s){
+ if(s.land||s.grab)return briefing(s)
  if(s.roam)return s.discoveries<3?'Найдите маяки · '+s.discoveries+'/3':'Все маяки найдены'
  if(s.exit)return 'Пролетите через врата'
  if(s.ark&&s.route==='ghost'&&s.ships.some(a=>a.decoder&&a.hp>0))return 'Сбейте глушители · '+(2-objectives(s).length)+'/2'
@@ -154,7 +160,7 @@ function wound(s,n,reason){
  effect(s,'hurt',p,v===n?color.ice:color.fire,10)
 }
 function shoot(s,from,dir,speed,damage,friendly=false,range=920,kind='normal'){
- const b={x:from.x,y:from.y,vx:Math.cos(dir)*speed,vy:Math.sin(dir)*speed,damage,friendly,dir,life:range/speed,kind}
+ const b={low:!!from.flak,high:!!(friendly&&s.high&&from===s.p),x:from.x,y:from.y,vx:Math.cos(dir)*speed,vy:Math.sin(dir)*speed,damage,friendly,dir,life:range/speed,kind}
  move(b,dir,from.r*.8)
  s.shots.push(b)
 }
@@ -166,6 +172,7 @@ function towards(s,from,range){
    if(a.id===s.focus&&d<range)return a
    if(d<best){best=d;mark=a}
  }
+ if(s.beast&&!s.grab&&distance(s.beast,from)-s.beast.r<best)return s.beast
  return mark
 }
 function pulse(s,echo=false){
@@ -192,7 +199,7 @@ function pulse(s,echo=false){
  effect(s,'pulse',p,color.ice,22)
 }
 function crack(s,r){
- if(r.dead)return
+ if(r.dead||r.deposit)return
  r.dead=true;if(r.gold)pickup(s,r,3);effect(s,'boom',r,r.gold?color.gold:'#afbbda',13)
 }
 function drift(s,dt){for(const r of s.rocks)if(r.vx){
@@ -201,7 +208,7 @@ function drift(s,dt){for(const r of s.rocks)if(r.vx){
    r.y=r.lane+r.x*.32
  }
 }
-const tools={pay,hit,crack,spawn}
+const tools={pay,hit,crack,spawn,shoot,wound}
 function pilot(s,dt,input){
  const p=s.p
  if(s.echo>0){s.echo-=dt;if(s.echo<=0)pulse(s,true)}
@@ -236,10 +243,10 @@ function pilot(s,dt,input){
    p.x+=p.vx*dt;p.y+=p.vy*dt
  }
  for(const r of s.rocks){
-   if(r.dead)continue
+   if(r.dead||s.high)continue
    const d=distance(r,p)
    if(d<r.r+13){
-     if(p.dash&&r.gold){crack(s,r);continue}
+     if(p.dash&&r.gold&&!r.deposit){crack(s,r);continue}
      if(!p.dash){
       if(r.vx&&!s.roam&&!s.exit&&p.inv<=0){wound(s,7,'Астероид');r.vx*=-1}
       move(p,angle(r,p),r.r+13-d)
@@ -247,6 +254,7 @@ function pilot(s,dt,input){
    }
  }
  p.x=clamp(p.x,-s.wx,s.wx);p.y=clamp(p.y,-s.wy,s.wy)
+ if(s.land)constrain(p,s.high)
  if(input.pulse)pulse(s)
  const mark=(input.mine||input.fire||s.railCd>.31)?null:towards(s,p,355)
  if(!p.dash){
@@ -256,7 +264,7 @@ function pilot(s,dt,input){
      const n=s.ore>=8?15:12
      if(s.kit===0){for(let z of [-.20,0,.20])shoot(s,p,a+z,742,n*.8,true,425)}
      else shoot(s,p,a,755,n,true,420)
-     p.reload=s.ore>=18?.151:.192
+     p.reload=(s.ore>=18?.151:.192)*(s.high?1.52:1)
      effect(s,'shot',p,color.ice)
    }
  }
@@ -358,7 +366,9 @@ function ballistics(s,dt){
      b.vx=Math.cos(b.dir)*192;b.vy=Math.sin(b.dir)*192
    }
    b.x+=b.vx*tick;b.y+=b.vy*tick
-   let wall=s.rocks.find(r=>!r.dead&&distance(b,r)<r.r)
+   if(s.land&&ridgeAt(b.x,b.y,b.high,0)){b.life=0;effect(s,'spark',b,color.gold,3);continue}
+   if(s.beast&&strike(s,b))continue
+   let wall=b.high?null:s.rocks.find(r=>!r.dead&&distance(b,r)<r.r)
    if(wall){
      if((wall===s.cutter&&wall.cut>0)||(wall.vein&&s.stage===0&&s.t<8)){b.life=0;effect(s,'spark',b,color.gold,2);continue}
      wall.wear=(wall.wear||0)+b.damage
@@ -377,7 +387,7 @@ function ballistics(s,dt){
         }
        }
      }
-   }else if(distance(s.p,b)<(s.p.dash?43:18)){
+   }else if(!(s.high&&b.low)&&distance(s.p,b)<(s.p.dash?43:18)){
      if(s.p.dash){
        b.friendly=true;b.vx*=-2;b.vy*=-2;b.dir+=Math.PI;b.damage=34;b.life=1.2
        if(b.kind==='missile'){
@@ -410,9 +420,11 @@ function ballistics(s,dt){
 export function step(s,input={},dt=1/60){
  if(s.mode!=='play')return
  s.t+=dt;s.time+=dt;s.counter=Math.max(0,s.counter-dt);drift(s,dt)
- pilot(s,dt,input)
- for(const a of s.ships)ai(s,a,s.counter>0?dt*.34:dt)
+ const base=s.events.length
+ if(!s.campaign||!before(s,input,dt,tools))pilot(s,dt,input)
+ for(const a of s.ships)if(!s.campaign||!intercept(s,a,dt,tools))ai(s,a,s.counter>0?dt*.34:dt)
  ballistics(s,dt)
+ if(s.campaign)after(s,dt,tools,base)
  if(s.roam){
    for(const b of s.beacons)if(!b.found&&distance(s.p,b)<99){
      b.found=true;s.discoveries++
@@ -422,6 +434,7 @@ export function step(s,input={},dt=1/60){
    return
  }
  if(!s.p.hp){s.mode='lost';effect(s,'boom',s.p,color.fire,32);return}
+ if(s.land)return
  if(s.ark){
    if(distance(s.ark,s.p)<182&&!s.ships.some(a=>a.decoder)){
      s.ark.repair=Math.min(1,s.ark.repair+dt/(s.route==='ghost'?9:17))
@@ -433,10 +446,11 @@ export function step(s,input={},dt=1/60){
    effect(s,'gate',s.exit,color.mint,32)
    if(s.stage===2){
      s.ships=[];s.shots=[];s.p.inv=99
+     if(s.campaign){s.beast=null;s.grab=false;s.falls=[];s.drill=null}
    }
  }
  if(s.exit){
-   if(distance(s.p,s.exit)<80){
+   if(!s.grab&&distance(s.p,s.exit)<80){
      s.points+=400
      s.mode=['route','kit','won'][s.stage]
      effect(s,'gate',s.exit,color.ice,20)

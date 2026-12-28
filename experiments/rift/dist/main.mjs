@@ -1,3 +1,4 @@
+import {branches,exclusive,learn,launchData} from './front.mjs'
 import {start,scene,step,checkpoint,objectiveText,roam,CORES,KIT,clamp,names} from './flight.mjs'
 import {BLUEPRINTS,secret,epilogue,mineral} from './systems.mjs'
 import {View,ready} from './view.mjs'
@@ -30,12 +31,15 @@ const icon=n=>'<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true
 document.querySelectorAll('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.icon))
 const id='survivor.rift.v1.',get=(k,def=null)=>{try{return JSON.parse(localStorage.getItem(id+k))??def}catch{return def}}
 function put(k,d){try{if(d===null)localStorage.removeItem(id+k);else localStorage.setItem(id+k,JSON.stringify(d))}catch{}}
-let hard=get('hard',false),sound=get('sound',true),save=get('launch'),log=get('log',[]),s=null,overlay='',locked=false
+let hard=get('hard',false),sound=get('sound',true),save=get('skyline'),log=get('log',[]),s=null,overlay='',locked=false
+let oldSave=get('launch')
+const slot=()=>s?.campaign?'skyline':'launch'
 let view=new View($('space')),keys=new Set(),joystick=null,mouse=null,boost=false,pulse=false,lastT=0,lag=0,flashEnd=0
 let pinch=null,orbit=null,fingers=new Map(),unlocked=get('echo',false)
+let height=false,turret=false,cutTap=false
 let trigger=null,drilling=null,tap=null,aimAt=null
 let touch=matchMedia('(pointer:coarse)').matches
-const phase=i=>i.roam?'Свободный полёт':['Внешний пояс',i?.route==='ghost'?'Чужая частота':i?.route==='jam'?'Радиотень':'Сигнал бедствия','Кольцо'][i.stage]
+const phase=i=>i.roam?'Свободный полёт':i.stage===-1?'Долина':['Внешний пояс',i?.route==='ghost'?'Чужая частота':i?.route==='jam'?'Радиотень':'Сигнал бедствия','Кольцо'][i.stage]
 const routeName=r=>r==='ghost'?'Подмена':r==='jam'?'Диверсия':r==='rescue'?'Спасение':'Внешний пояс'
 const clock=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
 let left=get('leftTools',true),latched=null,pressAt=0
@@ -56,6 +60,7 @@ function header(){
  $('mode').title='Сложность';$('mode').setAttribute('aria-label','Сложность. '+(hard?'Ветеран':'Пилот'))
  $('launchText').textContent=save?'Продолжить':'Начать вылет'
  $('fresh').hidden=!save
+ $('legacy').hidden=!oldSave
  $('mode').hidden=!!save
  if(!document.fullscreenEnabled)$('full').hidden=true
 }
@@ -79,6 +84,7 @@ $('tryFull').onclick=wide
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(touch)await wide();else await $('stage').requestFullscreen()}catch{$('full').hidden=true}}
 document.addEventListener('fullscreenchange',rotate)
 function resetInput(){
+ height=turret=cutTap=false
  trigger=drilling=tap=aimAt=latched=null
  for(const name of ['rail','mine'])$(name).removeAttribute('data-active')
  $('rail').firstElementChild.style.transform='none'
@@ -92,7 +98,7 @@ function close(){
  lastT=performance.now();lag=0;resetInput()
 }
 function menu(){
- close();s=null;rotate();view.reset();$('stage').classList.remove('scenic','roaming');$('clean').hidden=true;$('menu').hidden=false;$('hud').hidden=true;$('pause').hidden=true;header()
+ close();s=null;save=get('skyline');oldSave=get('launch');rotate();view.reset();$('stage').classList.remove('scenic','roaming');$('clean').hidden=true;$('menu').hidden=false;$('hud').hidden=true;$('pause').hidden=true;header()
 }
 function dialog(kind,tag,title,body,buttons=[],opts=[]){
  resetInput();overlay=kind;$('shade').hidden=false
@@ -101,9 +107,10 @@ function dialog(kind,tag,title,body,buttons=[],opts=[]){
  panel.innerHTML='<div class="micro">'+tag+'</div><h2 id="heading">'+title+'</h2>'+body
  if(opts.length){
    const group=document.createElement('div');group.className='group';panel.append(group)
-   for(let [n,text,desc,fn,active] of opts){
+   for(let [n,text,desc,fn,active,disabled] of opts){
      let b=document.createElement('button');b.className='option'+(active?' active':'')
      b.innerHTML=icon(n)+'<strong>'+text+'</strong><small>'+desc+'</small>'
+     b.disabled=!!disabled
      b.onclick=()=>{sfx('start');fn()};group.append(b)
    }
  }
@@ -119,8 +126,12 @@ function help(){
  dialog('help','Лётная школа','Управление',details([
  [touch?'Палец':'WASD / стрелки',touch?hands()+' Поменять руки можно на паузе.':'Летите клавишами или задайте курс сочетанием Ctrl и щелчка по точке.'],
  ['Камера',touch?'Сведите или разведите два пальца для масштаба. Поверните ими вид. Одно касание числа справа меняет масштаб.':'Колесо или + и − меняют масштаб. Клавиши Z и X поворачивают камеру. C переключает три вида.'],
+ [touch?'Высота':'R','Наберите высоту, чтобы перелететь перевал или уйти от зенитного огня и метеоров. Над вершинами лететь нельзя. Для захвата батареи снизьтесь. Резак сам запрашивает снижение.'],
+ [touch?'Турель':'T','Первая жила даёт яйцо турели. Ставьте её на суше или на орбите. Через 6 секунд её можно перенести.'],
+ [touch?'Ветки':'U','Добыча, захват батарей и выход в новый сектор дают очки. Выбирайте, что развить. Комета сама ищет цель после захвата батареи.'],
+ ['Пожиратель','Уйдите от щупальца рывком или сменой высоты. В захвате нажмите резак. Без него потеряете 65 ед. корпуса.'],
  [touch?'Рельса':'E или мышь','Удерживайте для мощного залпа. Ведите стик «Рельса» или курсор для прицеливания. Без направления работает автоприцел. Луч пробивает строй, но упирается в породу.'],
- [touch?'Резак':'F','Коснитесь один раз для добычи из одной жилы. Повторное касание отменяет её. Для непрерывной добычи удерживайте кнопку. Вскройте две жилы до первого прыжка, чтобы открыть третий маршрут.'],
+ [touch?'Резак':'F','Коснитесь один раз для добычи из одной жилы. Повторное касание отменяет её. Для непрерывной добычи удерживайте кнопку. Вскройте две жилы во Внешнем поясе, чтобы открыть третий маршрут.'],
  ['Перехват','Если шум достигнет 100%, за вами вышлют патруль. Дайте импульс до конца отсчёта или уходите с места добычи.'],
  ['Автоогонь','Отпустите резак и рельсу — пушки снова откроют огонь. Касание врага задаёт приоритет атаки.'],
  ['Астероиды','Камни с оранжевой дугой движутся. Уклоняйтесь или пройдите сквозь них рывком. За астероидами можно укрыться от ракет.'],
@@ -137,11 +148,11 @@ $('mode').onclick=()=>dialog('difficulty','Новый вылет','Сложно�
 ])
 function difficulty(h){hard=h;put('hard',h);header();close()}
 function journal(){
- const rows=log.slice(0,6).map(r=>[r.won?'Прорыв':('Сектор '+(r.stage+1)),routeName(r.route)+' · '+(r.hard?'Ветеран':'Пилот')+' · '+r.pts+' очк. · '+clock(r.time)])
+ const rows=log.slice(0,6).map(r=>[r.won?'Прорыв':(r.stage===-1?'Долина':'Сектор '+(r.stage+(r.campaign?2:1))),routeName(r.route)+' · '+(r.hard?'Ветеран':'Пилот')+' · '+r.pts+' очк. · '+clock(r.time)])
  dialog('log','Бортовой журнал','Вылеты',rows.length?details(rows):'<p>Здесь появятся итоги вылетов и выбранные маршруты.</p>',[['Закрыть',close,true],['Об игре',credits]])
 }
 function credits(){
- dialog('credits','Выживший · Разлом','Об игре','<p>Экспериментальный эпизод. Версия 0.3.1 · Позывной</p><p>Объёмные корабли, врата и планеты созданы для «Разлома». Дальний пояс астероидов из «Выжившего». Туманности — Zuujis, CC0. Обложка и звёздный фон созданы с помощью ИИ.</p><div class="hint"><a target="_blank" rel="noopener" href="license/survivor.txt">Survivor</a> · <a target="_blank" rel="noopener" href="license/zuujis.txt">Zuujis</a> · <a target="_blank" rel="noopener" href="license/inter-OFL.txt">Inter</a> · <a target="_blank" rel="noopener" href="license/oswald-OFL.txt">Oswald</a></div>',[['Назад',journal,true]])
+ dialog('credits','Выживший · Разлом','Об игре','<p>Экспериментальный эпизод. Версия 0.4.0 · Линия неба</p><p>Объёмные корабли, врата и планеты созданы для «Разлома». Дальний пояс астероидов из «Выжившего». Туманности — Zuujis, CC0. Обложка и звёздный фон созданы с помощью ИИ.</p><div class="hint"><a target="_blank" rel="noopener" href="license/survivor.txt">Survivor</a> · <a target="_blank" rel="noopener" href="license/zuujis.txt">Zuujis</a> · <a target="_blank" rel="noopener" href="license/inter-OFL.txt">Inter</a> · <a target="_blank" rel="noopener" href="license/oswald-OFL.txt">Oswald</a></div>',[['Назад',journal,true]])
 }
 $('log').onclick=journal
 function pause(){
@@ -150,7 +161,7 @@ function pause(){
   dialog('pause','Свободный полёт','Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(unlocked?'Модуль «Эхо» открыт для боевых вылетов.':'Найдите все три маяка за один полёт, чтобы открыть модуль «Эхо».')+' Боевая контрольная точка сохранится.</div>',[['Продолжить',close,true],...((touch||innerHeight<=540)?[[left?'Оружие вправо':'Оружие влево',swap]]:[]),['Управление',help],['В меню',menu]])
   return
  }
- dialog('pause',phase(s),'Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(s.hard?'Ветеран':'Пилот')+' · '+(s.core>=0?CORES[s.core][0]+' · ':'')+(s.kit>=0?KIT[s.kit][0]:'Плазма')+' · '+s.points+' очк. · '+clock(s.time)+'</div>',[['Продолжить',close,true],...((touch||innerHeight<=540)?[[left?'Оружие вправо':'Оружие влево',swap]]:[]),['Управление',help],['Начать сектор заново',()=>confirmReset(false)],['В меню',()=>confirmReset(true)]])
+ dialog('pause',phase(s),'Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(s.hard?'Ветеран':'Пилот')+' · '+(s.core>=0?CORES[s.core][0]+' · ':'')+(s.kit>=0?KIT[s.kit][0]:'Плазма')+' · '+s.points+' очк. · '+clock(s.time)+'</div>',[['Продолжить',close,true],...((touch||innerHeight<=540)?[[left?'Оружие вправо':'Оружие влево',swap]]:[]),...(s.campaign&&s.seedPod?[['Улучшения',tree]]:[]),['Управление',help],['Начать сектор заново',()=>confirmReset(false)],['В меню',()=>confirmReset(true)]])
 }
 function confirmReset(exit){
  dialog('reset','Контрольная точка',exit?'Вернуться в меню?':'Повторить сектор?','<p>Прогресс с начала этого сектора будет потерян. Пройденные сектора сохранятся.</p>',[['Остаться',pause,true],[exit?'В меню':'Заново',()=>exit?menu():begin({...save,retries:save.retries+1})]])
@@ -160,15 +171,15 @@ function flash(t,col,seconds=2){
  $('flash').textContent=t;$('flash').style.color=col;flashEnd=s.t+seconds
 }
 function begin(data){
- close();if(!data.roam){save=data;put('launch',data)}
+ close();if(!data.roam){save=data;put(data.campaign?'skyline':'launch',data)}
  s=scene(data);view.reset();rotate();$('stage').classList.toggle('roaming',!!s.roam);$('stage').classList.remove('scenic')
  $('clean').hidden=!s.roam
  $('clean').setAttribute('aria-label','Скрыть интерфейс')
  $('hud').hidden=false;$('menu').hidden=true;$('pause').hidden=false
- $('phase').textContent=s.roam?'Свободный полёт':'0'+(s.stage+1)+' / 03  ·  '+phase(s)
+ $('phase').textContent=s.roam?'Свободный полёт':'0'+(s.stage+(s.campaign?2:1))+(s.campaign?' / 04  ·  ':' / 03  ·  ')+phase(s)
  $('flash').textContent='';flashEnd=0;view.draw(s,0);hud();sfx('start')
 }
-function fresh(request=true){if(request&&touch&&!document.fullscreenElement)void wide();begin(start(Math.floor(Math.random()*2147483646)+1,hard))}
+function fresh(request=true){if(request&&touch&&!document.fullscreenElement)void wide();begin(launchData(start(Math.floor(Math.random()*2147483646)+1,hard)))}
 async function launch(quiet=false){
  if(locked)return
  if(touch)void wide()
@@ -179,13 +190,31 @@ async function launch(quiet=false){
  finally{clearTimeout(delay);locked=false;$('launch').disabled=false}
 }
 $('launch').onclick=()=>launch()
+$('legacy').onclick=()=>{if(!locked&&oldSave){save=oldSave;return launch()}}
 $('roam').onclick=()=>launch(true)
 $('clean').onclick=()=>{
  view.clean=!view.clean;$('stage').classList.toggle('scenic',view.clean)
  $('clean').setAttribute('aria-label',view.clean?'Показать интерфейс':'Скрыть интерфейс')
 }
+function tree(){
+ if(!s?.campaign||!s.seedPod||s.mode!=='play')return
+ dialog('tree','Очки · '+s.xp+'  /  Одна ветка до III уровня','Развитие корабля','<p>До третьего уровня можно развить одну ветку. Две другие — до второго.</p>',[['В полёт',close,true]],
+ branches.map(([name,...list],i)=>{
+  const n=s.ranks[i],special=exclusive(s,i),locked=i===1&&!s.comet
+  const track='<span class="rank">'+list.map((line,j)=>'<span class="'+(j<n?'on':j===n?'next':'')+'">'+(j<n?'✓ ':j+1+' ')+line.split(' · ')[0]+'</span>').join('')+'</span>'
+  const txt=track+(special?'Специализация уже выбрана.':locked?'Захватите батарею, чтобы получить комету.':list[n]?.split(' · ')[1]||'Ветка освоена')
+  return [['ore','bolt','shield'][i],name+' · '+n+'/3',txt,()=>{
+   if(!learn(s,i))return
+   if(s.xp)tree()
+   else {close();flash(name+' · '+s.ranks[i]+'/3','#94ffcc')}
+  },n>0,special||locked||n>=3||!s.xp]
+ }))
+}
+$('altitude').onclick=()=>{height=true}
+$('pod').onclick=()=>{turret=true}
+$('tree').onclick=tree
 function core(){
- dialog('core','Первый замок разрушен','Ядро корабля','<p>Выберите, как использовать энергию замка до конца вылета.</p>',[],CORES.slice(0,unlocked?4:3).map(([title,desc],i)=>[
+ dialog('core','Первый замок разрушен','Ядро корабля','<p>Выберите свойство ядра до конца вылета.</p>',[],CORES.slice(0,unlocked?4:3).map(([title,desc],i)=>[
   ['bolt','wing','gun','pulse'][i],title,desc,()=>{
    s.core=i;close()
    if(i===1||i===3)s.p.charge=100
@@ -194,7 +223,7 @@ function core(){
   }
  ]))
 }
-$('fresh').onclick=()=>dialog('fresh','Новый вылет','Начать заново?','<p>Текущая контрольная точка «'+phase(save)+'» будет сброшена. Журнал останется на месте.</p>',[['Отмена',close,true],['Сбросить',()=>{save=null;put('launch',null);menu()}]])
+$('fresh').onclick=()=>dialog('fresh','Новый вылет','Начать заново?','<p>Текущая контрольная точка «'+phase(save)+'» будет сброшена. Журнал останется на месте.</p>',[['Отмена',close,true],['Сбросить',()=>{save=null;put('skyline',null);menu()}]])
 function workshop(){
  dialog('workshop','Резак • Добыто '+s.mined+' ед.','Мастерская',s.stage===0&&s.seams===1&&!s.roam?'<p>«Я Ника, с „Искры“. Мы спрятали код в двух буровых маяках. Второй ищите в золотой жиле». Выберите улучшение до конца вылета.</p>':'<p>Сплава хватит на одно улучшение до конца вылета.</p>',[],BLUEPRINTS.map(([title,desc],i)=>[
   ['bolt','speed','pulse'][i],title,desc,()=>{
@@ -205,7 +234,7 @@ function workshop(){
  ]))
 }
 function route(){
- dialog('route','01 / 03   ·   Пояс пройден',secret(s)?'Чужой позывной':'Два сигнала',secret(s)?'<p>Ника • Код подошёл. Сможете выдать «Искру» за крейсер. Сначала придётся пробиться через глушители.</p>':'<p>У «Искры» отказал двигатель. На борту 42 человека. Без обеих частей кода успеем сделать только одно.</p>',[],[
+ dialog('route',s.campaign?'02 / 04   ·   Пояс пройден':'01 / 03   ·   Пояс пройден',secret(s)?'Чужой позывной':'Два сигнала',secret(s)?'<p>Ника • Код подошёл. Сможете выдать «Искру» за крейсер. Сначала придётся пробиться через глушители.</p>':'<p>У «Искры» отказал двигатель. На борту 42 человека. Без обеих частей кода успеем сделать только одно.</p>',[],[
  ...(secret(s)?[['pulse','Подменить сигнал','Сбейте глушители и передайте код с борта «Искры». Получите помощь экипажа и сорвите вызов подкрепления.',()=>begin(checkpoint(s,'ghost'))]]:[]),
  ['rescue','Спасти «Искру»','Прикройте ремонт под огнём. Экипаж поможет чинить ваш корабль в финальном бою.',()=>begin(checkpoint(s,'rescue'))],
  ['jam','Оборвать связь','Разрушьте ретрансляторы. «Страж» потеряет часть брони и не сможет вызвать подкрепление.',()=>begin(checkpoint(s,'jam'))]
@@ -216,10 +245,10 @@ function kit(){
 }
 function finish(){
  const won=s.mode==='won'
- const record={won,stage:s.stage,route:s.route,hard:s.hard,pts:s.points,time:s.time}
+ const record={won,campaign:s.campaign,stage:s.stage,route:s.route,hard:s.hard,pts:s.points,time:s.time}
  log=[record,...log].slice(0,12);put('log',log)
- if(won){put('launch',null);save=null;unlocked=true;put('echo',true)}
- const hint=s.hitReason.includes('Луч')?'Как только появится красная полоса, летите поперёк неё.':s.ark?'Двигайтесь по кругу рядом с транспортом. Ремонт не сбрасывается, если вы отлетите.':s.kit===2?'Тараньте цель рывком, чтобы восстановить щит.':'Заходите сбоку. Рывок отражает огонь, а импульс расчищает путь.'
+ if(won){put(slot(),null);save=null;unlocked=true;put('echo',true)}
+ const hint=s.hitReason==='Захват Пожирателя'?'Нажмите резак сразу после захвата. Достаточно одного касания.':s.land?'Зенитки стреляют низко. Поднимитесь над огнём и снизьте высоту у батареи.':s.hitReason.includes('Луч')?'Как только появится красная полоса, летите поперёк неё.':s.ark?'Двигайтесь по кругу рядом с транспортом. Ремонт не сбрасывается, если вы отлетите.':s.kit===2?'Тараньте цель рывком, чтобы восстановить щит.':'Заходите сбоку. Рывок отражает огонь, а импульс расчищает путь.'
  const msg=won?epilogue(s):'Последний удар — '+s.hitReason.toLowerCase()+'. '+hint
  dialog('result',won?'Эпизод завершён':phase(s),won?'Прорыв удался':'Связь потеряна','<p>'+msg+'</p>'+(won?'<div class="hint">В новых вылетах доступно ядро «Эхо».</div>':'')+details([['Время',clock(s.time)],['Маршрут',routeName(s.route)],['Добыто резаком',s.mined],['Уничтожено',s.kills],['Счёт',s.points+' очк.'],['Повторы',s.retries]]),
  [won?['Новый вылет',fresh,true]:['Повторить сектор',()=>begin({...save,retries:save.retries+1}),true],['В меню',menu]])
@@ -227,6 +256,17 @@ function finish(){
 function hud(){
  const p=s.p
  const val=(id,t)=>{let a=$(id);if(a.textContent!==String(t))a.textContent=t}
+ $('wingbar').hidden=!s.campaign
+ if(s.campaign){
+   val('altitude',s.high?'↓ Ниже':'↑ Выше')
+   $('altitude').disabled=!!s.grab
+   $('pod').hidden=$('tree').hidden=!s.seedPod
+   $('pod').disabled=!!s.grab||s.towerCd>0
+   val('pod',s.towerCd>0?'Т · '+s.towerCd.toFixed(1):'Турель')
+   val('tree',s.xp?'Ветки +'+s.xp:'Ветки')
+   $('tree').classList.toggle('earned',s.xp>0)
+   $('mine').classList.toggle('caught',!!s.grab)
+ }else $('mine').classList.remove('caught')
  val('zoom',view.lens.target.toFixed(1).replace('.',',')+'×')
  val('sv',Math.ceil(p.shield));val('hp',Math.ceil(p.hp));val('task',objectiveText(s))
  val('ore',s.ore);val('reward',s.stage===0&&!s.roam?'· Код '+Math.min(s.seams,2)+'/2':s.mod>=0?'· '+BLUEPRINTS[s.mod][0]:s.ore<8?'/ 8 · урон':s.ore<18?'/ 18 · темп':'· максимум')
@@ -255,7 +295,12 @@ function hud(){
    if(cap.textContent!==t)cap.textContent=t
  }
  let tip=''
- if(s.roam){
+ if(s.land){
+   if(!s.seedPod)tip=touch?'Коснитесь «Резака» · Курс '+(left?'справа':'слева'):'WASD · Удерживайте F у золотой жилы'
+   else if(!s.comet)tip=s.high?'Снизьтесь в круге батареи':(touch?'«Выше»':'R')+' — над перевалами · Задержитесь в круге'
+   else if(s.siege===undefined)tip=s.bases.every(o=>o.capture===1)?'Обе батареи готовы':'Вторая батарея усилит оборону'
+   else if(!s.exit)tip=touch?'Поставьте турель и удерживайте круг':'T — турель · Оставайтесь в круге'
+ }else if(s.roam){
    if(s.t<6)tip=touch?hands():'WASD · Удерживайте F для добычи, E для залпа'
    else if(s.t<13)tip='Нажмите на глаз, чтобы скрыть приборы'
    else if(s.t<21&&!unlocked)tip='Три маяка откроют «Эхо» для боевых вылетов'
@@ -269,9 +314,13 @@ function hud(){
  }else if(s.t<6)tip=s.stage===2?'Уходите с красной линии до выстрела':s.ark?'Оставайтесь внутри зелёного круга':'Сбейте обе антенны, чтобы ослабить крейсер'
  if(s.shots.some(b=>!b.friendly&&b.kind==='missile'&&Math.hypot(s.p.x-b.x,s.p.y-b.y)<345))tip='Ракета! Укройтесь за камнем или сделайте рывок'
  if(s.ark&&s.route==='ghost')tip=s.ships.some(a=>a.decoder)?'Ника • Сигнал глушат с двух сторон':'Держитесь у «Искры» до передачи кода'
- if(latched||drilling!==null||keys.has('KeyF'))tip=s.drill?(s.drill.rock.gold&&s.stage===0&&!s.roam&&!secret(s)?'Извлечение кода и сплава':'Извлечение сплава'):'Подлетите ближе к астероиду'
+ if(latched||drilling!==null||keys.has('KeyF'))tip=s.drill?(s.drill.rock.gold&&s.stage===0&&!s.roam&&!secret(s)?'Извлечение кода и сплава':'Извлечение сплава'):s.land?'Подлетите к жиле':'Подлетите ближе к астероиду'
  if(s.alert>0)tip=p.charge>=99.99?'Патруль! Импульс сорвёт перехват':'Уходите от места добычи!'
  if(s.shielded)tip='Летите вдоль фиолетовых лучей к излучателям'
+ if(s.high&&!s.grab)tip='Верхний слой · Автопушки стреляют медленнее'
+ if(s.cyst&&!s.cyst.dead)tip=touch?'У нароста коснитесь «Резака»':'У нароста удерживайте F'
+ if(s.campaign&&s.falls.length)tip=s.high?'Метеоры проходят ниже':'Покиньте круги или поднимитесь выше'
+ if(s.beast?.prey===s.p)tip=s.grab?(s.beast.cutting?'Разрезаем щупальце…':touch?'Нажмите «Резак» сейчас!':'Нажмите F, чтобы срезать щупальце!'):'Смените высоту или сделайте рывок!'
  val('tip',tip)
  if(s.t>=flashEnd)val('flash','')
 }
@@ -279,7 +328,7 @@ function escape(){
  if(!overlay){if(view.clean)$('clean').click();else if(s)pause();return}
  if(overlay==='credits')journal()
  else if(['reset','help'].includes(overlay)&&s)pause()
- else if(['pause','help','log','difficulty','fresh'].includes(overlay))close()
+ else if(['tree','pause','help','log','difficulty','fresh'].includes(overlay))close()
 }
 window.addEventListener('keydown',e=>{
  if(e.code==='Escape'||e.code==='KeyP'){if(!e.repeat)escape();return}
@@ -289,6 +338,10 @@ window.addEventListener('keydown',e=>{
  if(!e.repeat){
    if(['Space','ShiftLeft','ShiftRight'].includes(e.code))boost=true
    if(e.code==='KeyQ')pulse=true
+   if(e.code==='KeyR')height=true
+   if(e.code==='KeyT')turret=true
+   if(e.code==='KeyU')tree()
+   if(e.code==='KeyF'&&s.grab)cutTap=true
    if(e.code==='Equal'||e.code==='NumpadAdd')scale(1.48)
    if(e.code==='Minus'||e.code==='NumpadSubtract')scale(1/1.48)
    if(e.code==='KeyC')cycleZoom()
@@ -306,6 +359,7 @@ for(const id of ['mine','rail']){
  const btn=$(id)
  btn.oncontextmenu=e=>e.preventDefault()
  btn.onpointerdown=e=>{
+   if(s?.grab&&!overlay&&id==='mine'){e.preventDefault();cutTap=true;return}
    if(!s||overlay||e.button!==0||trigger||drilling!==null)return
    e.preventDefault()
    if(latched){
@@ -329,7 +383,7 @@ for(const id of ['mine','rail']){
      if(e.type==='pointerup'&&performance.now()-pressAt<310&&s&&!overlay){
        latched=mineral(s)
        if(latched)return
-       flash('Подлетите ближе к астероиду','#ffd27b',1.25)
+       flash(s.land?'Подлетите к жиле':'Подлетите ближе к астероиду','#ffd27b',1.25)
      }
    }
    else if(trigger?.id===e.pointerId){
@@ -448,12 +502,12 @@ function readInput(){
  }else if(aimAt){
    const o=view.project(aimAt.x,aimAt.y);ax=o.x-s.p.x;ay=o.y-s.p.y;aimAt.seen=true
  }
- if(latched&&(boost||aimAt||keys.has('KeyE')||latched.dead||!s.rocks.includes(latched)||Math.hypot(s.p.x-latched.x,s.p.y-latched.y)-latched.r>278)){
+ if(latched&&(boost||aimAt||keys.has('KeyE')||latched.dead||!s.rocks.includes(latched)||Math.hypot(s.p.x-latched.x,s.p.y-latched.y)-latched.r>(s.ranks?.[0]?393:278))){
    latched=null;$('mine').removeAttribute('data-active')
  }
  if(latched)s.cutter=latched
- let i={x,y,boost,pulse,ax,ay,fire:!!(a||aimAt||keys.has('KeyE')),tap:!!tap,mine:!!latched||drilling!==null||keys.has('KeyF')}
- tap=null;boost=pulse=false;return i
+ let i={x,y,boost,pulse,turret,height,ax,ay,fire:!!(a||aimAt||keys.has('KeyE')),tap:!!tap,mine:cutTap||!!latched||drilling!==null||keys.has('KeyF')}
+ tap=null;height=turret=cutTap=boost=pulse=false;return i
 }
 function update(now){
  requestAnimationFrame(update)
@@ -472,13 +526,15 @@ function update(now){
  toolsFX(s.drill?.rock.cut,s.volts)
  engine(Math.min(1,Math.hypot(s.p.vx,s.p.vy)/285))
  view.draw(s,Math.min(.11,dt));hud()
- if(s.mode==='play'&&s.mod<0&&s.mined>=4){
+ const workshopReady=s.campaign?(s.mined>=s.entryOre+4||s.stage===0&&s.t>=15&&!s.exit):s.mined>=4
+ if(!s.land&&!s.grab&&s.mode==='play'&&s.mod<0&&workshopReady){
    if(!s.shopAt){s.shopAt=s.t+1.05;s.p.inv=Math.max(s.p.inv,1.08)}
    if(s.t>=s.shopAt){workshop();return}
  }
  if(!s.roam&&s.stage===0&&s.core<0&&s.mode==='play'&&s.ships.filter(a=>a.type==='node').length<2)core()
  if(s.mode!=='play'){
-   if(s.mode==='route')route()
+   if(s.mode==='ascent')dialog('ascent','01 / 04 · Долина','Выход на орбиту','<p>Ника • Нашли ваш сигнал! Во Внешнем поясе ищите два фрагмента кода в золотых жилах. Осторожно, надвигается метеоритный фронт.</p><div class="hint">Комета и турели остаются с вами. Наберите высоту над потоком, снизьте её для добычи.</div>',[['На орбиту',()=>begin(checkpoint(s)),true]])
+   else if(s.mode==='route')route()
    else if(s.mode==='kit')kit()
    else finish()
  }

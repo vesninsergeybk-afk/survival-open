@@ -1,4 +1,5 @@
 // Meshes use world units. The bow points down local -y. z is height above the flight deck.
+import {ridges} from './valley.mjs'
 import {TAU,randomFor} from './flight.mjs'
 const {cos,sin,PI}=Math
 const alloy=0xd9e4ed, chalk=0xfbf9ec, steel=0x5c7285, ash=0x33455c, carbon=0x182338,
@@ -195,11 +196,111 @@ function jet(){
  h.tube(0,0,0,2.18,3.54,.46,.02,0x2b77ff,1,7)
  return h.data
 }
+function landscape(type,id){
+ const h=new Hull(),rnd=randomFor(id*512+921)
+ if(type==='ridge'){
+  const [,,r,z]=ridges[id],top=z/r,n=29
+  let rim
+  const ridge=Array.from({length:n},()=>rnd()*.32+.72)
+  for(let j=0;j<=9;j++){
+   const k=j/9
+   const slice=ridge.map((g,i)=>{
+    const a=TAU*(i+rnd()*.36)/n,v=(1-k)*g*(.95+rnd()*.17)
+    return [v*cos(a)+k*.13,v*sin(a)-k*.18,top*(k**1.45+(rnd()-.5)*k*(1-k)*.61)]
+   })
+   if(j)for(let i=0;i<n;i++){
+    const u=(i+1)%n
+    const light=rnd(),col=j<=2?(light>.5?0x5d713d:0x485934):
+      z>115&&j>6+light*2?(light>.4?0xecfff9:0xc2dae4):light>.6?0x776c61:light>.25?0x595950:0x939181
+    const ref=[0,0,-1.7]
+    h.tri(rim[i],slice[i],rim[u],ref,col,3);h.tri(slice[i],slice[u],rim[u],ref,col,3)
+   }
+   rim=slice
+  }
+ }else if(type==='vein'){
+  h.disc(0,0,-.96,1.14,.36,0x51402c,3,9)
+  for(let i=0;i<11;i++){
+   let x=i?.68*cos(i*2.39):0,y=i?.68*sin(i*2.39):0,w=.13+rnd()*.22,z=i?-.41+rnd()*.59:.48
+   const rim=(x,y,k,h)=>Array.from({length:5},(_,j)=>[x+k*cos(TAU*j/5),y+k*sin(TAU*j/5),h])
+   let crown=rim(x,y,w,z)
+   h.solid(rim(x*.64,y*.64,w,-.77),crown,i%2?0xe68c23:0xffcb65)
+   h.solid(crown,rim(x*1.24,y*1.24,w*.11,z+.29),0xffbd36,i%3?0:1)
+  }
+ }else if(type==='pine'){
+  for(let i=0;i<3;i++){
+   const k=.29-i*.066
+   let ring=Array.from({length:7},(_,j)=>[k*cos(j*TAU/7),k*sin(j*TAU/7),.08+i*.22+rnd()*.09])
+   for(let j=0;j<7;j++)h.tri(ring[j],ring[(j+1)%7],[.02,-.02,.58+.23*i],[0,0,.2+i*.22],(id?[0x143924,0x296037,0x6a913b]:[0x0f3834,0x1e5441,0x427b4c])[i],3)
+  }
+ }else if(type==='emplacement'){
+  const hue=id===1?mint:id===2?red:gold
+  h.disc(0,0,-.6,.89,.34,ash,0,10)
+  h.disc(0,0,-.26,.78,.08,hue,1,10)
+  h.disc(0,0,-.18,.75,.32,steel,0,10)
+  for(let i=0;i<6;i++){
+   h.rot=i*PI/3
+   h.box(0,.82,-.58,.29,.49,.5,carbon,0,.71)
+   h.box(0,.84,-.07,.15,.24,.046,hue,1)
+  }
+  h.rot=0
+  for(let x of [-.29,.29]){
+   h.tube(x,0,.32,-1.24,.2,.11,.15,ash,0,8)
+   h.tube(x,0,.32,-1.25,-1.13,.12,.12,hue,1,8)
+   h.box(x,0,.19,.33,.84,.27,alloy,0,.72)
+  }
+  h.box(0,.06,.09,.43,.98,.46,carbon,0,.79)
+  h.box(0,-.01,.56,.14,.53,.04,hue,1)
+ }else if(type==='maw'){
+  h.spine([[-.87,.34,-.16,.22],[-.57,.79,-.41,.4],[0,.91,-.6,.63],[.64,.72,-.47,.54],[1.04,.25,-.15,.22],[1.16,.02,-.02,.04]],[0x582051,0x822961,0x611954,0x571453])
+  // Overlapping paired chitin plates, a luminous dorsal slit and hooked fins.
+  for(let j=0;j<7;j++){
+    const y=.18*j-.25,k=1-.57*(j/7)**1.76
+    const cap=(u,v)=>.19+.57*Math.sqrt(Math.max(.02,1-.93*u*u-.66*(v-.12)**2))
+    for(let d of [-1,1]){
+     let rim=[]
+     for(let i=0;i<8;i++){
+      const u=.053+.84*i/7*k,x=u*d,v=y-.23*u+.07*sin(i*.7)
+      rim.push([x,v,cap(u,v)])
+     }
+     let over=rim.map(([x,v,z])=>[x*.99,v+.157,z+.065])
+     for(let i=0;i<7;i++){
+      const col=i>5?0x4b1f56:j%2?0x682357:0x872859
+      h.tri(rim[i],over[i],rim[i+1],[0,y,-.4],col)
+      h.tri(over[i],rim[i+1],over[i+1],[0,y,-.4],col)
+      const lip=([x,v,z])=>[x,v+.02,z-.044]
+      h.tri(over[i],lip(over[i]),over[i+1],[0,y,-.4],0xe23953,1)
+      h.tri(lip(over[i]),lip(over[i+1]),over[i+1],[0,y,-.4],0x532251)
+     }
+     h.spine([[y-.12,.023,.34,.38,.72*d*k],[y+.1,.102,.41,.58,.79*d*k],[y+.44,.008,.68,.69,.97*d*k]],0x48183f)
+    }
+    h.tube(0,y,cap(0,y)+.015,.01,.139,.058,.044,0xff462b,1,7)
+  }
+  for(const d of [-1,1]){
+    for(let i=0;i<5;i++){
+     let x=d*(.42+.088*i),y=i*.19-.54
+     h.spine([[y-.27,.01,.17,.19,x*.89],[y,.18,.12,.46,x],[y+.21,.06,.18,.31,x*1.14]],i%2?0x472453:0x983f82)
+     h.disc(x,y,.465,.079-.009*i,.034,0xff844a,1,8)
+    }
+    h.tube(d*.44,-.68,.06,-.55,.12,.009,.15,0xffcf99,0,9)
+  }
+  h.disc(0,-.5,.44,.28,.15,0x2a072d)
+  h.disc(0,-.5,.59,.22,.04,0xff3d56,1)
+  h.disc(0,-.49,.64,.121,.016,0x200321)
+  h.disc(-.048,-.51,.662,.038,.02,0xffeed9,1,8)
+ }else if(type==='arm'){
+  const w=[.42,.34,.23,.14][id]
+  h.tube(0,0,0,-.71,.66,w,w*.91,id%2?0x842558:0x692456,0,8)
+  h.tube(0,0,0,-.63,-.43,w*1.04,w*1.06,0xbf407e,0,8)
+  h.disc(0,.07,w*.93,w*.48,.055,0xff5843,1,6)
+  h.disc(0,.07,w*.99+.04,w*.25,.05,0x571635,0,6)
+ }else return null
+ return h.data
+}
 const cache=new Map()
 export function geometry(name){
  if(cache.has(name))return cache.get(name)
  let [type,id,level]=name.split(':')
- let mesh=type==='shard'?debris(+id):type==='jet'?jet():type==='hero'?kestrel(+level,+id):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type)
+ let mesh=landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
  const vertices=new Float32Array(mesh)
  cache.set(name,vertices)
  return vertices

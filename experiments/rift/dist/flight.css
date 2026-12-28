@@ -258,3 +258,42 @@ kbd{font:700 12px Inter,sans-serif;color:#fff;border:1px solid #bccfe059;backgro
  #boost,.leftTools #boost{bottom:calc(var(--bt) + var(--d) + 4px)}
  #hud #camera{top:calc(var(--edge) + 42px)}
 }
+#wingbar{display:flex;position:absolute;bottom:24px;right:max(15px,env(safe-area-inset-right));pointer-events:auto;gap:6px}
+#wingbar button{height:46px;min-width:76px;color:#c5f9ff;background:#061125de;border:1px solid #73d5ff78;border-radius:12px;padding:0 10px;font-size:13px;font-weight:700;touch-action:manipulation}
+#wingbar button.earned,#mine.caught{color:#15211c;background:#ffd476;box-shadow:0 0 17px #ffae4380}
+#wingbar button:disabled{color:#bcc8cd;background:#13212ed4}
+.option:disabled{opacity:.79;cursor:default}
+#task,#phase,#cargo{text-shadow:0 2px 4px #010613,0 1px 6px #010613}
+@media(min-height:541px) and (min-width:741px) and (pointer:fine){
+ #wingbar{bottom:105px;left:max(19px,env(safe-area-inset-left));right:auto;flex-direction:column}
+ #wingbar button::after{color:#97b9d1;font-size:11px;margin-left:10px}
+ #altitude::after{content:"R"}#tree::after{content:"U"}#pod::after{content:"T"}
+}
+@media(pointer:coarse),(max-width:740px),(max-height:540px){
+ #wingbar{top:auto;bottom:var(--bt);left:50%;right:auto;transform:translateX(-50%);gap:5px}
+ #wingbar button{min-width:62px;padding:0 6px;height:44px;font-size:12px}
+ #hud:has(#wingbar:not([hidden])) #tip{bottom:calc(var(--bt) + 49px);max-width:calc(100% - var(--d) * 2 - var(--a) * 2 - 110px)}
+ #dialog .option{flex:1}
+}
+@media(max-width:639px) and (orientation:landscape){
+ #wingbar{left:54%}.leftTools #wingbar{left:51%}
+ #wingbar button{font-size:11px;padding:0 4px;min-width:55px}
+}
+.rank{display:grid;gap:6px;border-left:1px solid #6b90b3;margin:7px 0 16px 3px;padding-left:10px}
+.rank span{display:block;color:#9eb3ce;line-height:1.26}
+.rank .next{font-weight:bold;color:#ffcc74}
+.rank .on{color:#8bffd4}
+#dialog:has(.rank) .option{min-width:0}
+#dialog:has(.rank) .group{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#shade{align-items:safe center}
+@media (max-height:540px){
+ #dialog:has(.rank) .option>svg,#dialog:has(.rank) p{display:none}
+ #dialog:has(.rank) .option{padding:10px;gap:3px}
+ #dialog:has(.rank) h2{font-size:24px}
+ #dialog:has(.rank) .rank{gap:3px;margin:3px 0 7px;padding-left:6px}
+ #dialog:has(.rank) small{font-size:12px}
+ #dialog:has(.rank) .group{margin-top:7px}
+}
+@media(max-width:500px) and (orientation:portrait){
+ #dialog:has(.rank) .group{grid-template-columns:1fr}
+}

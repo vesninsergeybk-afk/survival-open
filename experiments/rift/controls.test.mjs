@@ -38,11 +38,13 @@ function run(n){for(let i=0;i<n;i++)frames[0](clock+=17)}
 test('pitch and yaw gestures remain distinct from thrust and gun aim',async()=>{
  await id('launch').onclick();clock=performance.now()
  assert.equal(lock,'landscape');assert.equal(id('rotate').hidden,true)
+ const startY=globalThis.flight.p.y
+ assert.equal(globalThis.flight.land,true)
  input('space','down',1,63,322);input('space','move',1,63,265)
  input('rail','down',2,778,317);input('rail','move',2,826,317)
  run(12)
  const s=globalThis.flight
- assert.ok(s.p.y<430&&s.volts>.1&&s.scope.x>s.p.x)
+ assert.ok(s.p.y<startY-16&&s.volts>.1&&s.scope.x>s.p.x)
  assert.equal(id('zoom').textContent,'1,0×')
  input('rail','up',2);run(2);assert.ok(s.railCd>0)
  const y=s.p.y;run(3);assert.ok(s.p.y<y)
@@ -87,4 +89,16 @@ test('swap hands and cancel a latched cut without releasing the other thumb',asy
  input('mine','down',10);input('mine','up',10);run(6)
  assert.equal(s.drill,null);assert.ok(s.p.y<y)
  input('space','up',8);id('hand').onclick()
+})
+test('on the surface the thumb on the flight stick keeps control across mining, deployment and altitude change',async()=>{
+ await id('launch').onclick();clock=performance.now()
+ const s=globalThis.flight
+ input('space','down',71,760,318);input('space','move',71,772,318)
+ input('mine','down',72);input('mine','up',72);run(81)
+ assert.ok(s.land&&s.seedPod&&s.p.vx>0)
+ id('pod').onclick();run(2);assert.equal(s.pods.length,1)
+ id('altitude').onclick();run(7);assert.ok(s.high&&s.p.vx>0)
+ input('space','up',71)
+ id('tree').onclick();let time=s.t;run(6);assert.equal(s.t,time)
+ events.keydown({code:'Escape'});run(5);assert.ok(s.t>time)
 })

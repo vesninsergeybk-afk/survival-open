@@ -1,10 +1,11 @@
+import {landscape,combat,weather} from './horizon.mjs'
 import {TAU,clamp,distance,objectives,color,randomFor} from './flight.mjs'
 import {Impact} from './impact.mjs'
 import {Lens,Renderer} from './lens.mjs'
 const {cos,sin,min,max,abs,PI}=Math
 const {ice,fire,mint,gold,violet}=color
 const art={}
-export const ready=Promise.all(['sky','plume','asteroid-realistic','world0','world1','world2','nebula-a','nebula-b'].map(async name=>{
+export const ready=Promise.all(['valley','sky','plume','asteroid-realistic','world0','world1','world2','nebula-a','nebula-b'].map(async name=>{
  const i=new Image();i.src='art/'+name+'.webp';await i.decode();art[name]=i
 })).then(()=>true,()=>false)
 const tile=(w,h=w)=>{const a=document.createElement('canvas');a.width=w;a.height=h;return a}
@@ -109,6 +110,7 @@ export class View{
  }
  background(s){
   const c=this.sky,l=this.lens,w=this.w,h=this.h,sh=min(w,h),z=l.scale
+  if(s.land)return
   const world=s.roam?Math.floor(s.discoveries%3):s.stage===1&&s.route==='rescue'?2:s.stage
   if(this.bakeId!==world)this.bake(world)
   c.setTransform(this.dpr,0,0,this.dpr,0,0);c.drawImage(this.bg,0,0,w,h)
@@ -200,8 +202,11 @@ export class View{
    }
    c.restore()
  }
- gate(x,y,r,open,t){
+ gate(x,y,r,open,t,alt=0){
   const c=this.sky,col=open?mint:gold
+  c.save()
+  const shift=alt*this.lens.d/this.lens.c
+  c.translate(this.lens.v*shift,this.lens.u*shift)
   light(c,x,y,r*1.65,col,open?.52:.16)
   disk(c,x,y,r*.68,open?'#153b4d':'#060d20cd')
   if(open){
@@ -209,7 +214,7 @@ export class View{
    for(let i=0;i<9;i++)ring(c,x,y,r*(.62-i*.058),i%2?'#b8fffb':'#77eeff99',2,.57,t*2+i*1.7)
    for(let j=0;j<38;j++){let a=j*7+t*(.4+j%3),d=r*(.6-wrap(j*.731+t*.29,.57));disk(c,x+cos(a)*d,y+sin(a)*d,1.55,'#acfff6')}
   }
-  this.render.object('gate',x,y,r,t*.068,0,0,-12)
+  c.restore();this.render.object('gate',x,y,r,t*.068,0,0,-12-alt)
  }
  exhaust(o,spd,player=true,scale=1){
   const c=this.sky,t=player?ice:fire
@@ -241,8 +246,14 @@ export class View{
      c.restore()
    }
    let k=(body?r*1.25:boss?2.75:r/23)*clamp(((boss||body) ? .32 : .39)/z,1,2.25)
-   if(!body&&!boss)this.exhaust(a,a.lunge?2:1,false)
-   this.render.object(a.type,a.x,a.y,k,body?s.t*.28:a.dir+PI/2,body?0:sin(a.id+s.t*2)*.14,0,0,a.flash>0?.68:0)
+   if(a.harvest&&a.stun<=0){
+     line(c,a.x,a.y,a.harvest.x,a.harvest.y,'#ffb6477a',6)
+     line(c,a.x,a.y,a.harvest.x,a.harvest.y,'#fff78a',2)
+     light(c,a.harvest.x,a.harvest.y,47,'#ffa424',.74+.28*sin(s.t*33))
+   }
+   if(!body&&!boss&&!a.flak&&!a.harvest)this.exhaust(a,a.lunge?2:1,false)
+   if(a.flak)this.render.object('emplacement:2',a.x,a.y,28,a.dir+PI/2,0,0,-26-91*s.lift,a.flash>0?.68:0)
+   else this.render.object(a.type,a.x,a.y,k,body?s.t*.28:a.dir+PI/2,body?0:sin(a.id+s.t*2)*.14,0,0,a.flash>0?.68:0)
    if(boss&&s.shielded){disk(c,a.x,a.y,106,'#a995ff1d');ring(c,a.x,a.y,106,'#c7abff',2.5)}
    if(body)light(c,a.x,a.y,r*.73,fire,.45)
    if(a.anchor)ring(c,a.x,a.y,r*1.3,violet,2.4)
@@ -329,17 +340,24 @@ export class View{
    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,this.canvas.width,this.canvas.height)
    this.plane(c);this.plane(this.sky)
    const visible=(o,extra=120)=>{let [x,y]=l.screen(o.x,o.y);const b=extra*z;return x>-b&&x<w+b&&y>-b&&y<h+b}
+   if(s.land)landscape(this,s,art,visible,line,light)
+   if(s.campaign)combat(this,s,visible,line,ring,light)
    c.setLineDash([6,14]);c.strokeStyle='#ffac6377';c.lineWidth=2/z;c.strokeRect(-s.wx-10,-s.wy-10,s.wx*2+20,s.wy*2+20);c.setLineDash([])
-   if(visible(s.home,240))this.gate(s.home.x,s.home.y,s.stage===2?160:110,s.exit||s.roam,s.t)
+   if(visible(s.home,240))this.gate(s.home.x,s.home.y,s.stage===2?160:110,s.exit||s.roam,s.t,s.land?14+91*s.lift:0)
    if(s.roam){
     const [,a,b]=s.beacons
     R.object('relay',a.x,a.y,115,s.t*.24,0,.4)
     R.object('ark',b.x,b.y,3.5,.62,.44)
     for(const o of s.beacons)ring(c,o.x,o.y,98,o.found?'#67ecbb4f':mint,2/z,.72,s.t)
-   }else if(!s.exit&&s.stage!==2&&!s.ark)for(let a of objectives(s)){
+   }else if(!s.land&&!s.exit&&s.stage!==2&&!s.ark)for(let a of objectives(s)){
      c.setLineDash([6,13]);line(c,s.home.x,s.home.y,a.x,a.y,'#ff88614a',1.6);c.setLineDash([])
    }
    for(const o of s.rocks)if(visible(o)){
+     if(o.parasite){
+       R.object('maw',o.x,o.y,o.r,s.t*.72,.2,0,1,(o.cut||0)*.3)
+       ring(c,o.x,o.y,o.r+8,'#ff93db',2/z,.7,s.t*2)
+       continue
+     }
      if(o.gold){
        light(this.sky,o.x,o.y,o.r*2.08,gold,.61)
        if(!this.clean&&z<2.1&&distance(p,o)<(l.zoom<.58?420:620)){
@@ -357,6 +375,7 @@ export class View{
        if(!s.roam)ring(c,o.x,o.y,o.r*1.1,'#ff9b4fc7',1.6/z,.32,o.vx>0?-.69:2.45)
      }
      const size=z*o.r,level=size>(this.eco?26:14)?3:size>3.1?2:1
+     if(s.land){R.object('vein:'+o.idx,o.x,o.y,o.r,o.a,0,0,-11-91*s.lift,(o.cut||0)*.24);continue}
      R.object((o.gold?'ore:':'rock:')+(o.idx%8)+':'+level,o.x,o.y,o.r,o.a+s.t*o.spin,o.a+s.t*.21,o.spin*s.t,0,(o.cut||0)*.24)
    }
    if(s.ark){
@@ -389,6 +408,7 @@ export class View{
    this.impact.field(s,this);this.effects(dt)
    if(this.tip)ring(c,this.tip.x,this.tip.y,10/z,ice,1.4/z)
    c.setTransform(this.dpr,0,0,this.dpr,0,0)
+   if(s.land)weather(this,s,line)
    if(this.red>.03){c.strokeStyle='rgba(255,60,67,'+this.red+')';c.lineWidth=18;c.strokeRect(0,0,w,h)}
    this.markers=[]
    if(!this.clean){

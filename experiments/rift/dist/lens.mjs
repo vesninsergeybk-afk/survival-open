@@ -18,11 +18,12 @@ export class Lens{
   this.yaw=mix(this.yaw,this.bearing,1-Math.exp(-dt*14))
   this.u=cos(this.yaw);this.v=sin(this.yaw)
   const detail=clamp((this.zoom-1)/5,0,1),map=clamp((.55-this.zoom)/.37,0,1)
-  this.pitch=.59+detail*.46+.10*map
+  this.pitch=.59+detail*.46+.10*map+(s.land?.12:0)-.155*(s.lift||0)
   this.c=cos(this.pitch);this.d=sin(this.pitch)
   const base=min(w/(w<600?620:888),h/666,1.8)
   const sector=min(w/((abs(this.u)*s.wx+abs(this.v)*s.wy)*2.22),h/((abs(this.v)*s.wx+abs(this.u)*s.wy)*2.32*this.c))
   this.scale=this.zoom<.55?mix(max(base*.55,sector),sector,map):min(max(base*this.zoom,sector),w/91,h/67)
+  this.scale*=1-.12*(s.lift||0)
   this.x=mix(this.x,(p.x+clamp(p.vx*.085,-32,32)*(1-detail))*(1-map),k)
   this.y=mix(this.y,(p.y+clamp(p.vy*.085,-32,32)*(1-detail))*(1-map),k)
   this.ox=w*.5-(w<570?detail*14:0)+shake*(Math.random()-.5);this.oy=h*(.5+.055*detail)+shake*(Math.random()-.5)

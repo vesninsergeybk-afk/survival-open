@@ -13,11 +13,11 @@
 <section id="menu">
  <div class="poster"></div><div class="stars"></div>
  <div class="intro">
-  <div class="episode"><i></i>Разлом <span></span> Позывной</div>
+  <div class="episode"><i></i>Разлом <span></span> Линия неба</div>
   <h1>Выживший</h1>
-  <p>«Искра» в ловушке. Вскройте две золотые жилы резаком, чтобы перехитрить крейсер.</p>
+  <p>Над долиной проснулось что-то живое. Захватите батарею и откройте врата к «Искре».</p>
   <div class="row"><button id="launch" class="prime"><span class="play"></span><span id="launchText">Начать вылет</span></button><button id="mode" class="soft"></button></div>
-  <div class="explore"><button id="roam" class="flat"><span data-icon="planet"></span>Свободный полёт</button><button id="fresh" class="under" hidden>Новый вылет</button></div>
+  <div class="explore"><button id="roam" class="flat"><span data-icon="planet"></span>Свободный полёт</button><button id="legacy" class="under" hidden>Прежний вылет</button><button id="fresh" class="under" hidden>Новый вылет</button></div>
  </div>
  <div class="foot"><button id="help" class="flat"><span data-icon="stick"></span>Управление</button><button id="log" class="flat"><span data-icon="award"></span>Журнал</button><button id="hand" class="flat"><span data-icon="wing"></span><span id="handTitle">Оружие слева</span></button></div>
 </section>
@@ -29,6 +29,11 @@
  <div id="cargo"><span data-icon="ore"></span><b id="ore">0</b><span id="reward"></span></div>
  <div id="flash" role="status"></div>
  <div id="tip"></div>
+ <div id="wingbar" hidden>
+   <button id="altitude" title="Высота · R">↑ Взлёт</button>
+   <button id="pod" title="Поставить турель · T" hidden>Турель</button>
+   <button id="tree" title="Улучшения · U" hidden>Ветки</button>
+ </div>
  <div id="abilities">
   <button id="boost" class="action"><span data-icon="bolt"></span><span class="aname">Рывок</span><kbd>Space</kbd><i></i></button>
   <button id="pulse" class="action"><span data-icon="pulse"></span><span class="aname">Импульс</span><kbd>Q</kbd><i></i></button>
