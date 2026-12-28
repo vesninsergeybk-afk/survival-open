@@ -1,4 +1,5 @@
-import {landscape,combat,weather} from './horizon.mjs'
+import {weather,spray} from './squall.mjs'
+import {landscape,combat} from './horizon.mjs'
 import {TAU,clamp,distance,objectives,color,randomFor} from './flight.mjs'
 import {Impact} from './impact.mjs'
 import {Lens,Renderer} from './lens.mjs'
@@ -166,7 +167,7 @@ export class View{
   c.setTransform(l.u*k,l.v*k*l.c,-l.v*k,l.u*k*l.c,x*this.dpr,y*this.dpr)
  }
  add(e){
-   if(['note','shot','warn','beam'].includes(e.type))return
+   if(['note','shot','warn','beam','thunder'].includes(e.type))return
    this.impact.add(e,this.reduce,this.eco)
    if(e.type==='rail'){this.shake=max(this.shake,e.q*7);return}
    if(e.type==='boom'||e.type==='rupture'||e.type==='nova'){
@@ -220,7 +221,7 @@ export class View{
   const c=this.sky,t=player?ice:fire
   c.save();c.translate(o.x,o.y);c.rotate(o.dir+PI/2);c.scale(scale,scale)
   for(let i of player?[-12,0,12]:[0]){
-   const start=player?22:o.r*.83,len=(player?16:9)+spd*(player?35:13)+(o.dash?84:0)
+   const start=player?22:o.r*.83,len=(player?22:9)+spd*(player?53:13)+(o.dash?134:0)
    light(c,i,start,player?14:10,t,.94)
    const g=c.createLinearGradient(0,start,0,start+len)
    g.addColorStop(0,'#ffffff');g.addColorStop(.25,player?'#72eeff':'#ffb688');g.addColorStop(1,player?'#30a3ff00':'#ff4a3100')
@@ -245,13 +246,13 @@ export class View{
      }
      c.restore()
    }
-   let k=(body?r*1.25:boss?2.75:r/23)*clamp(((boss||body) ? .32 : .39)/z,1,2.25)
+   let k=body?r*1.25:boss?2.75:r/23*(a.harvest?.84:.77)
    if(a.harvest&&a.stun<=0){
      line(c,a.x,a.y,a.harvest.x,a.harvest.y,'#ffb6477a',6)
      line(c,a.x,a.y,a.harvest.x,a.harvest.y,'#fff78a',2)
      light(c,a.harvest.x,a.harvest.y,47,'#ffa424',.74+.28*sin(s.t*33))
    }
-   if(!body&&!boss&&!a.flak&&!a.harvest)this.exhaust(a,a.lunge?2:1,false)
+   if(!body&&!boss&&!a.flak&&!a.harvest)this.exhaust(a,a.lunge?2:1,false,.77)
    if(a.flak)this.render.object('emplacement:2',a.x,a.y,28,a.dir+PI/2,0,0,-26-91*s.lift,a.flash>0?.68:0)
    else this.render.object(a.type,a.x,a.y,k,body?s.t*.28:a.dir+PI/2,body?0:sin(a.id+s.t*2)*.14,0,0,a.flash>0?.68:0)
    if(boss&&s.shielded){disk(c,a.x,a.y,106,'#a995ff1d');ring(c,a.x,a.y,106,'#c7abff',2.5)}
@@ -271,8 +272,7 @@ export class View{
    const side=(-sin(p.dir)*p.vx+cos(p.dir)*p.vy)/293
    this.roll+=(side*.52+.107*sin(1.65*s.t)-this.roll)*min(1,dt*9)
    let h=2+sin(s.t*1.7)*1.3
-   // A minimum projected wingspan keeps the craft legible in tactical view.
-   const hull=clamp(.53/z,1,3.8)
+   const hull=l.hull
    this.render.object('hero:'+s.kit+':'+(z>.85?1:0),p.x,p.y,hull,p.dir+PI/2,this.roll,.06*cos(s.t*1.6),h)
    this.exhaust(p,spd,true,hull)
    if(p.dash||spd>.39)this.trail.push({x:p.x,y:p.y,dir:p.dir,life:.29,dash:p.dash})
@@ -280,14 +280,19 @@ export class View{
     const a=this.trail[j],b=this.trail[j+1]
     a.life-=dt
     if(b)for(let i of [-1,1]){
-     const dx=q=>q.x-22*cos(q.dir)-i*12*sin(q.dir),dy=q=>q.y-22*sin(q.dir)+i*12*cos(q.dir)
+     const dx=q=>q.x-hull*(22*cos(q.dir)+i*12*sin(q.dir)),dy=q=>q.y-hull*(22*sin(q.dir)-i*12*cos(q.dir))
      line(this.sky,dx(a),dy(a),dx(b),dy(b),'rgba(91,211,255,'+max(0,a.life*(a.dash?2.7:1.04))+')',a.dash?6:2)
     }
    }
    this.trail=this.trail.filter(a=>a.life>0)
    if(!s.roam){
-    const r=max(42*hull,17/z)
-    if(p.shield>0){ring(c,p.x,p.y,r,'#77e7ff59',1.25/z);ring(c,p.x,p.y,r,ice,1.55/z,.46*p.shield/45,PI*.27)}
+    const r=max(43*hull,10/z)
+    if(z<.58){
+     c.save();c.translate(p.x,p.y);c.rotate(p.dir)
+     for(const i of [-1,1])line(c,14/z,0,8/z,i*5/z,ice,1.9/z)
+     c.restore()
+    }
+    if(p.shield>0){ring(c,p.x,p.y,r,'#77e7ff34',1/z);ring(c,p.x,p.y,r,ice,1.55/z,.46*p.shield/45,PI*.27)}
     if(p.hp<45&&!this.reduce){
      const dx=p.x-16*cos(p.dir),dy=p.y-16*sin(p.dir)
      light(c,dx,dy,13+sin(s.t*27)*4,'#ff7327',.75)
@@ -295,7 +300,7 @@ export class View{
     if(p.inv>0)ring(c,p.x,p.y,r+2,ice,2.5/z)
    }else if(z<.44)ring(c,p.x,p.y,10/z,ice,2/z)
    for(let a of s.friends){
-    this.render.object(a.captured?'dart':'hero:-1:0',a.x,a.y,a.captured?.49:.38,a.dir+PI/2,.12,0,3,0,[.4,1.7,1.6])
+    this.render.object(a.captured?'dart':'hero:-1:0',a.x,a.y,a.captured?.39:.28,a.dir+PI/2,.12,0,3,0,[.4,1.7,1.6])
     ring(c,a.x,a.y,18,mint,1.4/z,.77,s.t)
    }
  }
@@ -340,11 +345,11 @@ export class View{
    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,this.canvas.width,this.canvas.height)
    this.plane(c);this.plane(this.sky)
    const visible=(o,extra=120)=>{let [x,y]=l.screen(o.x,o.y);const b=extra*z;return x>-b&&x<w+b&&y>-b&&y<h+b}
-   if(s.land)landscape(this,s,art,visible,line,light)
+   if(s.land){landscape(this,s,art,visible,line,light);spray(this,s)}
    if(s.campaign)combat(this,s,visible,line,ring,light)
    c.setLineDash([6,14]);c.strokeStyle='#ffac6377';c.lineWidth=2/z;c.strokeRect(-s.wx-10,-s.wy-10,s.wx*2+20,s.wy*2+20);c.setLineDash([])
    if(visible(s.home,240))this.gate(s.home.x,s.home.y,s.stage===2?160:110,s.exit||s.roam,s.t,s.land?14+91*s.lift:0)
-   if(s.roam){
+   if(s.roam&&!s.river){
     const [,a,b]=s.beacons
     R.object('relay',a.x,a.y,115,s.t*.24,0,.4)
     R.object('ark',b.x,b.y,3.5,.62,.44)
@@ -408,7 +413,7 @@ export class View{
    this.impact.field(s,this);this.effects(dt)
    if(this.tip)ring(c,this.tip.x,this.tip.y,10/z,ice,1.4/z)
    c.setTransform(this.dpr,0,0,this.dpr,0,0)
-   if(s.land)weather(this,s,line)
+   if(s.land)weather(this,s)
    if(this.red>.03){c.strokeStyle='rgba(255,60,67,'+this.red+')';c.lineWidth=18;c.strokeRect(0,0,w,h)}
    this.markers=[]
    if(!this.clean){

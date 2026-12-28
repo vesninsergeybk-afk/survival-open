@@ -297,3 +297,11 @@ kbd{font:700 12px Inter,sans-serif;color:#fff;border:1px solid #bccfe059;backgro
 @media(max-width:500px) and (orientation:portrait){
  #dialog:has(.rank) .group{grid-template-columns:1fr}
 }
+.explore{flex-wrap:wrap;row-gap:2px}
+.explore button{white-space:nowrap;min-height:38px}
+@media (max-width:740px) { .intro .explore{column-gap:13px}.explore button.under{font-size:13px} }
+.overRiver .poster{background:linear-gradient(90deg,#010914ec,rgba(2,12,24,.6) 40%,transparent 69%),linear-gradient(0deg,#020918c2,transparent 25%),url(art/river.webp) 71% center/cover}
+.overRiver .stars{display:none}
+@media(max-aspect-ratio:4/5){
+ .overRiver .poster{background:linear-gradient(0deg,#030615 4%,#040918fa 32%,#040918a8 50%,transparent 67%),url(art/river.webp) 79% top/auto 68% no-repeat;background-color:#080a1b}
+}

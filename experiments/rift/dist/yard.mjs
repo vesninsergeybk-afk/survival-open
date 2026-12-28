@@ -199,23 +199,53 @@ function jet(){
 function landscape(type,id){
  const h=new Hull(),rnd=randomFor(id*512+921)
  if(type==='ridge'){
-  const [,,r,z]=ridges[id],top=z/r,n=29
+  const [,,r,z]=ridges[id],top=z/r,n=56,bands=19
   let rim
-  const ridge=Array.from({length:n},()=>rnd()*.32+.72)
-  for(let j=0;j<=9;j++){
-   const k=j/9
-   const slice=ridge.map((g,i)=>{
-    const a=TAU*(i+rnd()*.36)/n,v=(1-k)*g*(.95+rnd()*.17)
-    return [v*cos(a)+k*.13,v*sin(a)-k*.18,top*(k**1.45+(rnd()-.5)*k*(1-k)*.61)]
+  // Several off-centre spurs form a ridge; erosion follows the same ravines
+  // from the snow line down to the scree. Smooth the normals across each fan.
+  const phase=rnd()*6,seed=rnd()*20
+  const peaks=Array.from({length:7},(_,i)=>[i*TAU/7+phase,.19+rnd()*.4,.47+rnd()*.36])
+  for(let j=0;j<=bands;j++){
+   const k=1-j/bands
+   const slice=Array.from({length:n},(_,i)=>{
+    const a=TAU*(i+rnd()*.32)/n,b=a+phase
+    const radius=k*(1.042+.098*cos(b*5)+.076*sin(7*a-seed)+.06*cos(a*13+2*k)+.035*rnd())
+    const x=radius*cos(a),y=radius*sin(a)
+    const spur=peaks.reduce((m,[q,f,p])=>Math.max(m,p-1.42*Math.hypot(x-f*cos(q),y-f*sin(q))),0)
+    const g=.13*cos(a*9+phase+k*2)+.087*sin(17*a+seed-k*6)+.074*sin(24*a+4*k)+.1*(rnd()-.5)
+    const profile=Math.max((1-k)**1.55,spur*(1-k**4))+(k*(1-k))*(g*1.86+.25*(rnd()-.5))
+    return [x+.13*(1-k),y-.18*(1-k),top*Math.max(0,profile)]
    })
    if(j)for(let i=0;i<n;i++){
-    const u=(i+1)%n
-    const light=rnd(),col=j<=2?(light>.5?0x5d713d:0x485934):
-      z>115&&j>6+light*2?(light>.4?0xecfff9:0xc2dae4):light>.6?0x776c61:light>.25?0x595950:0x939181
-    const ref=[0,0,-1.7]
-    h.tri(rim[i],slice[i],rim[u],ref,col,3);h.tri(slice[i],slice[u],rim[u],ref,col,3)
+    const u=(i+1)%n,ref=[0,0,-3]
+    for(const tri of [[rim[i],slice[i],rim[u]],[slice[i],slice[u],rim[u]]]){
+     const [a,b,c]=tri
+     let h0=(a[2]+b[2]+c[2])/3/top
+     const edge=.14+.066*sin(i*.7+phase)+.055*rnd()
+     const snow=z>105&&h0>.69+.117*sin(i*1.07+seed)+.09*sin(i*.45)+.06*rnd()-(z-155)/650
+     const n0=norm(cross(sub(b,a),sub(c,a)))
+     const gray=rnd()*.35+h0*.45
+     let col=snow?(gray>.56?0xe5f2fa:0xbad1d9):h0<edge?(h0<edge*.5?0x4c6037:0x46523c):
+        gray<.22?0x484742:gray<.39?0x625e55:gray<.55?0x797267:0x918b81
+     if(Math.abs(n0[2])<.24)col=snow?0x8c9393:0x484643
+     h.tri(a,b,c,ref,col,3)
+    }
    }
    rim=slice
+  }
+  const groups=new Map()
+  for(let i=0;i<h.data.length;i+=10){
+    const key=h.data[i]+','+h.data[i+1]+','+h.data[i+2]
+    let a=groups.get(key)
+    if(!a)groups.set(key,a={sum:[0,0,0],ids:[]})
+    a.ids.push(i);for(let d=0;d<3;d++)a.sum[d]+=h.data[i+3+d]
+  }
+  for(const a of groups.values()){
+   const N=norm(a.sum)
+   for(let i of a.ids){
+    const v=norm(N.map((x,j)=>.64*x+.36*h.data[i+j+3]))
+    for(let j=0;j<3;j++)h.data[i+3+j]=v[j]
+   }
   }
  }else if(type==='vein'){
   h.disc(0,0,-.96,1.14,.36,0x51402c,3,9)
@@ -227,10 +257,17 @@ function landscape(type,id){
    h.solid(crown,rim(x*1.24,y*1.24,w*.11,z+.29),0xffbd36,i%3?0:1)
   }
  }else if(type==='pine'){
-  for(let i=0;i<3;i++){
-   const k=.29-i*.066
-   let ring=Array.from({length:7},(_,j)=>[k*cos(j*TAU/7),k*sin(j*TAU/7),.08+i*.22+rnd()*.09])
-   for(let j=0;j<7;j++)h.tri(ring[j],ring[(j+1)%7],[.02,-.02,.58+.23*i],[0,0,.2+i*.22],(id?[0x143924,0x296037,0x6a913b]:[0x0f3834,0x1e5441,0x427b4c])[i],3)
+  const detail=id>1
+  const leaves=id%2?[0x122f2a,0x1d4831,0x346234,0x537b39,0x709a4a]:[0x0d2923,0x183a2d,0x20503d,0x35654c,0x467c57]
+  const count=detail?5:3,n=detail?11:7
+  if(detail)h.box(0,0,0,.065,.065,.37,0x593a29)
+  for(let i=0;i<count;i++){
+   const k=(.265-.171*i/count),y=.09+i*(.73/count)
+   let ring=Array.from({length:n},(_,j)=>{
+    let a=j*TAU/n+1.6*i,r=k*(j%2?.54+rnd()*.21:.87+rnd()*.26)
+    return [r*cos(a),r*sin(a),y+rnd()*.085]
+   })
+   for(let j=0;j<n;j++)h.tri(ring[j],ring[(j+1)%n],[.022,-.012,y+.46-i*.026],[0,0,y+.14],leaves[Math.min(4,Math.floor(i*5/count)+(j%4===0?1:0))],3)
   }
  }else if(type==='emplacement'){
   const hue=id===1?mint:id===2?red:gold

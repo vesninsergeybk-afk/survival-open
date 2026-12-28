@@ -14,7 +14,7 @@ function fb(x,y){
 }
 ;(async()=>{
  const {bank,size,ridges,pads,gate}=await import('./dist/valley.mjs')
- const N=2432,canvas=createCanvas(N,N),ctx=canvas.getContext('2d')
+ const N=3072,canvas=createCanvas(N,N),ctx=canvas.getContext('2d')
  const im=ctx.createImageData(N,N),a=im.data
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
    const x=(i/N*2-1)*size,y=(j/N*2-1)*size
@@ -27,13 +27,16 @@ function fb(x,y){
      if(d>-2.4){r+=63;g+=50;b+=44}
    }else{
      const lush=sat((f*.67+.22*h+.11*m-.31)*2.65)
-     const t=(w-.5)*68+(m-.5)*57+rand()*12
-     r=41+lush*103+t;g=81+lush*83+t;b=62+lush*8+t*.41
-     const bank=sat((15-d+m*11)/16)
+     const wash=fb((x+.73*y)/110,(y-.32*x)/24)
+     const grain=fb((x-.65*y)/15,(y+.91*x)/4)
+     const t=(w-.5)*64+(m-.5)*64+(wash-.5)*58+(grain-.5)*85+rand()*11
+     r=31+lush*96+t;g=69+lush*84+t;b=54+lush*17+t*.47
+     const bank=sat((10-d+m*10+w*8)/16)
      r=mix(r,176+t,bank);g=mix(g,161+t,bank);b=mix(b,105+t,bank)
      const chalk=sat((m+w*.19-.776)*9)*.58
      r+=chalk*84;g+=chalk*42;b+=chalk*37
-     if(w>.68&&lush>.44){r+=48;g+=26}
+     if(w>.68&&lush>.44){r+=49;g+=28}
+     if(grain<.29&&d<19){r*=.58;g*=.62;b*=.72}
    }
    let ii=(j*N+i)*4
    a[ii]=r;a[ii+1]=g;a[ii+2]=b;a[ii+3]=255
@@ -45,11 +48,40 @@ function fb(x,y){
    f.addColorStop(0,'#1c2a22');f.addColorStop(.63,'#302d26ba');f.addColorStop(1,'#21313a00')
    ctx.fillStyle=f;ctx.fillRect(x-2*r,y-2*r,4*r,4*r)
  }
- for(let i=0;i<118000;i++){
+ // Tracks cut into the scree, with two ruts and a verge.
+ const trails=[
+ [[-713,382],[-621,335],[-570,272],[-550,180],[-584,85],[-545,-118],[-480,-256],[-492,-337],[-491,-445]],
+ [[702,374],[619,310],[677,131],[626,37],[690,-129],[635,-205],[529,-247],[456,-229],[332,-275],[212,-261],[105,-293],[42,-384],[-22,-618]],
+ [[-22,-618],[-83,-524],[-109,-438],[-91,-290],[-20,-194],[74,-182],[178,-43],[139,70],[161,171],[84,235],[79,338],[126,393],[137,509]]
+ ]
+ ctx.lineJoin='round';ctx.lineCap='round'
+ for(const path of trails){
+   ctx.beginPath();ctx.moveTo(...path[0])
+   for(let i=1;i<path.length-1;i++){
+    const [x,y]=path[i],[u,v]=path[i+1];ctx.quadraticCurveTo(x,y,(x+u)*.5,(y+v)*.5)
+   }
+   ctx.lineTo(...path[path.length-1])
+   for(let [k,col] of [[17,'#4a341424'],[11,'#b19b693e'],[7,'#c7af7766'],[4,'#61533466'],[1.6,'#98934a66']]){
+    ctx.lineWidth=k;ctx.strokeStyle=col;ctx.stroke()
+   }
+ }
+ // Gravel beds and outcrops only along the waterline and below steep slopes.
+ for(let i=0;i<2500;i++){
+   const x=rand()*2420-1210,y=rand()*2220-1110
+   if(bank(x,y)<-3||bank(x,y)>28&&!ridges.some(([u,v,r])=>hypot(u-x,v-y)<r*1.35))continue
+   for(let j=0;j<23;j++){
+    const a=x+rand()*37-17,b=y+rand()*29-14,k=rand()**3*5+.6
+    if(bank(a,b)<-1)continue
+    for(const [off,col] of [[.44,'#1d2829ab'],[0,'#61675aff'],[-.24,'#aeab91cd']]){
+      ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(a+k*off,b+k*off,k*(off<0?.59:1),k*(off<0?.31:.72),.7,0,Math.PI*2);ctx.fill()
+    }
+   }
+ }
+ for(let i=0;i<370000;i++){
    const x=rand()*2600-1300,y=rand()*2200-1100
    if(bank(x,y)<10)continue
-   const k=rand()*2.2+.65
-   ctx.fillStyle=i%3?'#d8df834b':'#163e256e';ctx.fillRect(x,y,k,k*1.3)
+   const k=rand()*1.25+.41
+   ctx.fillStyle=i%4?'#d8df834b':'#163e257e';ctx.fillRect(x,y,k,k*2.15)
  }
  for(const [x,y] of [...pads,gate]){
    ctx.save();ctx.translate(x,y)
@@ -59,8 +91,13 @@ function fb(x,y){
      ctx.fillStyle='#ffcb6e';ctx.fillRect(92,-8,3,16)
    }
    ctx.fillStyle='#273840';ctx.beginPath();ctx.arc(0,0,80,0,Math.PI*2);ctx.fill()
+   for(let j=0;j<32;j++){
+    ctx.rotate(Math.PI/16);ctx.fillStyle=j%4?'#47555a':'#5f6b6b';ctx.fillRect(51,-4,23,8)
+    ctx.fillStyle=j%4?'#758789':'#ffb752';ctx.fillRect(69,-3,2,6)
+    ctx.fillStyle='#a1b0aa';ctx.fillRect(118,-1,6,2)
+   }
    ctx.strokeStyle='#7d9a95';ctx.lineWidth=2;ctx.stroke()
    ctx.restore()
  }
- fs.writeFileSync('dist/art/valley.webp',canvas.toBuffer('image/webp',89))
+ fs.writeFileSync('dist/art/valley.webp',canvas.toBuffer('image/webp',84))
 })()

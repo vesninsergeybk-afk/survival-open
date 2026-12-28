@@ -95,6 +95,7 @@ export function checkpoint(s,route,kit){
  return {...(s.campaign?{campaign:true,xp:Math.min(s.xp+1,available(s)),ranks:[...s.ranks],comet:s.comet,seedPod:s.seedPod,entryOre:s.mined}:{}),stage:s.stage+1,mined:s.mined,seams:s.land?0:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(100,s.p.hp+35),time:s.time,retries:s.retries}
 }
 export function objectives(s){
+ if(s.river)return []
  if(s.land)return frontGoals(s)
  if(s.roam)return s.beacons.filter(o=>!o.found).map(o=>({...o,color:color.mint,r:83}))
  if(s.shielded)return s.ships.filter(a=>a.anchor&&a.hp>0).map(a=>({...a,label:'Излучатель',color:color.gold}))
@@ -104,6 +105,7 @@ export function objectives(s){
  return s.ships.filter(a=>a.hp>0&&['node','relay','boss'].includes(a.type)).map(a=>({...a,label:names[a.type],color:a.type==='boss'?color.fire:color.gold}))
 }
 export function objectiveText(s){
+ if(s.river)return 'Долина · '+['Смена погоды','Ливень','Ясно'][s.skyMode]
  if(s.land||s.grab)return briefing(s)
  if(s.roam)return s.discoveries<3?'Найдите маяки · '+s.discoveries+'/3':'Все маяки найдены'
  if(s.exit)return 'Пролетите через врата'

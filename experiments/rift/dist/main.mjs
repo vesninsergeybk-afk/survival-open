@@ -1,8 +1,8 @@
-import {branches,exclusive,learn,launchData} from './front.mjs'
+import {branches,exclusive,learn,launchData,riverFlight} from './front.mjs'
 import {start,scene,step,checkpoint,objectiveText,roam,CORES,KIT,clamp,names} from './flight.mjs'
 import {BLUEPRINTS,secret,epilogue,mineral} from './systems.mjs'
 import {View,ready} from './view.mjs'
-import {sfx,audio,unlock,engine,toolsFX} from './sfx.mjs'
+import {sfx,audio,unlock,engine,toolsFX,rainSound} from './sfx.mjs'
 const $=id=>document.getElementById(id)
 const paths={
  plus:'M4 12h16M12 4v16',minus:'M4 12h16',
@@ -53,15 +53,22 @@ function layout(){
 function swap(){left=!left;put('leftTools',left);layout();if(overlay==='pause')pause()}
 $('hand').onclick=swap
 layout()
+let riverLink=globalThis.location?.hash==='#river'
+const prologue=$('prologue').textContent
 function header(){
  $('sound').innerHTML=icon(sound?'loud':'mute');$('sound').title=sound?'Выключить звук':'Включить звук'
  $('sound').setAttribute('aria-label',$('sound').title);audio(sound)
  $('mode').innerHTML=icon('speed')+(hard?'Ветеран':'Пилот')
  $('mode').title='Сложность';$('mode').setAttribute('aria-label','Сложность. '+(hard?'Ветеран':'Пилот'))
  $('launchText').textContent=save?'Продолжить':'Начать вылет'
- $('fresh').hidden=!save
+ if(riverLink)$('launchText').textContent='Лететь над рекой'
+ $('menu').classList.toggle('overRiver',riverLink)
+ $('episodeName').textContent=riverLink?'Над рекой':'Линия неба'
+ $('prologue').textContent=riverLink?'Заложите вираж над водой и включите импульс. Здесь можно летать без боя.':prologue
+ $('river').textContent=riverLink?'К кампании':'Над рекой'
+ $('fresh').hidden=!save||riverLink
  $('legacy').hidden=!oldSave
- $('mode').hidden=!!save
+ $('mode').hidden=!!save||riverLink
  if(!document.fullscreenEnabled)$('full').hidden=true
 }
 header()
@@ -88,7 +95,7 @@ function resetInput(){
  trigger=drilling=tap=aimAt=latched=null
  for(const name of ['rail','mine'])$(name).removeAttribute('data-active')
  $('rail').firstElementChild.style.transform='none'
- pinch=orbit=null;fingers.clear();engine(0);toolsFX()
+ pinch=orbit=null;fingers.clear();engine(0);toolsFX();rainSound()
  keys.clear();boost=false;pulse=false;joystick=null;mouse=null;view.tip=null
  $('stick').style.display='none'
 }
@@ -152,13 +159,17 @@ function journal(){
  dialog('log','Бортовой журнал','Вылеты',rows.length?details(rows):'<p>Здесь появятся итоги вылетов и выбранные маршруты.</p>',[['Закрыть',close,true],['Об игре',credits]])
 }
 function credits(){
- dialog('credits','Выживший · Разлом','Об игре','<p>Экспериментальный эпизод. Версия 0.4.0 · Линия неба</p><p>Объёмные корабли, врата и планеты созданы для «Разлома». Дальний пояс астероидов из «Выжившего». Туманности — Zuujis, CC0. Обложка и звёздный фон созданы с помощью ИИ.</p><div class="hint"><a target="_blank" rel="noopener" href="license/survivor.txt">Survivor</a> · <a target="_blank" rel="noopener" href="license/zuujis.txt">Zuujis</a> · <a target="_blank" rel="noopener" href="license/inter-OFL.txt">Inter</a> · <a target="_blank" rel="noopener" href="license/oswald-OFL.txt">Oswald</a></div>',[['Назад',journal,true]])
+ dialog('credits','Выживший · Разлом','Об игре','<p>Экспериментальный эпизод. Версия 0.4.1 · Над рекой</p><p>Объёмные корабли, врата и планеты созданы для «Разлома». Дальний пояс астероидов из «Выжившего». Туманности — Zuujis, CC0. Обложка и звёздный фон созданы с помощью ИИ.</p><div class="hint"><a target="_blank" rel="noopener" href="license/survivor.txt">Survivor</a> · <a target="_blank" rel="noopener" href="license/zuujis.txt">Zuujis</a> · <a target="_blank" rel="noopener" href="license/inter-OFL.txt">Inter</a> · <a target="_blank" rel="noopener" href="license/oswald-OFL.txt">Oswald</a></div>',[['Назад',journal,true]])
 }
 $('log').onclick=journal
 function pause(){
  if(!s||s.mode!=='play')return
+ if(s.river){
+  dialog('pause','Свободный полёт','Над рекой','<p>Поменяйте погоду, пролетите вдоль реки или дайте импульс над озером. В полёте можно скрыть приборы кнопкой с глазом.</p>',[['Продолжить',close,true],['В космос',()=>begin(roam(603))],['Управление',help],['В меню',menu]])
+  return
+ }
  if(s.roam){
-  dialog('pause','Свободный полёт','Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(unlocked?'Модуль «Эхо» открыт для боевых вылетов.':'Найдите все три маяка за один полёт, чтобы открыть модуль «Эхо».')+' Боевая контрольная точка сохранится.</div>',[['Продолжить',close,true],...((touch||innerHeight<=540)?[[left?'Оружие вправо':'Оружие влево',swap]]:[]),['Управление',help],['В меню',menu]])
+  dialog('pause','Свободный полёт','Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(unlocked?'Модуль «Эхо» открыт для боевых вылетов.':'Найдите все три маяка за один полёт, чтобы открыть модуль «Эхо».')+' Боевая контрольная точка сохранится.</div>',[['Продолжить',close,true],...((touch||innerHeight<=540)?[[left?'Оружие вправо':'Оружие влево',swap]]:[]),['Над рекой',()=>begin(riverFlight(start(603)))],['Управление',help],['В меню',menu]])
   return
  }
  dialog('pause',phase(s),'Пауза','<p>'+objectiveText(s)+'</p><div class="hint">'+(s.hard?'Ветеран':'Пилот')+' · '+(s.core>=0?CORES[s.core][0]+' · ':'')+(s.kit>=0?KIT[s.kit][0]:'Плазма')+' · '+s.points+' очк. · '+clock(s.time)+'</div>',[['Продолжить',close,true],...((touch||innerHeight<=540)?[[left?'Оружие вправо':'Оружие влево',swap]]:[]),...(s.campaign&&s.seedPod?[['Улучшения',tree]]:[]),['Управление',help],['Начать сектор заново',()=>confirmReset(false)],['В меню',()=>confirmReset(true)]])
@@ -185,13 +196,18 @@ async function launch(quiet=false){
  if(touch)void wide()
  unlock();locked=true;$('launch').disabled=true
  const delay=setTimeout(()=>$('launchText').textContent='Загрузка…',180)
- try{if(!await ready)throw new Error('art');quiet?begin(roam(603)):save?begin(save):fresh(false)}
+ try{if(!await ready)throw new Error('art');if(quiet)begin(roam(603));else if(riverLink){riverLink=false;begin(riverFlight(start(603)))}else if(save)begin(save);else fresh(false)}
  catch(err){dialog('error','Загрузка','Связь прервана','<p>Не все изображения загрузились. Обновите страницу для повторного запуска.</p>',[['Обновить',()=>location.reload(),true]])}
  finally{clearTimeout(delay);locked=false;$('launch').disabled=false}
 }
 $('launch').onclick=()=>launch()
-$('legacy').onclick=()=>{if(!locked&&oldSave){save=oldSave;return launch()}}
-$('roam').onclick=()=>launch(true)
+$('legacy').onclick=()=>{if(!locked&&oldSave){riverLink=false;save=oldSave;return launch()}}
+$('river').onclick=()=>{
+ if(locked)return
+ if(riverLink){riverLink=false;header();return}
+ riverLink=true;return launch()
+}
+$('roam').onclick=()=>{if(!locked){riverLink=false;return launch(true)}}
 $('clean').onclick=()=>{
  view.clean=!view.clean;$('stage').classList.toggle('scenic',view.clean)
  $('clean').setAttribute('aria-label',view.clean?'Показать интерфейс':'Скрыть интерфейс')
@@ -211,6 +227,7 @@ function tree(){
  }))
 }
 $('altitude').onclick=()=>{height=true}
+$('skyMode').onclick=()=>{if(s?.river)s.skyMode=(s.skyMode+1)%3}
 $('pod').onclick=()=>{turret=true}
 $('tree').onclick=tree
 function core(){
@@ -256,6 +273,8 @@ function finish(){
 function hud(){
  const p=s.p
  const val=(id,t)=>{let a=$(id);if(a.textContent!==String(t))a.textContent=t}
+ $('skyMode').hidden=!s.river
+ if(s.river)val('skyMode',['Ливень','Ясно','Авто'][s.skyMode])
  $('wingbar').hidden=!s.campaign
  if(s.campaign){
    val('altitude',s.high?'↓ Ниже':'↑ Выше')
@@ -295,7 +314,10 @@ function hud(){
    if(cap.textContent!==t)cap.textContent=t
  }
  let tip=''
- if(s.land){
+ if(s.river){
+   if(s.t<6)tip=touch?hands():'WASD · Рывок — пробел · Q — импульс'
+   else if(s.t<12)tip='Кнопка с глазом скрывает приборы'
+ }else if(s.land){
    if(!s.seedPod)tip=touch?'Коснитесь «Резака» · Курс '+(left?'справа':'слева'):'WASD · Удерживайте F у золотой жилы'
    else if(!s.comet)tip=s.high?'Снизьтесь в круге батареи':(touch?'«Выше»':'R')+' — над перевалами · Задержитесь в круге'
    else if(s.siege===undefined)tip=s.bases.every(o=>o.capture===1)?'Обе батареи готовы':'Вторая батарея усилит оборону'
@@ -524,6 +546,7 @@ function update(now){
  if(s.roam&&s.discoveries===3&&!unlocked){unlocked=true;put('echo',true)}
  if(s.focus&&!s.ships.some(a=>a.id===s.focus))s.focus=0
  toolsFX(s.drill?.rock.cut,s.volts)
+ rainSound(s.land?s.rain:0)
  engine(Math.min(1,Math.hypot(s.p.vx,s.p.vy)/285))
  view.draw(s,Math.min(.11,dt));hud()
  const workshopReady=s.campaign?(s.mined>=s.entryOre+4||s.stage===0&&s.t>=15&&!s.exit):s.mined>=4

@@ -46,10 +46,10 @@ export class Impact{
   for(const a of this.beams)R.light(a.x,a.y,149,[.14,.63,1],1.8*(1-a.t/.42))
  }
  solids(s,v,dt){
-  const R=v.render,p=s.p,drive=min(1,hypot(p.vx,p.vy)/250)
+  const R=v.render,p=s.p,hull=v.lens.hull,drive=min(1,hypot(p.vx,p.vy)/250)
   if(v.lens.scale>.35)for(const side of [-1,0,1]){
-    let x=p.x-23*cos(p.dir)-side*12*sin(p.dir),y=p.y-23*sin(p.dir)+side*12*cos(p.dir)
-    R.object('jet',x,y,2.4+drive*.9+sin(s.t*47)*.22,p.dir+PI*.5,0,0,2)
+    let x=p.x-hull*(23*cos(p.dir)+side*12*sin(p.dir)),y=p.y-hull*(23*sin(p.dir)-side*12*cos(p.dir))
+    R.object('jet',x,y,hull*(2.4+drive*.9+sin(s.t*47)*.22),p.dir+PI*.5,0,0,2)
   }
   for(const o of this.parts){
     o.age+=dt;o.x+=o.vx*dt;o.y+=o.vy*dt;o.h+=o.vz*dt
@@ -68,7 +68,7 @@ export class Impact{
     if(r.cut)ring(c,r.x,r.y,l+5/z,ore,3/z,r.cut)
   }
   if(s.drill){
-    const {x,y,dir}=s.drill,b=[x,y],a=[p.x+cos(dir)*16,p.y+sin(dir)*16]
+    const {x,y,dir}=s.drill,b=[x,y],a=[p.x+cos(dir)*27*v.lens.hull,p.y+sin(dir)*27*v.lens.hull]
     c.save();c.globalCompositeOperation='lighter'
     segment(c,a,b,'#ff630845',17);segment(c,a,b,'#f78120af',6)
     for(let j of [-1,1]){

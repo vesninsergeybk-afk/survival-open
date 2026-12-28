@@ -1,3 +1,4 @@
+import {Basin} from './water.mjs'
 import {bank,ridges,size} from './valley.mjs'
 const {cos,sin,PI,min,max,hypot,atan2}=Math
 function oval(c,x,y,w,h,ang,col){
@@ -13,13 +14,8 @@ export function landscape(v,s,art,visible,line,light){
   c.save();c.translate(2*i*size,2*j*size);c.scale(i%2?-1:1,j%2?-1:1)
   c.drawImage(art.valley,-size,-size,size*2,size*2);c.restore()
  }
- for(let i=0;i<580;i++){
-  const y=(i*631.27%2160)-1080,x=-280+193*sin((y+70)*.0046+1.6)+74*sin(y*.0094)+94*sin(i*364.7)
-  const q={x:i%3===0?-382+sin(i*57)*211:x,y:i%3===0?620+sin(i*23)*149:y}
-  if(!visible(q,194)||bank(q.x,q.y)>-9)continue
-  let a=sin(t*2.7+i*.62)
-  line(c,q.x+a*5,q.y,q.x+7+a*10,q.y+.7,'rgba(200,254,255,'+(.23+.21*a)+')',1.25)
- }
+ v.basin??=new Basin()
+ R.water(v.basin.mesh(s,l,v.eco))
  for(const a of s.scars)if(visible(a,234)){
   const g=c.createRadialGradient(a.x,a.y,1,a.x,a.y,a.r)
   g.addColorStop(0,'#160d08');g.addColorStop(.64,'#201514de');g.addColorStop(1,'#48260b00')
@@ -46,21 +42,13 @@ export function landscape(v,s,art,visible,line,light){
   if(!visible(a,193))continue
   const k=a.down?min(1,(t-a.down)*2):0
   oval(c,a.x+a.r*.32,a.y+a.r*.28,a.r*.67,a.r*.21,.65,'#03120866')
-  if(z>.24||i%3===0)R.object('pine:'+(i%2),a.x,a.y,a.r,a.a,k*1.52,sin(t*2+a.a)*(.02+.067*s.rain),-alt,0,a.down?[.47,.37,.31]:[1,1,1])
+  if(z>.24||i%3===0)R.object('pine:'+((z>.72&&!v.eco?2:0)+i%2),a.x,a.y,a.r,a.a,k*1.52,sin(t*2+a.a)*(.02+.067*s.rain),-alt,0,a.down?[.47,.37,.31]:[1,1,1])
  }
  for(const a of [p,...s.ships,...s.rocks,...s.bases,...s.pods]){
   if(!visible(a,195))continue
-  if(bank(a.x,a.y)<0&&!a.deposit){
-   c.save();c.translate(a.x,a.y);c.rotate((a.dir||0)+PI/2);c.globalAlpha=.54
-   const scale=a===p?1:.74;c.scale(scale,scale)
-   for(let j=-26;j<24;j+=2){
-    let u=sin(t*4+j*.65)*2,w=j<9?4+(j+26)*.51:19-(j-9)*.74
-    line(c,u-w,j,u+w,j,j%6?'#123e58':'#6dc8cf',1.95)
-   }
-   c.restore()
-   for(let j=0;j<3;j++)oval(c,a.x,a.y+11+j*5,12+7*sin(j+t*4),.84,0,'#cafffb66')
-  }else if(a===p||a.speed){
-   const zoom=a===p?1.06:a.r/24
+  if(bank(a.x,a.y)<0&&!a.deposit)continue
+  if(a===p||a.speed){
+   const zoom=a===p?l.hull:a.r/30
    c.save();c.translate(a.x+alt*.42,a.y+alt*.55);c.rotate(a.dir+PI/2);c.scale(zoom,zoom)
    c.fillStyle='#06101b89';c.beginPath()
    for(const [x,y] of [[0,-29],[9,-1],[28,14],[19,12],[13,21],[0,17],[-13,21],[-19,12],[-28,14],[-9,-1]])c.lineTo(x,y)
@@ -68,6 +56,25 @@ export function landscape(v,s,art,visible,line,light){
   }else{
    let k=6
    oval(c,a.x+k,a.y+k*.76,a.r*1.32,a.r*.81,(a.dir||0)+.4,'#0411217a')
+  }
+ }
+ if(!v.reduce&&z>.25)for(const flock of s.flocks){
+  if(!visible(flock,210))continue
+  const u=cos(flock.dir),w=sin(flock.dir)
+  for(let i=0;i<8;i++){
+   const k=i%2?1:-1,d=i*5.7
+   const x=flock.x-u*d-w*k*d*.64+3*cos(i*24+t*.94)
+   const y=flock.y-w*d+u*k*d*.64+4*sin(i*10+t*1.3)
+   const h=12+6*sin(t*1.4+i*4)+(flock.panic>0?24*sin(PI*flock.panic/2.8):0)
+   const flap=sin(14*t+i*1.71)
+   oval(c,x+h*.5,y+h*.32,3.8,1,flock.dir+PI/2,'#101c223d')
+   const [px,py]=l.screen(x,y,h-alt)
+   const cx=v.c
+   cx.save();cx.setTransform(v.dpr,0,0,v.dpr,px*v.dpr,py*v.dpr)
+   cx.rotate(flock.dir+l.yaw);cx.scale(z,z)
+   cx.strokeStyle=i%3?'#17232d':'#e0e3c2';cx.lineWidth=1.27
+   cx.beginPath();cx.moveTo(-2,-4+flap);cx.quadraticCurveTo(2,-2,.2,0);cx.quadraticCurveTo(2,2,-2,4-flap);cx.stroke()
+   cx.restore()
   }
  }
  c.restore()
@@ -146,15 +153,4 @@ export function combat(v,s,visible,line,ring,light){
  R.object('maw',b.x,b.y,59+sin(t*3)*2,b.dir+PI/2,.15*sin(t*2),.15,10,b.flash>0?.23:0)
  ring(c,b.x,b.y,66,vivid,2.5/z,max(.001,b.hp/b.max),-PI/2)
  if(s.grab)ring(c,s.p.x,s.p.y,45,'#ff755c',4/z,max(.01,b.hold/4),-PI/2)
-}
-export function weather(v,s,line){
- const c=v.c,w=v.w,h=v.h,k=s.rain
- if(k>0){
-  c.fillStyle='rgba(16,30,70,'+.21*k+')';c.fillRect(0,0,w,h)
-  if(v.reduce)return
-  for(let i=0;i<(v.eco?93:228)*k;i++){
-   const x=(1000*w+i*479-s.t*(174+i%5*21))%w,y=(i*127+s.t*(380+i%5*73))%h
-   line(c,x,y,x-5,y+11+i%11,'#ccf6ff54',i%3?.8:1.55)
-  }
- }
 }

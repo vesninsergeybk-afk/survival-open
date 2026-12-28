@@ -1,0 +1,173 @@
+import {bank,ridges} from './valley.mjs'
+const {cos,sin,abs,max,min,hypot,sqrt,floor,ceil,exp}=Math
+const clip=x=>max(0,min(1,x))
+const tileSize=96
+// Impact sources live in world coordinates and are stepped with the simulation.
+// A trail is a succession of expanding rings. Its envelope forms the bow wave.
+export function disturb(s,x,y,power,kind='impact'){
+ if(!s.land||bank(x,y)>12)return
+ const surface=s.waves
+ if(surface.length>=42)surface.shift()
+ surface.push({x,y,power,t:s.t,kind,heading:Math.atan2(s.p.vy,s.p.vx),speed:hypot(s.p.vx,s.p.vy)})
+}
+export function ripple(s,dt,start){
+ const p=s.p
+ s.waves=s.waves.filter(a=>s.t-a.t<(a.kind==='wake'?1.48:2.28))
+ const speed=min(1,hypot(p.vx,p.vy)/260)
+ if(!s.high&&s.t>=s.nextWake&&bank(p.x,p.y)<12){
+  const u=cos(p.dir),v=sin(p.dir),q=speed>.12?13:0
+  disturb(s,p.x-u*q,p.y-v*q,p.dash?1.69:.38+speed*.51,'wake')
+  s.nextWake=s.t+(p.dash?.018:speed>.3?.032:.48)
+ }
+ for(let i=start;i<s.events.length;i++){
+  const e=s.events[i]
+  if(e.type==='rail')disturb(s,e.x2,e.y2,2.1)
+  if(['boom','nova','rupture','pulse','parry','dash','hurt'].includes(e.type)){
+   disturb(s,e.x,e.y,e.type==='pulse'?4:e.type==='boom'?3.2:1.75)
+  }
+ }
+}
+// Cached shoreline samples include a strip on dry land. Signed distance in
+// the last vertex channel clips the triangles on both graphics back ends.
+function buildTile(x,y,step){
+ const n=tileSize/step,N=n+1,xy=new Float32Array(N*N*3),faces=[]
+ let i=0
+ for(let j=0;j<=n;j++)for(let k=0;k<=n;k++){
+  const X=x+k*step,Y=y+j*step
+  xy[i++]=X;xy[i++]=Y;xy[i++]=-bank(X,Y)
+ }
+ for(let j=0;j<n;j++)for(let k=0;k<n;k++){
+  let a=j*N+k,b=a+1,c=a+N,d=c+1
+  if(max(xy[a*3+2],xy[b*3+2],xy[c*3+2],xy[d*3+2])<=0)continue
+  faces.push(a,b,c,c,b,d)
+ }
+ return faces.length?{xy,faces:new Uint16Array(faces),x,y}:null
+}
+export class Basin{
+ constructor(){
+  this.cache=new Map()
+  this.bytes=0
+  this.vertices=new Float32Array(65535*10)
+  this.faces=new Uint16Array(65535*6)
+ }
+ // Grid spacing follows the projected pixel footprint; the contour and phases
+ // stay fixed in world coordinates across changes of detail and camera roll.
+ tiles(l,alt,step){
+  let cells=0,tiles=[],rad=tileSize*.79*l.scale
+  const offset=l.d*alt/l.c
+  const dx=(abs(l.u)*l.w+abs(l.v)*l.h/l.c)*.5/l.scale,dy=(abs(l.v)*l.w+abs(l.u)*l.h/l.c)*.5/l.scale
+  const cx=l.x-offset*l.v,cy=l.y-offset*l.u
+  let i0=max(-13,floor((cx-dx)/tileSize)),i1=min(14,ceil((cx+dx)/tileSize))
+  let j0=max(-18,floor((cy-dy)/tileSize)),j1=min(18,ceil((cy+dy)/tileSize))
+  for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){
+   const x=i*tileSize,y=j*tileSize
+   if((x>120&&x<480)||x<-864||x>=480&&Math.abs(y+48-56)>240)continue
+   const [u,v]=l.screen(x+48,y+48,-alt)
+   if(u<-rad||v<-rad||u>l.w+rad||v>l.h+rad)continue
+   const key=step*5000+(j+19)*50+i
+   if(!this.cache.has(key)){
+    const tile=buildTile(x,y,step)
+    // Keep fine shoreline tiles bounded even after repeated inspection flights.
+    this.bytes+=tile?tile.xy.byteLength+tile.faces.byteLength:0
+    while(this.bytes>12582912||this.cache.size>=1200){
+     const key0=this.cache.keys().next().value,old=this.cache.get(key0)
+     if(old)this.bytes-=old.xy.byteLength+old.faces.byteLength
+     this.cache.delete(key0)
+    }
+    this.cache.set(key,tile)
+   }
+   const tile=this.cache.get(key)
+   if(tile){
+    cells+=tile.xy.length/3
+    if(cells>65000)return this.tiles(l,alt,step*2)
+    tiles.push(tile)
+   }
+  }
+  return tiles
+ }
+ mesh(s,l,eco=false){
+  const alt=43+91*s.lift,z=l.scale
+  const step=z>3.75?2:z>2.1?3:z>1.05?4:z>.65?6:z>.33?8:12
+  const tiles=this.tiles(l,alt,eco?min(16,step*2):step)
+  const out=this.vertices,indices=this.faces
+  const u=l.u,v=l.v,q=l.d/l.c,t=s.t,k=s.rain,force=.54+.73*k
+  const src=s.waves.map(o=>{
+   const dt=t-o.t,trail=o.kind==='wake',r=dt*(trail?58:86)
+   return {x:o.x,y:o.y,r,trail,outer:(r+21)**2,inner:max(0,r-37)**2,amp:o.power*max(0,1-dt/(trail?1.48:2.28))}
+  })
+  let used=0,ni=0
+  // Project nearby silhouettes onto the horizontal reflector. Mirrored images
+  // shift with object altitude, view inclination, wind and ring displacement.
+  const mirrors=[]
+  for(const a of [s.p,...s.ships]){
+   if(a.flak)continue
+   const x=a.x+v*alt*q,y=a.y+u*alt*q
+   if(bank(x,y)>46)continue
+   mirrors.push({x,y,cs:cos(a.dir),sn:sin(a.dir),scale:a===s.p?l.hull:a.r/34})
+  }
+  const banks=[]
+  for(const [x,y,r,h] of ridges){
+   if(bank(x,y)<r+h*q)banks.push({x,y,r,h})
+  }
+  for(const tile of tiles){
+   const {xy,faces,x:X,y:Y}=tile,count=xy.length/3
+   const near=src.filter(o=>{
+    const dx=abs(o.x-X-48),dy=abs(o.y-Y-48)
+    return max(0,dx-48)**2+max(0,dy-48)**2<o.outer&&(dx+48)**2+(dy+48)**2>o.inner
+   })
+   const m=mirrors.filter(o=>abs(o.x-X-48)<88&&abs(o.y-Y-48)<88)
+   const shade=banks.filter(o=>abs(o.x-X-48)<52+o.r+o.h*q&&abs(o.y-Y-48)<52+o.r+o.h*q)
+   for(let j=0;j<faces.length;j++)indices[ni++]=faces[j]+used
+   for(let j=0;j<count;j++){
+    const x=xy[j*3],y=xy[j*3+1],depth=xy[j*3+2],n=(used++)*10
+    const a=x*.031+y*.127-t*2.35+sin(x*.037+y*.021+t*.42)*1.3,b=x*-.079+y*.063-t*1.67+cos(x*.028-t*.72),c=x*.057+y*.247+t*3.1+sin(y*.071+x*.05-t)
+    const ca=cos(a),cb=.49*cos(b),cc=.21*cos(c)
+    let h=force*(sin(a)+.49*sin(b)+.21*sin(c))
+    let gx=force*(.045*ca-.107*cb+.087*cc),gy=force*(.131*ca+.063*cb+.255*cc),foam=0
+    for(const o of near){
+     const dx=x-o.x,dy=y-o.y,d2=dx*dx+dy*dy
+     if(d2>o.outer||d2<o.inner)continue
+     const {trail,amp}=o,d=sqrt(d2+.01),f=d-o.r
+     const envelope=amp*exp(-f*f/(trail?130:285))
+     const phi=f*(trail?.32:.245),wave=cos(phi)*envelope
+     h+=wave*(trail?.93:1.55)
+     const deriv=-sin(phi)*envelope*.47/d
+     gx+=dx*deriv;gy+=dy*deriv;foam+=max(0,wave)*(trail?.33:.47)
+    }
+    const edge=clip(depth*.21),bankFoam=clip(1-abs(depth-2.55-sin(a-t)*1.27)*.29)
+    const drift=cos(.149*y+.031*x-t*.65)*2.34+sin(.179*x+.067*y+t*.8)*1.76
+    const fx=sin(.159*x+.29*y+t*3.3+drift)*.061,fy=sin(y*.37-.071*x-t*2.7+drift)*.064
+    gx+=fx;gy+=fy
+    // Reflection vector and a sun streak in screen space.
+    const nx=-u*gx+v*gy,ny=-v*gx-u*gy
+    const up=1/sqrt(1+gx*gx+gy*gy)
+    const facing=clip((l.c+ny*l.d)*up),fresnel=(1-facing)**3
+    const sunPath=max(0,1-abs((x+385)*u-(y-590)*v+45+sin(y*.057)*18)/122)
+    const glint=max(0,1-7*((nx+.084)**2+(ny-.181)**2))**7*(.05+sunPath*sunPath*.95)
+    const shallow=1/(1+max(0,depth)*.051)
+    const surf=clip(foam*.6+bankFoam*(.16+.14*k+sin(b*3+t)*.1))
+    const scattering=glint*(.44-.31*k)+surf*.79
+    let r=.023+.104*shallow+.21*fresnel,g=.139+.485*shallow+.38*fresnel,bv=.246+.32*shallow+.57*fresnel
+    let light=1+.7*ny+.34*nx+.054*h+.09*sin(x*.047+y*.018+t*.56)
+    const xx=x+gx*16,yy=y+gy*14
+    for(const hill of shade){
+     const dx=xx-hill.x,dy=yy-hill.y,d=abs(u*dx-v*dy)/hill.r,along=(v*dx+u*dy)/(hill.h*q)
+     if(d<1&&along>0&&along<1.08-d)light*=.58
+    }
+    for(const a of m){
+     const dx=x-a.x+gx*6,dy=y-a.y+gy*8
+     const front=(dx*a.cs+dy*a.sn)/a.scale,wing=abs(dx*a.sn-dy*a.cs)/a.scale
+     if(front<37&&front>-25&&wing<(front>8?6:32-.88*(front+19))){
+      light*=.6
+      if(front<-13&&wing<16){g+=.27;bv+=.54}
+     }
+    }
+    out[n]=x;out[n+1]=y;out[n+2]=h*edge
+    out[n+3]=-gx*up;out[n+4]=-gy*up;out[n+5]=up
+    out[n+6]=max(0,r*light+scattering);out[n+7]=max(0,g*light+scattering*.98);out[n+8]=max(0,bv*light+scattering*.92)
+    out[n+9]=4+max(-.43,min(.43,depth/38))
+   }
+  }
+  return {data:out.subarray(0,used*10),index:indices.subarray(0,ni),alt,time:t}
+ }
+}

@@ -102,3 +102,26 @@ test('on the surface the thumb on the flight stick keeps control across mining, 
  id('tree').onclick();let time=s.t;run(6);assert.equal(s.t,time)
  events.keydown({code:'Escape'});run(5);assert.ok(s.t>time)
 })
+test('The river button leaves checkpoints intact. Switching rain does not cancel steering',async()=>{
+ const writes=[]
+ globalThis.localStorage={getItem:()=>null,setItem:(key,val)=>writes.push(key),removeItem:key=>writes.push(key)}
+ try{
+  await id('river').onclick();clock=performance.now();run(2)
+  const s=globalThis.flight
+  assert.ok(s.river&&s.land)
+  input('space','down',85,750,317);input('space','move',85,779,317)
+  id('skyMode').onclick();run(70)
+  assert.ok(s.rain>.9&&s.p.vx>0)
+  input('space','up',85)
+  id('skyMode').onclick();run(90);assert.ok(s.rain<.05)
+  id('skyMode').onclick();run(2);assert.equal(s.skyMode,0)
+  assert.ok(!writes.some(k=>k.endsWith('skyline')||k.endsWith('launch')))
+ }finally{delete globalThis.localStorage}
+})
+test('Every explicitly addressed game control is present once in the published HTML',async()=>{
+ const {readFile}=await import('node:fs/promises')
+ const [html,js]=await Promise.all(['index.html','main.mjs'].map(p=>readFile(new URL('./dist/'+p,import.meta.url),'utf8')))
+ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1])
+ assert.equal(ids.length,new Set(ids).size)
+ for(const [,key] of js.matchAll(/(?:\$|\bval)\('([\w-]+)'/g))assert.ok(ids.includes(key),key)
+})

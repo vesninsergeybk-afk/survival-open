@@ -1,3 +1,4 @@
+import {ripple} from './water.mjs'
 import {gate,pads,bank,constrain,ridgeAt} from './valley.mjs'
 const {sin,cos,hypot,atan2,min,max,PI}=Math
 const dist=(a,b)=>hypot(a.x-b.x,a.y-b.y),angle=(a,b)=>atan2(b.y-a.y,b.x-a.x)
@@ -24,6 +25,8 @@ export function initFront(s,{spawn}){
  s.beastAt=s.stage===0?10:s.stage===1?19:Infinity
  s.paidMine=false;s.scars=[];s.trees=[];s.rain=0
  if(!s.land)return
+ s.waves=[];s.nextWake=0
+ s.flocks=[[-205,542],[-531,584],[-78,276],[765,109],[-610,-338],[195,-138]].map(([x,y],j)=>({x,y,homeX:x,homeY:y,dir:.67*j-2,panic:0}))
  s.p.y=575;s.home={x:gate[0],y:gate[1]};s.bases=pads.map(([x,y])=>({x,y,r:42,capture:0,cd:0,dir:0}))
  s.rocks=[[137,509],[-611,315],[35,242],[702,-196],[-416,-351],[62,-771],[512,431],[-787,168]].map(([x,y],i)=>({x,y,r:34,idx:i,a:i,spin:0,gold:true,vein:true,deposit:true}))
  for(let [x,y,t] of [[-497,123,'gun'],[701,10,'gun'],[-147,-402,'gun'],[168,-588,'gun'],[224,105,'dart'],[-345,-151,'dart'],[444,-100,'ram']]){
@@ -36,13 +39,14 @@ export function initFront(s,{spawn}){
   const o=s.rocks[i],a=spawn(s,'gun',o.x+63,o.y-29)
   a.harvest=o;a.type='hauler';a.speed=43;a.hp=a.max=85;a.wait=3.5
  }
+ if(s.river){s.ships=[];s.beacons=[];s.p.x=-345;s.p.y=655;s.p.dir=-2.03;s.skyMode=0;s.lastRain=0}
  let k=7364,rand=()=>((k=(1664525*k+1013904223)>>>0)/4294967296)
- for(let i=0;i<115;i++){
+ for(let i=0;i<154;i++){
   const u=(rand()-.5)*2500,v=(rand()-.5)*2160
   for(let j=0;j<10;j++){
    let x=u+(rand()-.5)*184,y=v+(rand()-.5)*160
    if(bank(x,y)<10||ridgeAt(x,y,false,0)||[s.home,...s.bases,...s.rocks].some(a=>dist(a,{x,y})<92))continue
-   s.trees.push({x,y,r:17+rand()*32,a:rand()*6.28})
+   s.trees.push({x,y,r:11+rand()**1.6*24,a:rand()*6.28})
   }
  }
 }
@@ -276,10 +280,39 @@ function storm(s,dt,api){
  }
  s.falls=s.falls.filter(o=>o.life>0)
 }
+export function riverFlight(data){
+ return {...launchData(data),roam:true,river:true}
+}
+// Flocks steer as a group and climb away from nearby engines and impacts.
+function flock(s,dt){
+ for(const [j,a] of s.flocks.entries()){
+  const d=dist(s.p,a),danger=s.waves.find(o=>o.power>1.3&&s.t-o.t<.15&&dist(o,a)<192)
+  if(d<(s.high?78:184)||danger){
+   a.dir=angle(danger||s.p,a)+.41*sin(j)
+   a.panic=2.8
+  }
+  a.panic=max(0,a.panic-dt)
+  const home=atan2(a.homeY-a.y,a.homeX-a.x)
+  const turn=a.panic?.17*cos(s.t+j):Math.sin(home-a.dir-.7)*2.1
+  a.dir+=dt*turn
+  const speed=a.panic?83:29
+  a.x+=cos(a.dir)*speed*dt;a.y+=sin(a.dir)*speed*dt
+ }
+}
 function ground(s,dt,api){
- s.rain=max(0,min(1,(s.t-7)/4,(32-s.t%40)/6,(s.t%40-6)/5))
+ flock(s,dt)
+ const phase=s.t%42
+ const band=max(0,min(1,(phase-2.2)/5.8,(33-phase)/6))
+ s.rain=band*(.86+.14*cos(s.t*.64+.7))
+ if(s.river&&s.skyMode){
+  const wanted=s.skyMode===1?1:0
+  s.rain=s.lastRain+(wanted-s.lastRain)*min(1,dt*2.7)
+ }
+ s.lastRain=s.rain
+ if(s.lastPhase<11.2&&phase>=11.2&&s.rain>.48)fx(s,'thunder',s.p,cyan,0)
+ s.lastPhase=phase
  for(const o of [s.p,...s.ships])constrain(o,o===s.p&&s.high)
- if(!s.seedPod)return
+ if(s.river||!s.seedPod)return
  for(const [i,t] of s.bases.entries()){
   if(t.capture===1||dist(t,s.p)>105||s.high||s.grab)continue
   t.capture=min(1,t.capture+dt/1.7)
@@ -320,7 +353,7 @@ function ground(s,dt,api){
  if(s.siege>=21){s.exit={...s.home};fx(s,'gate',s.home,mint,28);note(s,'Врата открыты. На орбиту!',mint)}
 }
 export function after(s,dt,api,start){
- if(s.mined>(s.entryOre||0)&&!s.paidMine){
+ if(!s.river&&s.mined>(s.entryOre||0)&&!s.paidMine){
   s.paidMine=true;const gain=s.xp<available(s);if(gain)s.xp++
   if(s.land){s.seedPod=true;note(s,'Получено яйцо турели · Установите на суше',mint)}
   else if(gain)note(s,'Добыча · Доступно улучшение',mint)
@@ -330,6 +363,7 @@ export function after(s,dt,api,start){
  batteries(s,dt,api);hunt(s,dt,api)
  s.shots=s.shots.filter(o=>o.life>0)
  if(!s.land)return
+ ripple(s,dt,start)
  if(s.beast)constrain(s.beast,true)
  for(let i=start;i<s.events.length;i++){
   let e=s.events[i];if(!['boom','rupture','nova'].includes(e.type)||bank(e.x,e.y)<0)continue
