@@ -1,0 +1,42 @@
+«Выживший» · Звуковые эффекты первого вылета
+
+Источники файлов
+https://github.com/vesninsergeybk-afk/survival-open/tree/79e5222f23c2cc4916c2e78f7fd07d050950f0b1/audio-lab/assets/sfx
+
+Все исходные эффекты распространяются по CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Записи и монтаж
+
+rubberduck, 25 CC0 bang / firework SFX
+https://opengameart.org/content/25-cc0-bang-firework-sfx
+cannon.mp3, comet.mp3, shot.mp3
+
+OwlishMedia, Sound Effects Pack
+https://opengameart.org/content/sound-effects-pack
+metal.mp3
+
+Kenney, Sci-fi Sounds
+https://kenney.nl/assets/sci-fi-sounds
+laser.mp3 (laserSmall_001.ogg), blast.mp3 (explosionCrunch_000.ogg)
+
+Для звуков dock.mp3, lift.mp3, alert.mp3 и shield.mp3 использованы монтажные версии проекта из каталога base. Их состав приведён в base/SOURCES.md.
+rubberduck, 50 CC0 Sci-Fi SFX
+https://opengameart.org/content/50-cc0-sci-fi-sfx
+Julie Damsgaard / Spring Spring, Power-Up Sound Effects
+https://opengameart.org/content/power-up-sound-effects
+Joth, 7 Assorted Sound Effects (Menu, Level Up)
+https://opengameart.org/content/7-assorted-sound-effects-menu-level-up
+
+Для браузерной версии выполнены выравнивание громкости, ограничение пиков и перекодирование в MP3. У звуков comet и metal укорочена начальная пауза. Соответствие файлов каталогу audio-lab/assets/sfx приведено ниже.
+
+cannon.mp3 — foley/rd_cannon_02.ogg
+blast.mp3 — explosion_small.ogg
+shot.mp3 — foley/rd_shot_02.ogg
+metal.mp3 — foley/om_clamour11.ogg
+laser.mp3 — starter_pulse.ogg
+comet.mp3 — foley/rd_fw_01.ogg
+dock.mp3 — base/base_repair_start.ogg
+lift.mp3 — base/base_hangar_expand.ogg
+alert.mp3 — base/base_raid_warning.ogg
+shield.mp3 — base/base_shield_engage.ogg

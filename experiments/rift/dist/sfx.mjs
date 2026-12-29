@@ -75,3 +75,5 @@ export function sfx(type){
    n.connect(filter);filter.connect(g);n.start();n.stop(t+d)
  }
 }
+
+export function mixer(){return {ctx,master}}

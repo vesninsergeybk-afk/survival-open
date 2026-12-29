@@ -1,4 +1,5 @@
-import {bank} from './valley.mjs'
+import {shore} from './atlas.mjs'
+import {bank as river} from './valley.mjs'
 const {cos,sin,PI,min,max,abs,hypot,floor}=Math
 const fract=x=>x-floor(x),wrap=(x,d)=>x-d*floor(x/d)
 function hash(i){
@@ -75,6 +76,7 @@ function sheet(v,s,layer,scale,wind,opacity){
  c.restore()
 }
 export function spray(v,s){
+ const bank=s.delta?shore:river
  const c=v.c,l=v.lens,z=l.scale,t=s.t,alt=43+91*s.lift
  c.save();const shift=alt*l.d/l.c
  c.translate(shift*l.v,shift*l.u)

@@ -5,6 +5,7 @@ import {Impact} from './impact.mjs'
 import {Lens,Renderer} from './lens.mjs'
 const {cos,sin,min,max,abs,PI}=Math
 const {ice,fire,mint,gold,violet}=color
+export {light,line,ring,disk,label,art}
 const art={}
 export const ready=Promise.all(['valley','sky','plume','asteroid-realistic','world0','world1','world2','nebula-a','nebula-b'].map(async name=>{
  const i=new Image();i.src='art/'+name+'.webp';await i.decode();art[name]=i
@@ -193,7 +194,7 @@ export class View{
    this.markers.push({x,y,o});c.save();c.translate(x,y)
    if(scale<1){
      c.save();c.rotate(ang);c.fillStyle=o.color;c.beginPath();c.moveTo(12,0);c.lineTo(-5,-7);c.lineTo(0,0);c.lineTo(-5,7);c.fill();c.restore()
-     label(c,0,23,(o.label==='Ретранслятор'?'Антенна':o.label)+' '+Math.round(distance(s.p,o)),o.color,12)
+     label(c,0,23,(o.label==='Ретранслятор'?'Антенна':o.label)+' '+Math.round(o.metres??distance(s.p,o))+(o.metres!=null?' м':''),o.color,12)
    }else{
      let r=clamp((s.exit?111:o.type==='boss'?106:(o.r||42)+19)*this.lens.scale,14,min(h,w)*.27)
      let yoff=-r-12
@@ -273,9 +274,9 @@ export class View{
    this.roll+=(side*.52+.107*sin(1.65*s.t)-this.roll)*min(1,dt*9)
    let h=2+sin(s.t*1.7)*1.3
    const hull=l.hull
-   this.render.object('hero:'+s.kit+':'+(z>.85?1:0),p.x,p.y,hull,p.dir+PI/2,this.roll,.06*cos(s.t*1.6),h)
-   this.exhaust(p,spd,true,hull)
-   if(p.dash||spd>.39)this.trail.push({x:p.x,y:p.y,dir:p.dir,life:.29,dash:p.dash})
+   this.render.object('hero:'+s.kit+':'+(z>.85?1:0)+(s.delta?(s.fixed?':azure':':damaged'):''),p.x,p.y,hull,p.dir+PI/2,this.roll,.06*cos(s.t*1.6),h)
+   if(!s.sputter)this.exhaust(p,spd,true,hull)
+   if(!s.sputter&&(p.dash||spd>.39))this.trail.push({x:p.x,y:p.y,dir:p.dir,life:.29,dash:p.dash})
    for(let j=0;j<this.trail.length;j++){
     const a=this.trail[j],b=this.trail[j+1]
     a.life-=dt
@@ -300,6 +301,7 @@ export class View{
     if(p.inv>0)ring(c,p.x,p.y,r+2,ice,2.5/z)
    }else if(z<.44)ring(c,p.x,p.y,10/z,ice,2/z)
    for(let a of s.friends){
+    if(a.bird)continue
     this.render.object(a.captured?'dart':'hero:-1:0',a.x,a.y,a.captured?.39:.28,a.dir+PI/2,.12,0,3,0,[.4,1.7,1.6])
     ring(c,a.x,a.y,18,mint,1.4/z,.77,s.t)
    }

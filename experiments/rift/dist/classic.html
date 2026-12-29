@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070a18">
+<title>Выживший · Разлом</title>
+<link rel="icon" href="art/ship_04.webp"><link rel="preload" href="art/cover.webp" as="image">
+<link rel="stylesheet" href="flight.css?v=041">
+</head>
+<body>
+<main id="stage">
+<canvas id="space" aria-label="Поле боя"></canvas>
+<section id="menu">
+ <div class="poster"></div><div class="stars"></div>
+ <div class="intro">
+  <div class="episode"><i></i>Разлом <span></span> <b id="episodeName">Линия неба</b></div>
+  <h1>Выживший</h1>
+  <p id="prologue">Над долиной проснулось что-то живое. Захватите батарею и откройте врата к «Искре».</p>
+  <div class="row"><button id="launch" class="prime"><span class="play"></span><span id="launchText">Начать вылет</span></button><button id="mode" class="soft"></button></div>
+  <div class="explore"><a href="./" style="color:#ffcb72">Дельта</a><button id="roam" class="flat"><span data-icon="planet"></span>Космос</button><button id="river" class="under">Над рекой</button><button id="legacy" class="under" hidden>Прежний вылет</button><button id="fresh" class="under" hidden>Новый вылет</button></div>
+ </div>
+ <div class="foot"><button id="help" class="flat"><span data-icon="stick"></span>Управление</button><button id="log" class="flat"><span data-icon="award"></span>Журнал</button><button id="hand" class="flat"><span data-icon="wing"></span><span id="handTitle">Оружие слева</span></button></div>
+</section>
+<div id="hud" hidden>
+ <div class="shipstats"><div class="shipmark" data-icon="wing"></div>
+  <div class="bars"><div><span data-icon="shield"></span><i><em id="shield"></em></i><b id="sv"></b></div><div><span data-icon="heart"></span><i><em id="hull"></em></i><b id="hp"></b></div></div>
+ </div>
+ <div class="objective"><div id="phase" class="micro"></div><div id="task"></div><div id="meter" hidden><div id="progress"></div></div></div>
+ <div id="cargo"><span data-icon="ore"></span><b id="ore">0</b><span id="reward"></span></div>
+ <div id="flash" role="status"></div>
+ <div id="tip"></div>
+ <div id="wingbar" hidden>
+   <button id="altitude" title="Высота · R">↑ Взлёт</button>
+   <button id="skyMode" hidden>Погода</button>
+   <button id="pod" title="Поставить турель · T" hidden>Турель</button>
+   <button id="tree" title="Улучшения · U" hidden>Ветки</button>
+ </div>
+ <div id="abilities">
+  <button id="boost" class="action"><span data-icon="bolt"></span><span class="aname">Рывок</span><kbd>Space</kbd><i></i></button>
+  <button id="pulse" class="action"><span data-icon="pulse"></span><span class="aname">Импульс</span><kbd>Q</kbd><i></i></button>
+ </div>
+ <div id="camera">
+  <button id="near" aria-label="Приблизить" title="Приблизить" data-icon="plus"></button>
+  <button id="zoom" aria-label="Сменить масштаб" title="Сменить масштаб">1×</button>
+  <button id="far" aria-label="Отдалить" title="Отдалить" data-icon="minus"></button>
+  <button id="turn" aria-label="Повернуть камеру" title="Повернуть камеру" data-icon="rotate"></button>
+ </div>
+ <div id="drive" aria-hidden="true"><i></i><small>КУРС</small></div>
+ <div id="stick"><i></i></div>
+ <div id="arsenal">
+   <button id="mine" aria-label="Резак" class="action"><span data-icon="ore"></span><span class="aname">Резак</span><kbd>F</kbd><i></i></button>
+   <button id="rail" aria-label="Рельса" class="action"><span data-icon="cross"></span><span class="aname">Рельса</span><kbd>E</kbd><i></i></button>
+ </div>
+ <div id="signal"><span></span><i><em></em></i></div>
+</div>
+<div class="tools"><button id="clean" class="tool" aria-label="Скрыть интерфейс" data-icon="eye" hidden></button><button id="sound" class="tool" aria-label="Звук"></button><button id="full" class="tool" data-icon="expand" aria-label="На весь экран"></button><button id="pause" class="tool" data-icon="pause" aria-label="Пауза" hidden></button></div>
+<div id="shade" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
+<aside id="rotate" hidden><span data-icon="rotate"></span><strong>Поверните телефон</strong><p id="handHint"></p><button id="tryFull" class="prime">На весь экран</button></aside>
+</main>
+<script type="module" src="main.mjs?v=041"></script>
+</body></html>

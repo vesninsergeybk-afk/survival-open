@@ -120,7 +120,7 @@ test('The river button leaves checkpoints intact. Switching rain does not cancel
 })
 test('Every explicitly addressed game control is present once in the published HTML',async()=>{
  const {readFile}=await import('node:fs/promises')
- const [html,js]=await Promise.all(['index.html','main.mjs'].map(p=>readFile(new URL('./dist/'+p,import.meta.url),'utf8')))
+ const [html,js]=await Promise.all(['classic.html','main.mjs'].map(p=>readFile(new URL('./dist/'+p,import.meta.url),'utf8')))
  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1])
  assert.equal(ids.length,new Set(ids).size)
  for(const [,key] of js.matchAll(/(?:\$|\bval)\('([\w-]+)'/g))assert.ok(ids.includes(key),key)

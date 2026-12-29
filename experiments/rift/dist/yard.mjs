@@ -1,4 +1,5 @@
 // Meshes use world units. The bow points down local -y. z is height above the flight deck.
+import {buildAsset} from './foundry.mjs'
 import {ridges} from './valley.mjs'
 import {TAU,randomFor} from './flight.mjs'
 const {cos,sin,PI}=Math
@@ -63,15 +64,44 @@ class Hull {
   }
  }
 }
-function kestrel(detail,kit){
- let h=new Hull(),trim=kit===1?0x18b9ad:kit===2?0xf8a82f:copper
+// The canopy is lofted independently of the metal collar. A curved windscreen
+// and discrete ribs keep the reflected band legible at inspection distances.
+function greenhouse(h){
+ const rows=[[-16.1,.76,3.8,4.78],[-13,2.75,4.45,6.52],[-9,4.39,4.77,8.29],[-6,4.73,5.13,8.93],[-3,4.92,5.42,9.33],[0,4.83,5.67,9.22],[2.5,4.36,5.87,8.78],[4,3.78,5.94,8.07]]
+ function profile([y,w,z,u],r=0){
+  return Array.from({length:15},(_,j)=>{
+   const a=j*PI/14
+   return [(w+r)*cos(a),y,z+(u-z+r)*sin(a)]
+  })
+ }
+ for(let i=1;i<rows.length;i++){
+  const a=profile(rows[i-1]),b=profile(rows[i]),ref=[0,(rows[i-1][0]+rows[i][0])/2,3]
+  for(let j=0;j<a.length-1;j++){
+   h.tri(a[j],b[j],b[j+1],ref,glass,2)
+   h.tri(a[j],a[j+1],b[j+1],ref,glass,2)
+  }
+ }
+ for(const i of [2,6]){
+  const a=profile(rows[i],.096)
+  const b=a.map(([x,y,z])=>[x,y+.34,z+.028])
+  for(let j=0;j<a.length-1;j++){
+   h.tri(a[j],b[j],b[j+1],[0,rows[i][0],3],ash)
+   h.tri(a[j],a[j+1],b[j+1],[0,rows[i][0],3],ash)
+  }
+ }
+}
+function kestrel(detail,kit,skin){
+ const burnt=skin==='damaged',clean=skin==='azure'
+ let h=new Hull(),trim=burnt?0xa64e25:clean?0x168fd1:kit===1?0x18b9ad:kit===2?0xf8a82f:copper
+ const lit=burnt?0xff7b2c:blue
  h.spine([[-37,.72,-1,.3],[-32,2.4,-1.7,1.4],[-13,6.6,-3.8,4.6],[2,9,-4.8,5.1],[12,7.7,-4.9,4.5],[21,5,-2,2.6]],[ash,chalk,alloy,steel,carbon])
  h.spine([[-32,1,1],[-12,3,4],[-7,2.2,5]].map(([y,w,z])=>[y,w,z-.7,z+.72]),trim)
  h.spine([[-17,1,3,4.35],[-9,4.7,3.8,7.1],[1,5.6,4.6,8.1],[5,4.3,4.7,7.2]],carbon)
- h.spine([[-16.1,.7,3.6,4.65],[-9,4.3,4.2,7.65],[-1,4.75,4.9,8.8],[3.6,3.8,5.7,7.8]],glass,2)
+ if(detail)greenhouse(h)
+ else h.spine([[-16.1,.7,3.6,4.65],[-9,4.3,4.2,7.65],[-1,4.75,4.9,8.8],[3.6,3.8,5.7,7.8]],glass,2)
  h.spine([[3.5,4.4,4,8],[6,4.6,4,7],[15,3.7,2,6],[20,3.5,1.8,4]],[trim,chalk,steel])
  h.box(0,11,5.3,3,9,1.6,carbon,0,.79)
- h.engine(0,22,-.1,3.75,blue,detail)
+ h.engine(0,22,-.1,3.75,lit,detail)
  for(let i of [-1,1]){
   const p=(a,z,t,col,b=.95,m=0)=>h.plate(a.map(([x,y])=>[x*i,y]),z,t,col,b,m)
   p([[4,-16],[11,-8],[35,18],[36,25],[7,15]],-2.7,3.1,ash)
@@ -80,7 +110,7 @@ function kestrel(detail,kit){
   p([[26,10],[34,18],[35,23],[30,21]],1.6,.65,trim)
   p([[4,-16],[10,-5],[14,10],[5,7]],1.5,2.7,chalk,.81)
   h.spine([[-14,1.1,-.9,.85,10*i],[-5,3.4,-2.8,3.6,11*i],[9,4.25,-3.4,4.6,12*i],[18,4,-3.3,3.6,12*i]],[trim,steel,carbon])
-  h.engine(12*i,20.5,0,3.7,blue,detail)
+  h.engine(12*i,20.5,0,3.7,burnt&&i>0?0x411017:lit,detail)
   p([[9,-8],[12,-5],[15,8],[9,7]],3.18,1.58,chalk,.8)
   p([[9,4],[12,4],[15,17],[10,14]],3.2,2.1,trim)
   h.spine([[5,.45,3.7,4.4,12.7*i],[14,.9,3.4,10.6,14*i],[19,.45,2,11.4,15*i]],[ash,steel])
@@ -91,9 +121,24 @@ function kestrel(detail,kit){
   h.tube(21*i,0,1.2,-10.7,-10,.6*r,.5*r,blue,1,8)
   if(kit===2)p([[3,-35],[8,-13],[7,-5],[4,-13]],-.7,2.3,trim)
   if(detail){
-   h.box(2.4*i,-2.1,8.02,.16,4.4,.18,0x68afcd)
+   // Root rails, contrasting control surfaces, wing fences and recessed slats.
+   p([[23,9.4],[32.5,17.7],[33.5,21],[25,18.3]],1.85,.21,steel)
+   p([[24,11.3],[31.7,17.7],[32.1,19.5],[26,17.7]],2.04,.21,alloy)
+   p([[25,13.2],[26.2,14.2],[29,19.5],[27.5,19]],2.23,.12,trim)
+   p([[30.4,16.3],[31.5,17.2],[32.2,19.5],[31.4,19]],2.23,.12,ash)
+   p([[16.3,14.7],[34,21],[35.8,24.3],[16.4,17.3]],.51,.46,steel)
+   p([[17,15.4],[26,18.6],[26.5,20.9],[17.6,17.8]],.94,.29,alloy)
+   p([[29,20],[33,21.5],[34.6,24],[29.5,22.3]],.96,.21,trim)
+   h.spine([[-27,.085,1.14,1.34,2.18*i],[-16,.38,3.39,3.83,3.69*i],[-8,.44,4.46,4.95,5.51*i]],steel)
+   h.spine([[-8,.53,4.51,4.79,4.66*i],[-1,.61,4.72,5.41,5.32*i],[4,.45,4.65,5.97,4.65*i]],alloy)
+   h.box(16.26*i,13,3.61,.3,5.3,.14,steel)
+   h.box(15*i,18.53,11.21,.55,.72,.34,i>0?mint:red,1)
+   for(let j=0;j<3;j++){
+    h.box(20.96*i,-3.3+j*1.24,2.34,r*1.39,.704,.59,j===0?blue:alloy,j===0?1:0)
+    h.box(10.27*i,7.23+j*1.71,5.3,1.6,.65,.14,j===0?blue:ash,j===0?1:0)
+   }
    for(let j=0;j<6;j++){
-    h.box(0,8+j*1.04,6.94,2,.36,.19,j===1?blue:steel,j===1?1:0)
+    if(i>0)h.box(0,8+j*1.04,6.94,2,.36,.19,j===1?blue:steel,j===1?1:0)
     h.box(7.5*i,7+j*1.12,3.7,1.5,.51,.45,j%3?carbon:steel)
    }
    for(let j=0;j<3;j++){
@@ -105,6 +150,24 @@ function kestrel(detail,kit){
    h.box(12.8*i,14,5.5,.51,2.5,.52,blue,1)
    p([[17,9],[19,10],[21,15],[19,14]],1.96,.28,ash)
   }
+ }
+ if(burnt){
+  // Scorching is baked per face. Burnt metal, exposed copper and a leaking
+  // starboard nozzle remain identifiable when the exhaust sputters out.
+  for(let j=0;j<h.data.length;j+=30){
+   const x=(h.data[j]+h.data[j+10]+h.data[j+20])/3
+   const y=(h.data[j+1]+h.data[j+11]+h.data[j+21])/3
+   const soot=Math.min(1,Math.hypot(x-15,y-13)*.053)
+   const k=(.22+.58*soot)*(.93+.07*sin(3*x+4*y))
+   for(let i=j;i<j+30;i+=10){
+    if(h.data[i+9]===1||h.data[i+9]===2)continue
+    h.data[i+6]*=k;h.data[i+7]*=k*.78;h.data[i+8]*=k*.61
+   }
+  }
+  h.plate([[11,4],[12,7],[12,10],[9,9]],5.31,.1,carbon)
+  h.plate([[11.35,6.7],[11.28,7.04],[9.84,8.64],[9.97,8.1]],5.39,.11,0xfe4711,1,1)
+  for(let i=0;i<4;i++)h.box(13.71+i*.22,10.64+i*1.06,5.42-i*.34,.97,.45,.16,i===1?copper:carbon,i===1?1:0)
+  h.plate([[25,15],[33,20],[28,19]],2.51,.122,0x221f23)
  }
  return h.data
 }
@@ -336,8 +399,8 @@ function landscape(type,id){
 const cache=new Map()
 export function geometry(name){
  if(cache.has(name))return cache.get(name)
- let [type,id,level]=name.split(':')
- let mesh=landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
+ let [type,id,level,skin]=name.split(':')
+ let mesh=buildAsset(new Hull(),type,+id)??landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
  const vertices=new Float32Array(mesh)
  cache.set(name,vertices)
  return vertices

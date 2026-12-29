@@ -47,7 +47,7 @@ export class Impact{
  }
  solids(s,v,dt){
   const R=v.render,p=s.p,hull=v.lens.hull,drive=min(1,hypot(p.vx,p.vy)/250)
-  if(v.lens.scale>.35)for(const side of [-1,0,1]){
+  if(!s.sputter&&v.lens.scale>.35)for(const side of [-1,0,1]){
     let x=p.x-hull*(23*cos(p.dir)+side*12*sin(p.dir)),y=p.y-hull*(23*sin(p.dir)-side*12*cos(p.dir))
     R.object('jet',x,y,hull*(2.4+drive*.9+sin(s.t*47)*.22),p.dir+PI*.5,0,0,2)
   }

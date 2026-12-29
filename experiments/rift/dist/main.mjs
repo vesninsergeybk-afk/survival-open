@@ -31,9 +31,11 @@ const icon=n=>'<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true
 document.querySelectorAll('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.icon))
 const id='survivor.rift.v1.',get=(k,def=null)=>{try{return JSON.parse(localStorage.getItem(id+k))??def}catch{return def}}
 function put(k,d){try{if(d===null)localStorage.removeItem(id+k);else localStorage.setItem(id+k,JSON.stringify(d))}catch{}}
-let hard=get('hard',false),sound=get('sound',true),save=get('skyline'),log=get('log',[]),s=null,overlay='',locked=false
+const deltaOrbit=globalThis.location?.hash==='#orbit'
+const slotName=deltaOrbit?'deltaOrbit':'skyline'
+let hard=get('hard',false),sound=get('sound',true),save=get(slotName),log=get('log',[]),s=null,overlay='',locked=false
 let oldSave=get('launch')
-const slot=()=>s?.campaign?'skyline':'launch'
+const slot=()=>s?.campaign?slotName:'launch'
 let view=new View($('space')),keys=new Set(),joystick=null,mouse=null,boost=false,pulse=false,lastT=0,lag=0,flashEnd=0
 let pinch=null,orbit=null,fingers=new Map(),unlocked=get('echo',false)
 let height=false,turret=false,cutTap=false
@@ -105,7 +107,7 @@ function close(){
  lastT=performance.now();lag=0;resetInput()
 }
 function menu(){
- close();s=null;save=get('skyline');oldSave=get('launch');rotate();view.reset();$('stage').classList.remove('scenic','roaming');$('clean').hidden=true;$('menu').hidden=false;$('hud').hidden=true;$('pause').hidden=true;header()
+ close();s=null;save=get(slotName);oldSave=get('launch');rotate();view.reset();$('stage').classList.remove('scenic','roaming');$('clean').hidden=true;$('menu').hidden=false;$('hud').hidden=true;$('pause').hidden=true;header()
 }
 function dialog(kind,tag,title,body,buttons=[],opts=[]){
  resetInput();overlay=kind;$('shade').hidden=false
@@ -182,7 +184,7 @@ function flash(t,col,seconds=2){
  $('flash').textContent=t;$('flash').style.color=col;flashEnd=s.t+seconds
 }
 function begin(data){
- close();if(!data.roam){save=data;put(data.campaign?'skyline':'launch',data)}
+ close();if(!data.roam){save=data;put(data.campaign?slotName:'launch',data)}
  s=scene(data);view.reset();rotate();$('stage').classList.toggle('roaming',!!s.roam);$('stage').classList.remove('scenic')
  $('clean').hidden=!s.roam
  $('clean').setAttribute('aria-label','Скрыть интерфейс')
@@ -240,7 +242,7 @@ function core(){
   }
  ]))
 }
-$('fresh').onclick=()=>dialog('fresh','Новый вылет','Начать заново?','<p>Текущая контрольная точка «'+phase(save)+'» будет сброшена. Журнал останется на месте.</p>',[['Отмена',close,true],['Сбросить',()=>{save=null;put('skyline',null);menu()}]])
+$('fresh').onclick=()=>dialog('fresh','Новый вылет','Начать заново?','<p>Текущая контрольная точка «'+phase(save)+'» будет сброшена. Журнал останется на месте.</p>',[['Отмена',close,true],['Сбросить',()=>{save=null;put(slotName,null);menu()}]])
 function workshop(){
  dialog('workshop','Резак • Добыто '+s.mined+' ед.','Мастерская',s.stage===0&&s.seams===1&&!s.roam?'<p>«Я Ника, с „Искры“. Мы спрятали код в двух буровых маяках. Второй ищите в золотой жиле». Выберите улучшение до конца вылета.</p>':'<p>Сплава хватит на одно улучшение до конца вылета.</p>',[],BLUEPRINTS.map(([title,desc],i)=>[
   ['bolt','speed','pulse'][i],title,desc,()=>{

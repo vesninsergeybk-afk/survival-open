@@ -1,0 +1,78 @@
+// Run bridge, both pointer handlers and 60 Hz simulation. Substitute only platform services.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
+import {readFileSync} from 'node:fs'
+import {cache,context,dock} from './dist/delta.mjs'
+const html=readFileSync(new URL('./dist/index.html',import.meta.url),'utf8')
+const events={},nodes=new Map(),storage=new Map([['survivor.rift.v1.skyline','old']])
+let nextFrame,orientation
+const noop=()=>{}
+function fake(){
+ return {hidden:false,style:{},firstElementChild:{style:{}},classList:{toggle:noop},children:[],
+ setPointerCapture:noop,setAttribute:noop,getContext:noop,scrollTop:0,
+ getBoundingClientRect:()=>({left:731,top:279,width:80,height:80}),
+ append(...args){this.children.push(...args)},replaceChildren(){this.children=[]}}
+}
+for(const [,k] of html.matchAll(/\bid="([^"]+)"/g)){assert.ok(!nodes.has(k));nodes.set(k,fake())}
+const id=k=>{assert.ok(nodes.has(k),k);return nodes.get(k)}
+Object.assign(globalThis,{
+ localStorage:{getItem:key=>storage.get(key),setItem:(k,v)=>storage.set(k,v)},
+ document:{addEventListener:noop,getElementById:id,createElement:fake},
+ screen:{orientation:{lock:async dir=>{orientation=dir}}},
+ window:globalThis,innerWidth:844,innerHeight:390,matchMedia:()=>({matches:true}),
+ requestAnimationFrame:cb=>{nextFrame=cb},addEventListener:(k,fn)=>{events[k]=fn}
+})
+const hook=registerHooks({load(url,ctx,next){
+ if(url.endsWith('/dist/delta-view.mjs'))return {format:'module',shortCircuit:true,source:`
+  import {Lens} from './lens.mjs'
+  export const loaded=Promise.resolve(true),chart=()=>{}
+  export class DeltaView{
+   constructor(){this.lens=new Lens()}
+   reset(){} resize(){} add(){}
+   draw(s,dt){globalThis.current=s;this.lens.update(s,844,390,dt);globalThis.direction=this.aim}
+  }`}
+ if(url.endsWith('/dist/soundscape.mjs'))return {format:'module',shortCircuit:true,source:'export const startSound=()=>{},event=startSound,mix=startSound,hush=startSound'}
+ return next(url,ctx)
+}})
+await import('./dist/bridge.mjs');hook.deregister()
+let now
+function tick(n=1){for(let j=0;j<n;j++)nextFrame(now+=17)}
+function press(k,pointerId,clientX=771,clientY=283){
+ const a=id(k);a.onpointerdown({currentTarget:a,pointerType:'touch',pointerId,clientX,clientY,preventDefault:noop})
+}
+test('Landscape, two independent fingers, quick tap, cutter, pause and orientation changes',async()=>{
+ await id('go').onclick();now=performance.now()
+ assert.equal(orientation,'landscape');const s=globalThis.current
+ press('joy',1);press('fire',2,45,343)
+ events.pointermove({pointerId:2,clientX:104,clientY:343})
+ tick(12);assert.ok(s.p.vy<-20);assert.equal(s.manual,1);assert.equal(globalThis.direction,0)
+ events.pointerup({pointerId:2});tick(6)
+ assert.equal(globalThis.direction,undefined);assert.ok(s.p.vy<-30)
+ s.fixed=true;s.rocks=[{x:s.p.x,y:s.p.y-48,cut:0}];assert.equal(context(s).key,'mine')
+ press('use',3);tick(5);assert.ok(s.drill);assert.ok(s.p.vy<-35)
+ events.pointercancel({type:'pointercancel',pointerId:3});tick(2);assert.ok(!s.drill)
+ events.pointerup({pointerId:1})
+ id('pause').onclick();const at=s.t;tick(8);assert.equal(s.t,at)
+ events.keydown({code:'Escape'})
+ globalThis.innerWidth=390;globalThis.innerHeight=844;events.resize();tick(9)
+ assert.equal(id('rotate').hidden,false);assert.equal(s.t,at)
+ globalThis.innerWidth=844;globalThis.innerHeight=390;events.resize()
+ assert.equal(id('rotate').hidden,true)
+})
+test('Repair, route selection and workshop stop the simulation and preserve the original save',async()=>{
+ const s=globalThis.current;s.fixed=false;s.ships=[];Object.assign(s.p,{x:dock.x,y:dock.y,vx:0,vy:0})
+ now=performance.now();press('use',4);events.pointerup({pointerId:4});tick(155)
+ assert.ok(s.fixed);Object.assign(s.p,{x:cache.x,y:cache.y})
+ press('use',5);events.pointerup({pointerId:5});tick(60)
+ assert.ok(s.armed);assert.ok(!id('shade').hidden)
+ const at=s.t;tick(20);assert.equal(at,s.t)
+ const button=(o,name)=>o.textContent===name?o:o.children?.map(e=>button(e,name)).find(Boolean)
+ button(id('panel'),'Грот').onclick();assert.equal(s.way,1)
+ button(id('panel'),'Мастерская · 8').onclick()
+ const grid=id('panel').children.find(e=>e.className==='node')
+ grid.children[0].onclick()
+ assert.equal(s.ore,5);assert.deepEqual(s.mods[0],[0])
+ assert.equal(storage.get('survivor.rift.v1.skyline'),'old')
+ assert.equal(JSON.parse(storage.get('survivor.rift.v1.delta05')).way,1)
+})

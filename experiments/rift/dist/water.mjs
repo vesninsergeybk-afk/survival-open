@@ -1,3 +1,4 @@
+import {shore,peaks} from './atlas.mjs'
 import {bank,ridges} from './valley.mjs'
 const {cos,sin,abs,max,min,hypot,sqrt,floor,ceil,exp}=Math
 const clip=x=>max(0,min(1,x))
@@ -5,7 +6,7 @@ const tileSize=96
 // Impact sources live in world coordinates and are stepped with the simulation.
 // A trail is a succession of expanding rings. Its envelope forms the bow wave.
 export function disturb(s,x,y,power,kind='impact'){
- if(!s.land||bank(x,y)>12)return
+ if(!s.land||(s.delta?shore:bank)(x,y)>12)return
  const surface=s.waves
  if(surface.length>=42)surface.shift()
  surface.push({x,y,power,t:s.t,kind,heading:Math.atan2(s.p.vy,s.p.vx),speed:hypot(s.p.vx,s.p.vy)})
@@ -14,7 +15,7 @@ export function ripple(s,dt,start){
  const p=s.p
  s.waves=s.waves.filter(a=>s.t-a.t<(a.kind==='wake'?1.48:2.28))
  const speed=min(1,hypot(p.vx,p.vy)/260)
- if(!s.high&&s.t>=s.nextWake&&bank(p.x,p.y)<12){
+ if(!s.high&&s.t>=s.nextWake&&(s.delta?shore:bank)(p.x,p.y)<12){
   const u=cos(p.dir),v=sin(p.dir),q=speed>.12?13:0
   disturb(s,p.x-u*q,p.y-v*q,p.dash?1.69:.38+speed*.51,'wake')
   s.nextWake=s.t+(p.dash?.018:speed>.3?.032:.48)
@@ -29,7 +30,7 @@ export function ripple(s,dt,start){
 }
 // Cached shoreline samples include a strip on dry land. Signed distance in
 // the last vertex channel clips the triangles on both graphics back ends.
-function buildTile(x,y,step){
+function buildTile(x,y,step,bank){
  const n=tileSize/step,N=n+1,xy=new Float32Array(N*N*3),faces=[]
  let i=0
  for(let j=0;j<=n;j++)for(let k=0;k<=n;k++){
@@ -52,21 +53,21 @@ export class Basin{
  }
  // Grid spacing follows the projected pixel footprint; the contour and phases
  // stay fixed in world coordinates across changes of detail and camera roll.
- tiles(l,alt,step){
+ tiles(l,alt,step,delta){
   let cells=0,tiles=[],rad=tileSize*.79*l.scale
   const offset=l.d*alt/l.c
   const dx=(abs(l.u)*l.w+abs(l.v)*l.h/l.c)*.5/l.scale,dy=(abs(l.v)*l.w+abs(l.u)*l.h/l.c)*.5/l.scale
   const cx=l.x-offset*l.v,cy=l.y-offset*l.u
-  let i0=max(-13,floor((cx-dx)/tileSize)),i1=min(14,ceil((cx+dx)/tileSize))
-  let j0=max(-18,floor((cy-dy)/tileSize)),j1=min(18,ceil((cy+dy)/tileSize))
+  let i0=max(delta?-48:-13,floor((cx-dx)/tileSize)),i1=min(delta?48:14,ceil((cx+dx)/tileSize))
+  let j0=max(delta?-48:-18,floor((cy-dy)/tileSize)),j1=min(delta?48:18,ceil((cy+dy)/tileSize))
   for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){
    const x=i*tileSize,y=j*tileSize
-   if((x>120&&x<480)||x<-864||x>=480&&Math.abs(y+48-56)>240)continue
+   if(!delta&&((x>120&&x<480)||x<-864||x>=480&&Math.abs(y+48-56)>240))continue
    const [u,v]=l.screen(x+48,y+48,-alt)
    if(u<-rad||v<-rad||u>l.w+rad||v>l.h+rad)continue
-   const key=step*5000+(j+19)*50+i
+   const key=step*20000+(delta?10000:0)+(j+48)*100+i
    if(!this.cache.has(key)){
-    const tile=buildTile(x,y,step)
+    const tile=buildTile(x,y,step,delta?shore:bank)
     // Keep fine shoreline tiles bounded even after repeated inspection flights.
     this.bytes+=tile?tile.xy.byteLength+tile.faces.byteLength:0
     while(this.bytes>12582912||this.cache.size>=1200){
@@ -79,16 +80,16 @@ export class Basin{
    const tile=this.cache.get(key)
    if(tile){
     cells+=tile.xy.length/3
-    if(cells>65000)return this.tiles(l,alt,step*2)
+    if(cells>65000)return this.tiles(l,alt,min(96,step*2),delta)
     tiles.push(tile)
    }
   }
   return tiles
  }
  mesh(s,l,eco=false){
-  const alt=43+91*s.lift,z=l.scale
+  const alt=43+91*s.lift,z=l.scale,water=s.delta?shore:bank
   const step=z>3.75?2:z>2.1?3:z>1.05?4:z>.65?6:z>.33?8:12
-  const tiles=this.tiles(l,alt,eco?min(16,step*2):step)
+  const tiles=this.tiles(l,alt,eco?min(16,step*2):step,s.delta)
   const out=this.vertices,indices=this.faces
   const u=l.u,v=l.v,q=l.d/l.c,t=s.t,k=s.rain,force=.54+.73*k
   const src=s.waves.map(o=>{
@@ -102,12 +103,12 @@ export class Basin{
   for(const a of [s.p,...s.ships]){
    if(a.flak)continue
    const x=a.x+v*alt*q,y=a.y+u*alt*q
-   if(bank(x,y)>46)continue
+   if(water(x,y)>46)continue
    mirrors.push({x,y,cs:cos(a.dir),sn:sin(a.dir),scale:a===s.p?l.hull:a.r/34})
   }
   const banks=[]
-  for(const [x,y,r,h] of ridges){
-   if(bank(x,y)<r+h*q)banks.push({x,y,r,h})
+  for(const [x,y,r,h] of (s.delta?peaks:ridges)){
+   if(water(x,y)<r+h*q)banks.push({x,y,r,h})
   }
   for(const tile of tiles){
    const {xy,faces,x:X,y:Y}=tile,count=xy.length/3
