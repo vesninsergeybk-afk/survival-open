@@ -117,7 +117,20 @@ test('The interception link accepts rescue and two-finger flight and leaves both
  press('joy',25,795,300);press('fire',26,55,334);tick(10)
  assert.ok(s.p.vx>0&&s.p.vy<0&&s.hive.squeeze)
  assert.equal(id('fire').textContent,'Сжать')
- events.pointerup({pointerId:25});events.pointerup({pointerId:26})
  assert.equal(storage.get(stem+'delta05'),original);assert.equal(storage.get(stem+'estuary06'),'other')
  assert.ok(JSON.parse(storage.get(stem+'breach07')).breach)
+ // Pilot towards the victim using the same two held pointers. Check what
+ // the bridge persisted automatically, not a manually constructed snapshot.
+ const ore=s.ore
+ for(let j=0;j<175&&s.beast;j++){
+  const x=s.beast.x-s.p.x,y=s.beast.y-s.p.y,d=Math.max(68,Math.hypot(x,y))
+  events.pointermove({pointerId:25,clientX:771+34*x/d,clientY:319+34*y/d})
+  tick()
+ }
+ events.pointerup({pointerId:25});events.pointerup({pointerId:26})
+ const saved=JSON.parse(storage.get(stem+'breach07'))
+ assert.ok(!s.beast&&s.ore>=ore+8)
+ assert.equal(saved.beast,null,'Reloading must not resurrect the predator')
+ assert.ok(saved.ore>=ore+8&&saved.rescued&&saved.hive.carcass)
+ assert.equal(storage.get(stem+'delta05'),original);assert.equal(storage.get(stem+'estuary06'),'other')
 })

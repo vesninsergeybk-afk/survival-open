@@ -56,6 +56,13 @@ test('A held cutter frees the hull and the torn arm stays gone on reload',()=>{
  assert.equal(s.grip,0);assert.equal(s.beast.lost,1)
  assert.equal(restore(snapshot(s)).beast.severAt,s.beast.severAt)
  assert.ok(s.beast.severAt>17&&s.beast.hp<=227)
+ const prev=s.saveId,ore=s.ore
+ for(let j=0;j<230&&s.beast;j++)step(s,{use:true})
+ assert.ok(!s.beast&&s.ore===ore+8)
+ assert.equal(s.saveId,prev+1)
+ const restored=restore(snapshot(s))
+ step(restored,{use:true})
+ assert.ok(!restored.beast&&restored.ore===s.ore)
 })
 
 test('Angle of the camera changes stereo balance, distance stays in world units',()=>{

@@ -632,7 +632,7 @@ function hands(s,i,dt){
      if(s.cut>=1){o.lost=min(6,(o.lost||0)+1);o.severAt=t;s.grip=0;o.cool=t+3.1;o.hp-=54;s.cut=0;fx(s,'parry',p);if(has(s,1,1))repair(s,22);say(s,'Щупальце отсечено')}
     }else o.hp-=dt*(has(s,1,3)?154:77)
     o.flash=t+.05
-    if(o.hp<=0){s.hive.carcass={x:o.x,y:o.y,t};fx(s,'dissolve',o,pink,0);reward(s,8);s.beast=null;s.grip=0;say(s,'Пожиратель уничтожен · +8 сплава')}
+    if(o.hp<=0){s.hive.carcass={x:o.x,y:o.y,t};fx(s,'dissolve',o,pink,0);reward(s,8);s.beast=null;s.grip=0;s.kills++;checkpoint(s);say(s,'Пожиратель уничтожен · +8 сплава')}
    }else{
     o.cut+=dt*(has(s,1)?1.07:.65)
     if(o.cut>=1){
@@ -856,7 +856,7 @@ function finale(s,dt,i){
  s.ending+=dt
  if(s.ending>=33){s.mode='won';checkpoint(s)}
 }
-const wingAPI={fx,say,damage,hurt,demolish,blast,beginWave,rockAt}
+const wingAPI={fx,say,damage,hurt,demolish,blast,beginWave,rockAt,checkpoint}
 export function step(s,i={},dt=1/60){
  if(s.mode!=='play')return
  s.t+=dt;const start=s.events.length

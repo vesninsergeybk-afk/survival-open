@@ -408,7 +408,7 @@ function cloud(s,i,dt,api){
    }
    a.hp-=bite;a.wind=0;a.cool=t+.63;a.flash=t+.05
    if(a.hp<=0){
-    h.carcass={x:a.x,y:a.y,t};s.beast=null;feed(s,14);s.ore+=8;s.kills++
+    h.carcass={x:a.x,y:a.y,t};s.beast=null;feed(s,14);s.ore+=8;s.kills++;api.checkpoint(s)
     api.fx(s,'dissolve',a,'#c22240',0);api.fx(s,'parry',p);api.say(s,'Пожиратель распался · +8 сплава')
    }
   }else if(a===h.nest){
