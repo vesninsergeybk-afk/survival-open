@@ -1,0 +1,446 @@
+// The mind in the estuary. Flight, siege, swarming and the three breaches.
+// No live references to ships in the save. Targets are resolved by ID each step.
+import {shore} from './atlas.mjs'
+const {cos,sin,atan2,hypot,min,max,abs,PI,floor}=Math
+const TAU=2*PI,sat=x=>min(1,max(0,x)),D=(a,b)=>hypot(a.x-b.x,a.y-b.y)
+const angle=(a,b)=>atan2(b.y-a.y,b.x-a.x)
+export const iva={x:2410,y:-870,z:45,label:'Ива',r:97}
+export const flip=o=>({...o,x:2*iva.x-o.x,z:177-o.z})
+export const rings=[
+ [-205,548,43],[-479,85,134],[-325,-412,43],[-132,-784,0]
+].map(([x,y,z],i)=>({x:x+iva.x,y:y+iva.y,z,r:77,label:i===3?'Выберите высоту':z===43?'Нижняя нота':'Верхняя нота'}))
+export const perch={x:2410,y:-1900,z:30,r:96,label:'Чаша'}
+const extra=[
+ ['Осада','Длинный ствол','Дальность 1540 м вместо 1220 м.','Шрапнель','Радиус удара 290 м вместо 208 м.','Затвор','Следующий залп через 1,25 с вместо 2,1 с.','Прорыв','При снятии с опор ударная волна отбрасывает врагов.'],
+ ['Рой','Долгая память','Время в Рое растёт с 15 до 21 секунды.','Сфера','Поглощённый металл разворачивает поле перехвата.','Хищник','Цель примагничивается. Разбор ускоряется на 55%.','Возвращение','Ещё 4 секунды. При сборке лишняя масса чинит корпус и бьёт по кругу.']
+]
+export const branches=extra
+export const busy=h=>['flight','lesson','gift'].includes(h?.stage)
+export const scene=h=>['meet','gift'].includes(h?.stage)
+export const nano=h=>h?.left>0
+export const anchor=h=>h?.rig||h?.stand>0
+export const need=(s,j,k)=>j===6&&k===3&&!s.hive?.won?'Запечатайте три разлома':j===6&&k>0&&!s.hive?.eaten?'Поглотите цель':j===6&&!s.hive?.gift?'Закрыто':''
+export function addWings(s){
+ while(s.mods.length<7)s.mods.push([])
+ s.hive??={stage:'quiet',found:false,since:0,turn:0,marked:false,stand:0,rig:false,angle:0,rounds:[],volley:0,fly:[],mass:0,left:0,cool:0,eaten:0,trace:[],seals:0,rings:0,sparks:[],pursuit:0,serial:0,siegeKills:0}
+ return s.hive
+}
+export function sideTarget(s){
+ const h=s.hive
+ if(!h)return
+ if(h.stage==='flight'){let g=rings[h.rings];return {...g,z:g.z||s.p.z}}
+ if(h.stage==='lesson'){
+  if(!h.rig)return perch
+  return h.mark?{...h.mark,label:'Скопление'}:perch
+ }
+ if(h.stage==='battle'&&h.marked&&h.nest){
+  const n=h.nest
+  if(n.open&&n.fed<n.need&&h.fly.length){
+   const f=h.fly.reduce((a,b)=>D(a,s.p)<D(b,s.p)?a:b)
+   return {...f,r:21,label:'Искры'}
+  }
+  return {...n,label:n.open?'Поглотить':'Пробить осадой'}
+ }
+ if(h.marked&&!h.won)return iva
+}
+export function sideGoal(s){
+ const h=s.hive
+ if(!h)return
+ if(h.stage==='meet')return 'Память дельты'
+ if(h.stage==='gift')return 'Последняя волна'
+ if(h.stage==='flight'){
+  const g=rings[h.rings]
+  if(!g.z)return 'Низко — укрытие · Высоко — охота'
+  return 'Пройдите кольцо на '+g.z+' м · '+(h.rings+1)+'/4'
+ }
+ if(h.stage==='lesson')return D(s.p,perch)>163&&!h.rig?'Летите к чаше':!h.rig?'Разверните орудие · Осада':'Разбейте стаю · '+min(h.siegeKills,30)+'/30'
+ if(h.stage==='battle'&&h.marked&&D(s.p,iva)>1250)return 'Вернитесь в залив'
+ if(h.stage==='battle'&&h.marked&&h.nest?.open&&h.nest.fed<h.nest.need&&!nano(h))return h.cool>0?'Бейте осадой, чтобы зарядить Рой':'Включите Рой рядом со стаей'
+ if(h.stage==='battle'&&h.marked&&h.nest?.open&&h.nest.fed<h.nest.need)return 'Поглотите Роем искры · '+h.nest.fed+'/'+h.nest.need
+ if(h.stage==='battle'&&h.marked&&h.nest&&!h.nest.open&&nano(h))return 'Соберите корабль · Включите осаду'
+ if(h.stage==='battle'&&h.marked)return !h.nest?'Затишье · Восстановите щит':h.nest.open?
+  nano(h)?'Окружите ядро Роем':h.cool>0?'Разбирайте стаю осадой':'Включите Рой у ядра':'Осадный залп по ядру · '+(h.seals+1)+'/3'
+ if(h.marked&&!h.won)return 'Найдите источник сигнала'
+}
+export function omen(s){
+ const h=s.hive
+ if(!h||s.ending||s.entryScene)return ''
+ if(h.stage==='flight'&&h.rings===3)return 'Низко — питание щита · Высоко — быстрый рост стаи'
+ if(h.stage==='flight')return s.high===(rings[h.rings].z>90)?'Ива отражает ваши движения':'Смените высоту'
+ if(h.stage==='lesson')return h.rig?'Удерживайте огонь · Цель — плотная группа':'Опоры раскроются на чаше'
+ if(h.ghost&&h.ghost.age<1.6)return nano(h)?'Перехватите двойника на красной линии':'Двойник повторяет ваш полёт · Уходите с линии'
+ if(h.stage==='battle'&&h.marked&&h.nest&&h.nest.open){
+  if(nano(h)&&h.nest.fed<h.nest.need)return 'Отпустите огонь, чтобы расширить стаю'
+  if(nano(h))return 'Подлетите вплотную · Огонь сжимает стаю'
+  return h.cool>0?'Каждое попадание ускоряет заряд':'Орудие сложится само'
+ }
+ if(h.rig&&h.warning>s.t)return 'Запеленгованы · Перехватчики идут на орудие'
+ if(h.rig)return h.mark?'Огонь · Для отхода дайте тягу':'Цели вне дальности'
+ if(h.found&&!h.won&&h.stage==='quiet'&&D(s.p,iva)<370)return s.carrying>=0?'Сначала доставьте груз':!s.armed?'Нужна «Комета» из арсенала':'Над заливом слышен пульс'
+ return ''
+}
+export function whisper(s,i,api){
+ const h=s.hive
+ if(h.stage!=='quiet')return
+ if(!h.found&&D(s.p,iva)<468){
+  h.found=true;api.fx(s,'radio',s.p);api.say(s,'Что-то в заливе повторяет ритм двигателя.',5)
+  s.saveId++
+ }
+}
+export function approach(s){
+ const h=s.hive
+ return h?.stage==='quiet'&&s.armed&&s.carrying<0&&D(s.p,iva)<203
+}
+function halt(s){
+ const h=s.hive
+ h.rig=false;h.primed=false;h.stand=0;h.rounds=[];h.mark=null;h.trace=[]
+ s.p.vx=s.p.vy=s.p.dash=0;s.progress=0;s.latch=false;s.operation=null;s.drill=null
+ s.shots=[];s.strike=null;s.echo=null;s.links=[];s.grip=0
+}
+function stage(s,name){
+ const h=s.hive
+ h.stage=name;h.since=s.t
+}
+export function meet(s){
+ halt(s);stage(s,'meet');s.hive.found=true
+}
+export function decide(s,action){
+ const h=s.hive
+ if(h.stage!=='meet')return
+ h.manualRoute=false;h.marked=action==='enter'
+ if(!h.marked){stage(s,'quiet');s.p.inv=3;return}
+ h.back={x:s.p.x,y:s.p.y,dir:s.p.dir}
+ h.rings=0;h.siegeKills=0;h.route=[];h.fly=[];h.spawn=0
+ Object.assign(s.p,{x:2410,y:-50,dir:-1.95,z:43,inv:1})
+ s.lift=0;s.high=false
+ stage(s,'flight');s.saveId++
+}
+export function withdraw(s){
+ const h=s.hive
+ if(!['flight','lesson'].includes(h.stage))return
+ Object.assign(s.p,h.back,{z:43,inv:4});s.lift=0;s.high=false;halt(s)
+ h.marked=false;h.fly=[];h.route=[];stage(s,'quiet');s.saveId++
+}
+export function sceneText(s){
+ const h=s.hive,t=s.t-h.since
+ if(h.stage==='meet')return t<6?'Я помню твоё падение. Я была травой под твоим кораблём.':'Всё, что ты видишь, — моя память. Помоги мне вспомнить, как летать.'
+ if(h.stage==='gift')return t<5.8?'Теперь ты слышишь нас. Удержи тех, кто идёт из глубины.':'Поле исчезло. Под ним что-то движется.'
+ return ''
+}
+export function sequence(s,i,dt,api){
+ const h=s.hive,p=s.p,age=s.t-h.since
+ if(h.stage==='meet'){
+  if(i.decision)decide(s,i.decision)
+  return true
+ }
+ if(h.stage==='gift'){
+  if(age>8.5||i.skip){
+   stage(s,'battle');h.gift=true;h.marked=true
+   s.ore+=8;p.hp=s.maxHp;p.shield=s.maxShield;p.inv=4
+   h.next=s.t+1;api.fx(s,'alert',p);api.say(s,'Осада вскроет оболочку. Рой поглотит ядро.',5);s.saveId++
+  }
+  return true
+ }
+ if(h.stage==='flight'){
+  const g=rings[h.rings]
+  if(!h.route.length||D(h.route.at(-1),p)>19){
+   h.route.push({x:p.x,y:p.y,z:p.z});if(h.route.length>230)h.route.shift()
+  }
+  if(D(p,g)<101&&(!g.z||abs(g.z-p.z)<26)){
+   api.fx(s,'shield',p);h.rings++
+   if(h.rings===4){
+    h.memory=p.z>88?'hunt':'shelter'
+    stage(s,'lesson');h.next=s.t+1;h.spawn=0;s.saveId++
+    api.say(s,h.memory==='hunt'?'Охота · Рой быстрее растёт.':'Укрытие · Рой питает щит.',4)
+   }
+  }
+ }
+ return false
+}
+function hatch(s,origin,n,radius,slow,api){
+ const h=s.hive
+ for(let j=0;j<n;j++){
+  const k=++h.serial,u=k*2.39996,r=radius*(.21+.79*Math.sqrt(j/n))
+  h.fly.push({id:k,x:origin.x+r*cos(u),y:origin.y+r*sin(u),z:38+14*sin(k),vx:65*cos(u),vy:65*sin(u),hp:slow?22:38,kind:k%3,safe:s.t+.7,hit:0,slow})
+ }
+ api.fx(s,'lift',origin)
+}
+function makeNest(s,api){
+ const h=s.hive,[x,y]=[[-625,-223],[323,-275],[-40,536]][h.seals]
+ h.nest={x:iva.x+x,y:iva.y+y,z:52,r:64,hp:224+60*h.seals,open:false,fed:0,need:[0,8,16][h.seals]}
+ if(h.seals===2)h.shadowAt=s.t+.6
+ hatch(s,h.nest,36+h.seals*9,155,false,api)
+ h.spawn=s.t+8;h.next=0;api.fx(s,'cannon',h.nest)
+}
+function fall(s,a,ate,api){
+ const h=s.hive
+ a.hp=0;h.sparks.push({x:a.x,y:a.y,z:a.z,t:s.t,ate})
+ if(ate){feed(s,1);if(h.nest?.open)h.nest.fed=min(h.nest.need,h.nest.fed+1)}
+ else h.siegeKills++
+ if(h.sparks.length>48)h.sparks.shift()
+}
+function feed(s,n){
+ const h=s.hive
+ h.mass=min(55,h.mass+n*(h.memory==='hunt'?1.65:1));h.eaten+=n
+ if(h.memory==='shelter')s.p.shield=min(s.maxShield,s.p.shield+n*2.1)
+}
+function waves(s,dt,api){
+ const h=s.hive,p=s.p,t=s.t
+ if(h.stage==='lesson'){
+  if(h.siegeKills>=30){
+   halt(s);h.fly=[];s.high=false;s.lift=0
+   Object.assign(p,{x:iva.x-176,y:iva.y+108,z:43,dir:-.46})
+   stage(s,'gift');api.fx(s,'dock',p);return
+  }
+  if(t>h.next&&h.fly.length<23){
+   const q=h.spawn++%2?-1:1
+   hatch(s,{x:perch.x+q*686,y:perch.y-350},36,159,true,api);h.next=t+4
+  }
+ }else if(h.stage==='battle'){
+  if(D(p,iva)>1630){if(!h.returning)h.marked=false;h.ghost=null;return}
+  h.returning=false
+  if(!h.nest&&t>=h.next&&D(p,iva)<1250)makeNest(s,api)
+  if(h.nest&&h.seals===2&&h.route.length){
+   if(t>h.shadowAt){
+    // Their charge is the path the pilot gave Iva, now aimed back at the pilot.
+    const middle=h.route[floor(h.route.length/2)]
+    h.ghost={age:0,path:h.route.filter((_,j)=>!(j%2)).map(o=>({x:p.x+(o.x-middle.x)*.71,y:p.y+(o.y-middle.y)*.71,z:65}))}
+    h.shadowAt=t+4.35;api.fx(s,'alert',p)
+   }
+   if(h.ghost){
+    const g=h.ghost
+    g.age+=dt
+    if(g.age>1.6){
+     const idx=floor((g.age-1.6)*g.path.length/1.53)
+     const q=g.path[idx]
+     if(!q)h.ghost=null
+     else{
+      g.point=q
+      if(D(q,p)<93&&!g.struck){
+       g.struck=true
+       if(nano(h)){feed(s,6);api.fx(s,'parry',p)}
+       else{api.hurt(s,35);api.fx(s,'nova',q)}
+      }
+     }
+    }
+   }
+  }
+  if(h.nest&&t>h.spawn&&h.fly.length<18){
+   hatch(s,h.nest,22,90,false,api);h.spawn=t+9
+  }
+ }else return
+ // Three streams coordinate around a moving lead point. The rear ranks bank
+ // sideways, then overtake the leading arc. Repulsion prevents a single dot.
+ const list=h.fly,lesson=h.stage==='lesson'
+ for(let j=0;j<list.length;j++){
+  let a=list[j];if(!a.hp)continue
+  const d=D(a,p),u=a.kind*TAU/3+.88*t,swoop=sin(t*1.72+a.kind*2.09)>.16
+  const r=lesson?max(244,d*.47):swoop?0:136
+  const x=p.x+(p.vx||0)*.26+cos(u)*r,y=p.y+(p.vy||0)*.26+sin(u)*r
+  let vx=x-a.x,vy=y-a.y,mag=hypot(vx,vy)||1
+  // Skimmers stay low. A second squad guards the high approach.
+  // Only the pursuit squad commits to the altitude it saw at the last dive.
+  if(a.kind===2&&(a.diveAt??0)<=t){a.ceiling=s.high?132:43;a.diveAt=t+2.35}
+  const ceiling=lesson?39:a.kind===0?43:a.kind===1?132:a.ceiling
+  const speed=lesson?104:ceiling>90?202:162
+  vx*=speed/mag;vy*=speed/mag
+  for(let k=1;k<min(10,list.length);k++){
+   const b=list[(j+k)%list.length],dx=a.x-b.x,dy=a.y-b.y,l=dx*dx+dy*dy
+   if(l<1156){vx+=dx*1550/(l+14);vy+=dy*1550/(l+14)}
+   else if(a.kind===b.kind&&l<180*180){vx+=(b.vx-a.vx)*.049-dx*.09;vy+=(b.vy-a.vy)*.049-dy*.09}
+  }
+  a.vx+=(vx-a.vx)*dt*3.1;a.vy+=(vy-a.vy)*dt*3.1
+  a.x+=a.vx*dt;a.y+=a.vy*dt;a.z+=(ceiling+16*sin(a.id+t*5)-a.z)*dt*2
+  if(!lesson&&d<39&&abs(p.z-a.z)<52&&!nano(h)&&a.safe<t){
+   api.hurt(s,h.rig?12:8);a.safe=t+1.6;a.vx*=-2;a.vy*=-2
+  }
+ }
+ h.fly=list.filter(a=>a.hp>0)
+}
+export function sight(s,i={}){
+ const h=s.hive,p=s.p,range=s.mods[5].includes(0)?1540:1220
+ let best=null,low=Infinity
+ function rank(a,bias=0){
+  const d=D(a,p)
+  if(d>range||a.hp<=0||a.caught||a.roost)return
+  const diff=angle(p,a)-i.aim
+  const score=d+bias+(i.aim==null?0:abs(atan2(sin(diff),cos(diff)))*624)
+  if(score<low){best=a;low=score}
+ }
+ if(h.nest&&!h.nest.open)rank(h.nest,-1080)
+ for(const a of h.fly)rank(a,-325)
+ if(!busy(h))for(const a of s.ships){
+  if(a.type==='core'&&s.ships.some(o=>o.hp>0&&o.relay))continue
+  rank(a,a.relay?-428:a.type==='core'||a.type==='carrier'?-260:0)
+ }
+ if(!best)return null
+ const lead=best.safe!=null?.47:best.type==='carrier'?.51:.23
+ return {x:best.x+lead*(best.vx||0),y:best.y+lead*(best.vy||0),z:best.z??40,id:best.id??null,base:best.type==='core'||best.type==='gun'||best.type==='carrier',flock:best.safe!=null}
+}
+function bomb(s,b,api){
+ const h=s.hive
+ api.fx(s,'nova',b,'#97fff5',15);api.fx(s,'cannon',b)
+ let hits=0
+ for(const a of h.fly)if(a.hp>0&&D(a,b)<b.r){fall(s,a,false,api);hits++}
+ if(h.nest&&!h.nest.open&&D(h.nest,b)<b.r){
+  h.nest.open=true;h.cool=0
+  if(h.nest.need){
+   const n=h.nest
+   for(const sign of [-1,1])hatch(s,{x:n.x+240*sign,y:n.y-90*sign},17,102,false,api)
+  }
+  api.say(s,'Броня раскололась. Теперь включите Рой!',4)
+  api.fx(s,'shield',h.nest)
+ }
+ h.cool=max(0,h.cool-min(4,hits*.25))
+ if(busy(h))return
+ for(const a of s.ships.slice())if(a.hp>0&&!a.roost&&D(a,b)<b.r+a.r)api.damage(s,a,172,'comet')
+ for(const a of s.blocks)if(a.hp>0&&D(a,b)<b.r)api.demolish(s,a)
+ api.blast(s,b,true)
+}
+function deploy(s,i,dt,api){
+ const p=s.p,h=s.hive,t=s.t
+ if(i.siege&&!s.grip&&s.armed&&!nano(h)&&h.stage!=='flight'){
+  if(h.rig)h.rig=false
+  else if(s.carrying>=0)api.say(s,'Сначала доставьте аккумулятор')
+  else if(h.stage==='lesson'&&D(p,perch)>163)api.say(s,'Развернитесь внутри золотого круга')
+  else if(!busy(h)&&(shore(p.x,p.y)<6||api.rockAt(p.x,p.y,43)))api.say(s,'Для опор нужна ровная суша.')
+  else{
+   h.rig=true;h.primed=false;p.dash=0;h.angle=p.dir;h.at=t;s.latch=false;s.high=false
+   p.vx=p.vy=0;api.fx(s,'lift',p);h.release=hypot(i.x||0,i.y||0)>.19
+  }
+ }
+ if(h.rig){
+  const move=hypot(i.x||0,i.y||0)
+  if(move<.17)h.release=false
+  if(i.dash||i.height||i.use||s.grip||!h.release&&move>.37&&t>h.at+.35)h.rig=false
+ }
+ const was=h.stand
+ h.stand=sat(was+(h.rig?1:-1)*dt*(h.rig?1.12:2.9))
+ if(h.stand===0&&was>0){
+  api.fx(s,'lift',p)
+  if(s.mods[5].includes(3)){
+   api.fx(s,'pulse',p)
+   for(const a of s.ships)if(!busy(h)&&D(a,p)<300){a.stun=t+1.7;a.vx+=(a.x-p.x)*3;a.vy+=(a.y-p.y)*3}
+   for(const a of h.fly)if(D(a,p)<240){a.vx+=(a.x-p.x)*5;a.vy+=(a.y-p.y)*5}
+  }
+ }
+ if(h.rig){
+  i.x=i.y=0;i.tower=i.switch=false
+  h.mark=sight(s,i)
+  if(h.mark)h.angle=angle(p,h.mark)
+  // A tap while the legs extend fires exactly once, unless the pilot takes off.
+  if(i.fire&&h.stand<1)h.primed=true
+  if((i.fire||h.primed)&&h.stand===1&&t>=h.volley){
+   h.primed=false
+   const a=h.mark||{x:p.x+691*cos(i.aim??p.dir),y:p.y+691*sin(i.aim??p.dir),z:23}
+   h.angle=angle(p,a)
+   h.rounds.push({...a,sx:p.x,sy:p.y,t,life:.63,r:s.mods[5].includes(1)?290:208})
+   h.volley=t+(s.mods[5].includes(2)?1.25:2.1);h.kick=t;api.fx(s,'comet',p);s.manual++
+   if(a.base&&t>=h.pursuit){
+    api.beginWave(s,p,5,7);h.pursuit=t+14;h.warning=t+5
+   }
+  }
+ }else if(!h.stand)h.mark=null
+ for(const b of h.rounds)if(!b.hit&&t-b.t>=b.life){b.hit=true;bomb(s,b,api)}
+ h.rounds=h.rounds.filter(b=>t-b.t<1.17)
+}
+
+
+function ringBlast(s,api,r,force){
+ api.fx(s,'pulse',s.p)
+ for(const a of s.ships.slice())if(a.hp>0&&D(s.p,a)<r)api.damage(s,a,force,'nano')
+ s.shots=s.shots.filter(a=>!a.hurt||D(s.p,a)>r)
+}
+function fold(s,api){
+ const h=s.hive
+ h.left=0;h.fold=s.t;h.cool=24;h.feast=null
+ s.p.inv=max(s.p.inv,.94)
+ if(s.mods[6].includes(3)){
+  s.p.hp=min(s.maxHp,s.p.hp+h.mass)
+  ringBlast(s,api,159+h.mass*2,53+h.mass*2)
+ }
+ api.fx(s,'shield',s.p)
+}
+function cloud(s,i,dt,api){
+ const h=s.hive,p=s.p,t=s.t,mods=s.mods[6]
+ h.cool=max(0,h.cool-dt)
+ if(i.swarm&&h.gift){
+  if(nano(h)){fold(s,api);return}
+  if(h.cool>0)api.say(s,'Рой собирается · '+Math.ceil(h.cool)+' с')
+  else if(s.carrying>=0)api.say(s,'Сначала доставьте груз.')
+  else{
+   h.left=15+(mods.includes(0)?6:0)+(mods.includes(3)?4:0)
+   h.duration=h.left;h.born=t;h.mass=0;h.rig=false;h.stand=0;h.trace=[]
+   s.grip=0;s.cut=0;s.latch=false;s.progress=0;s.operation=null;s.drill=null
+   p.inv=.84;api.fx(s,'shield',p);api.fx(s,'pulse',p)
+  }
+ }
+ if(!nano(h))return
+ h.left-=dt
+ if(h.left<=0){fold(s,api);return}
+ if((h.trace.at(-1)?.t??-10)<t-.04){
+  h.trace.push({x:p.x,y:p.y,z:p.z,t})
+  if(h.trace.length>34)h.trace.shift()
+ }
+ h.squeeze=!!i.fire;h.feast=null;h.screen=mods.includes(1)&&h.mass>=3
+ const range=(i.fire?97:151)+min(h.mass*1.35,69)+(mods.includes(2)?42:0)
+ if(h.screen)s.shots=s.shots.filter(a=>{
+  if(!a.hurt||D(p,a)>range||abs(a.z-p.z)>61)return true
+  api.fx(s,'parry',a);return false
+ })
+ const bite=(i.fire?188:106)*(1+h.mass*.036)*(mods.includes(2)?1.55:1)*dt
+ let d=range,a=null
+ for(const o of s.ships){
+  if(o.roost||o.caught||o.hp<=0||abs(o.z-p.z)>105||['core','carrier'].includes(o.type)&&!o.exposed)continue
+  if(D(p,o)<d){d=D(p,o);a=o}
+ }
+ if(h.nest?.open&&h.nest.fed>=h.nest.need&&D(p,h.nest)<range+44)a=h.nest
+ if(s.beast&&D(p,s.beast)<range+49)a=s.beast
+ if(a){
+  h.feast={x:a.x,y:a.y,z:a.z??52,r:a.r||83}
+  if(a===s.beast){
+   a.hp-=bite;a.wind=0;a.cool=t+.63;a.flash=t+.05
+   if(a.hp<=0){
+    h.carcass={x:a.x,y:a.y,t};s.beast=null;feed(s,14);s.ore+=8;s.kills++
+    api.fx(s,'hurt',a);api.fx(s,'parry',p);api.say(s,'Пожиратель распался · +8 сплава')
+   }
+  }else if(a===h.nest){
+   a.hp-=bite
+   if(a.hp<=0){
+    feed(s,9);h.seals++;h.nest=null;h.feast=null;h.next=t+5.3
+    h.fly=[];s.ore+=5;p.hp=min(s.maxHp,p.hp+35);p.shield=s.maxShield
+    api.fx(s,'nova',a);h.ghost=null
+    if(h.seals===3){
+     h.won=true;stage(s,'done');h.marked=false
+     api.say(s,'Глубина молчит. В мастерской открыто «Возвращение».',6)
+    }else api.say(s,'Разлом закрыт. Нажмите «Сборка» для нового залпа.',4)
+    s.saveId++;return
+   }
+  }else{
+   if(mods.includes(2)){a.stun=t+.22;a.vx*=.85;a.vy*=.85}
+   api.damage(s,a,bite,'nano')
+   if(a.hp<=0)feed(s,4)
+  }
+ }
+ for(const o of h.fly)if(o.hp>0&&D(p,o)<range){
+  o.hp-=bite*1.36
+  if(o.hp<=0)fall(s,o,true,api)
+  else if(!a)h.feast={x:o.x,y:o.y,z:o.z,r:29}
+ }
+}
+export function wings(s,input,dt,api){
+ const h=s.hive,i={...input},p=s.p
+ h.sparks=h.sparks.filter(a=>s.t-a.t<.8)
+ if(h.carcass&&s.t-h.carcass.t>4.5)h.carcass=null
+ whisper(s,i,api)
+ if(h.stage==='battle'&&D(p,iva)<1020&&!h.manualRoute)h.marked=true
+ if(busy(h)){
+  i.tower=i.pulse=i.use=false;s.latch=false
+  if(h.stage==='flight'){i.siege=i.fire=false}
+  else if(i.fire&&!h.rig)api.say(s,'Стая гасит выстрелы. Поставьте орудие на чашу.',2)
+ }
+ cloud(s,i,dt,api)
+ deploy(s,i,dt,api)
+ waves(s,dt,api)
+ return i
+}

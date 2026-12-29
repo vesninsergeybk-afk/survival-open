@@ -13,20 +13,25 @@
 <p id="story">Корабль теряет тягу. В километре к северо-западу ещё работает ремонтный док.</p>
 <div class="row"><button id="go" class="main">Начать вылет</button><button id="new" hidden>Сначала</button></div>
 </div>
-<nav><button id="guide">Как летать</button><a href="classic.html#river">Над рекой</a><a href="classic.html">Прежние вылеты</a><span>0.5.0</span></nav>
+<nav><button id="guide">Как летать</button><a href="classic.html#river">Над рекой</a><a href="classic.html">Прежние вылеты</a><span>0.6.0</span></nav>
 </section>
 <section id="hud" hidden>
 <div id="power"><b id="hp"></b><span id="level"></span><div><i id="hpBar"></i></div><div><i id="shBar"></i></div></div>
 <div id="mission"><small id="phase"></small><b id="goal"></b></div>
 <div id="top"><button id="map" title="Карта · M">Карта</button><button id="tree" title="Мастерская · U">Сплав</button><button id="pause" aria-label="Пауза">Ⅱ</button></div>
+<div id="meter" hidden><span id="nanoLabel"></span><i id="nanoBar"></i></div>
 <div id="cast"></div><div id="toast"></div>
 <button id="rescue" hidden>Спасти пилота · отдать щит</button>
+<aside id="voice" hidden><div id="speaker">Ива</div><div id="words"></div>
+<div id="responses"><button id="leave">Улететь</button><button id="enter">Войти в память</button><button id="skip">Пропустить</button></div></aside>
 <div id="controls">
 <div id="arms">
 <button id="fire" class="action">Рельса</button>
 <button id="use" class="action">Резак</button>
 <button id="switch">Сменить</button>
 <button id="tower">Турель</button>
+<button id="rig" title="Осада · G">Осада</button>
+<button id="cloud" hidden title="Рой · V">Рой</button>
 </div>
 <div id="middle"><button id="height">↑ Выше</button><button id="camera">За кормой</button></div>
 <div id="move"><button id="boost">Рывок</button><button id="pulse">Импульс</button><div id="joy"><i></i></div></div>

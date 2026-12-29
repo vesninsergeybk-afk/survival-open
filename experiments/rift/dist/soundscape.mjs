@@ -1,5 +1,5 @@
 import {mixer,unlock,engine,toolsFX,rainSound,audio,sfx} from './sfx.mjs'
-let buffers={},started=false,bgm,cue='',musicOn=true
+let voice,spoken='',buffers={},started=false,bgm,cue='',musicOn=true
 const samples={shot:'shot',enemy:'laser',rail:'laser',comet:'comet',dock:'dock',cough:'metal',radio:'alert',hurt:'metal',boom:'blast',alert:'alert',cannon:'cannon',lift:'lift',shield:'shield',gate:'shield',parry:'metal',dash:'comet',nova:'cannon'}
 const last={}
 export function startSound(enabled,music){
@@ -7,8 +7,8 @@ export function startSound(enabled,music){
  const {ctx}=mixer()
  if(!ctx||started)return
  started=true
- for(const name of new Set([...Object.values(samples),'ascent'])){
-  const src=name==='ascent'?'score/ascent.mp3':'fx/'+name+'.mp3'
+ for(const name of new Set([...Object.values(samples),'ascent','iva','iva1','iva2','iva3'])){
+  const src=['ascent','iva'].includes(name)?'score/'+name+'.mp3':'fx/'+name+'.mp3'
   fetch(src).then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>buffers[name]=b).catch(()=>{})
  }
 }
@@ -33,21 +33,41 @@ function stopMusic(){
  if(bgm){try{bgm.stop()}catch{}bgm=null}
  cue=''
 }
-export function hush(){stopMusic();engine(0);rainSound(0);toolsFX(0,0)}
+function stopVoice(){if(voice)try{voice.stop()}catch{}voice=null;spoken=''}
+export function hush(){stopMusic();stopVoice();engine(0);rainSound(0);toolsFX(0,0)}
 export function mix(s){
  const {ctx,master}=mixer(),p=s.p
  if(!ctx)return
- engine(s.sputter?.01:Math.min(1,.17+Math.hypot(p.vx,p.vy)/285));toolsFX(s.drill?.7:0,0);rainSound(s.rain)
- const phase=s.ending?'end':s.t<18?'intro':''
- if(phase===cue||!buffers.ascent||!musicOn)return
+ const h=s.hive,stage=h.stage,age=s.t-h.since
+ const utterance=stage==='meet'?(age<6?'iva1':'iva2'):stage==='gift'?'iva3':''
+ if(spoken!==utterance){
+  stopVoice()
+  if(utterance&&buffers[utterance]){
+   spoken=utterance;voice=ctx.createBufferSource();voice.buffer=buffers[utterance]
+   const gain=ctx.createGain();gain.gain.value=2.15;voice.connect(gain);gain.connect(master)
+   const offset=age-(spoken==='iva2'?6:0)
+   if(offset<voice.buffer.duration)voice.start(0,offset)
+  }
+ }
+ engine(utterance||h.left||h.rig?.01:s.sputter?.01:Math.min(1,.17+Math.hypot(p.vx,p.vy)/285))
+ toolsFX(h.left?.34+.12*Math.sin(s.t*9):s.drill?.7:0,0);rainSound(utterance||stage==='flight'||stage==='lesson'?0:s.rain)
+ const phase=s.ending?'end':utterance?'dialogue':stage==='lesson'||stage==='battle'&&h.marked?'war':stage==='flight'?'memory':s.t<18?'intro':''
+ const bed=['end','intro'].includes(phase)?buffers.ascent:buffers.iva
+ if(phase===cue||!bed||!musicOn)return
  stopMusic()
  if(!phase)return
- cue=phase;bgm=ctx.createBufferSource();bgm.buffer=buffers.ascent
+ cue=phase;bgm=ctx.createBufferSource();bgm.buffer=bed
  const g=ctx.createGain(),now=ctx.currentTime
+ if(bed===buffers.iva){
+  const lo=phase==='war'?24:0
+  bgm.loop=true;bgm.loopStart=lo;bgm.loopEnd=lo?53:22
+  g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(phase==='dialogue'?.31:1.04,now+.7)
+  bgm.connect(g);g.connect(master);bgm.start(now,lo+age%(bgm.loopEnd-lo))
+  return
+ }
  const offset=phase==='end'?19+s.ending:s.t,len=phase==='end'?33-s.ending:18-s.t
  if(len<.2)return
  g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(phase==='end'?2.15:1.03,now+Math.min(.72,len*.4))
  g.gain.setTargetAtTime(0,now+len*.94,.48)
  bgm.connect(g);g.connect(master);bgm.start(now,offset,len)
 }
-

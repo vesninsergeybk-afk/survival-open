@@ -1,4 +1,5 @@
 // Meshes use world units. The bow points down local -y. z is height above the flight deck.
+import {buildRelic} from './relic-models.mjs'
 import {buildAsset} from './foundry.mjs'
 import {ridges} from './valley.mjs'
 import {TAU,randomFor} from './flight.mjs'
@@ -400,7 +401,7 @@ const cache=new Map()
 export function geometry(name){
  if(cache.has(name))return cache.get(name)
  let [type,id,level,skin]=name.split(':')
- let mesh=buildAsset(new Hull(),type,+id)??landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
+ let mesh=buildRelic(new Hull(),type,+id)??buildAsset(new Hull(),type,+id)??landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
  const vertices=new Float32Array(mesh)
  cache.set(name,vertices)
  return vertices

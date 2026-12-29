@@ -1,3 +1,5 @@
+import {guardian,otherSide,phenomenon} from './chorus.mjs'
+import {iva,scene,busy,nano,anchor} from './wings.mjs'
 import {View,ready,art,line,disk,ring,light,label} from './view.mjs'
 import {randomFor,clamp} from './flight.mjs'
 import {peaks,shore,extent} from './atlas.mjs'
@@ -25,11 +27,20 @@ function forest(){
 }
 function camera(v,s,dt){
  const l=v.lens,p=s.p,e=s.ending||0,cut=s.entryScene
- const chase=v.chase&&!e&&!cut
+ const h=s.hive,film=scene(h),memory=h.stage==='flight'||h.stage==='lesson'
+ const chase=v.chase&&!e&&!cut&&!film&&!memory&&!anchor(h)
  if(l.state!==s){l.state=s;l.x=p.x;l.y=p.y;l.zoom=v.zoom;l.yaw=chase?-PI/2-p.dir:0}
  const k=1-Math.exp(-dt*8),wide=min(v.w/1000,v.h/630,1.66)
  let X=p.x,Y=p.y,yaw=0,z=v.zoom,pitch=.67
- if(chase){
+ if(film){
+  const age=s.t-h.since
+  X=iva.x;Y=iva.y-17;z=1.81+.22*sin(age*.63);pitch=.8+.23*cos(age*.61);yaw=.28*age
+ }else if(anchor(h)){
+  X=p.x;Y=p.y;z=.62*v.zoom;pitch=.47
+  if(h.mark){X+=(h.mark.x-p.x)*.46;Y+=(h.mark.y-p.y)*.46;z=min(z,606/(hypot(h.mark.x-p.x,h.mark.y-p.y)||1))}
+ }else if(memory){
+  X=iva.x+(p.x-iva.x)*.49;Y=p.y-61;z=.85*v.zoom;pitch=.57
+ }else if(chase){
   yaw=-PI/2-p.dir;pitch=1.13-.14*s.lift
   z=min(2.15,v.zoom*1.35)
  }else if(cut){
@@ -75,6 +86,9 @@ export class DeltaView extends View{
   R.begin(l);this.impact.lights(s,R)
   if(e>25.4){this.escape(s);return}
   this.plane(c);this.plane(g)
+  const hq=s.hive,mirrored=hq.stage==='flight'||hq.stage==='lesson'
+  if(mirrored)otherSide(this,s,obj,point,beam)
+  else{
   g.save();g.translate(l.v*H*l.d/l.c,l.u*H*l.d/l.c)
   // Tile the hinterland well beyond the navigable frontier.
   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
@@ -141,7 +155,8 @@ export class DeltaView extends View{
   if(s.mods[2].includes(2)&&s.pods.length===2)beam(...s.pods,'#59ffb6',3)
   this.platform(s,obj,point,beam)
   g.restore()
-  if(e<23)spray(this,s)
+  guardian(this,s,obj,point,beam)
+  if(e<23&&!scene(hq))spray(this,s)
   for(const a of [...s.ships,...s.friends])if(!a.roost&&inView(a)){
    const F=a.flash>t?.24:0,turn=a.dir+PI/2,kind=a.type
    const tint=a.stun>t?[.46,1.4,1.9]:a.escort?[1.38,.8,.58]:undefined
@@ -209,14 +224,17 @@ export class DeltaView extends View{
    c.globalAlpha=1;if(s.sputter)light(c,p.x-14*cos(p.dir),p.y-14*sin(p.dir),24,'#ff6227')
   }
   
-  this.player(s,dt);this.impact.solids(s,this,dt);R.end()
+  }
+  if(!nano(hq)&&(!hq.fold||t-hq.fold>.55))this.player(s,dt)
+  if(!e&&!s.entryScene)phenomenon(this,s,obj,point,beam,dt)
+  this.impact.solids(s,this,dt);R.end()
   this.impact.paint(this,dt,art.plume)
   this.impact.field(s,this);this.effects(dt)
   if(s.progress)ring(c,p.x,p.y,49/z,ice,4/z,s.progress)
-  screen();weather(this,s)
+  screen();if(!mirrored&&!scene(hq))weather(this,s)
   if(this.red>0){c.fillStyle='rgba(240,48,21,'+this.red*.57+')';c.fillRect(0,0,w,h)}
-  if(!e&&!s.entryScene&&!this.clean){
-   const a=lock(s,{aim:this.aim})
+  if(!e&&!s.entryScene&&!scene(hq)&&!this.clean){
+   const a=!mirrored&&!anchor(hq)&&!nano(hq)&&lock(s,{aim:this.aim})
    if(a){
     const [x,y]=l.screen(a.x,a.y,a.z-H)
     for(let j=0;j<4;j++)ring(c,x,y,max(12,z*a.r+6),s.weapon==='comet'?ice:gold,2,.115,j*PI/2)
@@ -373,6 +391,7 @@ export function chart(c,s){
   const col=done?'#80ffb3':i>=6?ice:gold
   disk(c,x,y,8,col);label(c,x,y-14,o.label,col,15)
  }
+ if(s.hive?.found){const [x,y]=pos(iva);ring(c,x,y,11,'#70ffcc',2.2);label(c,x,y-17,'Ива','#88ffed',15)}
  ring(c,...pos(goal),16,gold,2)
  const [x,y]=pos(s.p);c.save();c.translate(x,y);c.rotate(s.p.dir)
  c.fillStyle='#fff';c.beginPath();c.moveTo(15,0);c.lineTo(-8,-9);c.lineTo(-5,0);c.lineTo(-8,9);c.fill();c.restore()

@@ -1,6 +1,7 @@
 import {create,step,target,rockAt,dist,context,count,buy,pad,zones,task} from './dist/delta.mjs'
+import {iva,rings,perch} from './dist/wings.mjs'
 import {peaks} from './dist/atlas.mjs'
-export function fly(seed=12,order=[0,1,2],frame=()=>{},manual=true){
+export function fly(seed=12,order=[0,1,2],frame=()=>{},manual=true,secret=''){
  let s=create(seed),last='',i={},prev=-1
  for(let f=0;f<60*450&&s.mode==='play';f++){
   if(s.armed){
@@ -25,6 +26,27 @@ export function fly(seed=12,order=[0,1,2],frame=()=>{},manual=true){
   const hold=use&&a.key!=='cut'||d<61&&(!blocked||s.way===2&&!s.scan)
   i={x:hold?0:Math.cos(ang),y:hold?0:Math.sin(ang),height:high,cover:!!s.evac?.open&&s.evac.age>1.8,fire:manual,use:!!use,
     pulse:s.armed&&s.ships.some(o=>dist(o,p)<151),tower:s.armed&&blocked&&d<400&&!s.high}
+  if(secret&&s.armed&&!s.hive.won){
+    const h=s.hive
+    const go=(o,r=68)=>{const a=Math.atan2(o.y-p.y,o.x-p.x),k=dist(o,p)>r?1:0;return {x:k*Math.cos(a),y:k*Math.sin(a)}}
+    if(h.stage==='quiet')i={...go(iva,144),fire:true,use:a?.key==='iva',height:(dist(p,iva)>440)!==s.high}
+    if(h.stage==='meet')i={decision:s.t-h.since>12?'enter':null}
+    if(h.stage==='flight'){
+     const gate=rings[h.rings]
+     i={...go(gate),height:s.high!==(gate.z===134||!gate.z&&secret==='hunt')}
+    }
+    if(h.stage==='lesson'){
+     i=dist(p,perch)>138?go(perch):{siege:!h.rig,fire:true}
+    }
+    if(h.stage==='gift')i={}
+    if(h.stage==='battle'){
+     const o=h.nest
+     if(!o)i={...go(iva,240)}
+     else if(o.open)i={...go(o,41),swarm:!h.left&&h.cool<=0,fire:dist(o,p)<112}
+     else if(dist(p,o)>1170)i=go(o)
+     else i=h.left?{swarm:true}:{siege:!h.rig,fire:true}
+    }
+  }
   let l=task(s).split(' · ')[0]+s.way
   if(l!==last||f%900===0){frame(s,f,i,true);last=l}
   step(s,i);frame(s,f,i,false);s.events.length=0
@@ -33,6 +55,6 @@ export function fly(seed=12,order=[0,1,2],frame=()=>{},manual=true){
 }
 if(process.argv[1]?.endsWith('/delta-run.mjs')){
  const s=fly(+process.argv[2]||12,(process.argv[3]||'012').split('').map(Number),(s,f,i,log)=>{
- if(log)console.log(f/60|0,s.way,Math.round(s.p.x),Math.round(s.p.y),Math.round(s.p.hp),s.kills,s.birdKills,task(s))})
+ if(log)console.log(f/60|0,s.way,Math.round(s.p.x),Math.round(s.p.y),Math.round(s.p.hp),s.kills,s.birdKills,task(s))},true,process.argv[4])
  console.log(s.mode,s.t,s.p.hp,s.manual)
 }

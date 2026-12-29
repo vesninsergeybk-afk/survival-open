@@ -32,7 +32,7 @@ document.querySelectorAll('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.i
 const id='survivor.rift.v1.',get=(k,def=null)=>{try{return JSON.parse(localStorage.getItem(id+k))??def}catch{return def}}
 function put(k,d){try{if(d===null)localStorage.removeItem(id+k);else localStorage.setItem(id+k,JSON.stringify(d))}catch{}}
 const deltaOrbit=globalThis.location?.hash==='#orbit'
-const slotName=deltaOrbit?'deltaOrbit':'skyline'
+const slotName=globalThis.location?.hash==='#estuaryOrbit'?'estuaryOrbit':deltaOrbit?'deltaOrbit':'skyline'
 let hard=get('hard',false),sound=get('sound',true),save=get(slotName),log=get('log',[]),s=null,overlay='',locked=false
 let oldSave=get('launch')
 const slot=()=>s?.campaign?slotName:'launch'

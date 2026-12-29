@@ -275,7 +275,7 @@ export class View{
    let h=2+sin(s.t*1.7)*1.3
    const hull=l.hull
    this.render.object('hero:'+s.kit+':'+(z>.85?1:0)+(s.delta?(s.fixed?':azure':':damaged'):''),p.x,p.y,hull,p.dir+PI/2,this.roll,.06*cos(s.t*1.6),h)
-   if(!s.sputter)this.exhaust(p,spd,true,hull)
+   if(!s.sputter&&!s.hive?.stand)this.exhaust(p,spd,true,hull)
    if(!s.sputter&&(p.dash||spd>.39))this.trail.push({x:p.x,y:p.y,dir:p.dir,life:.29,dash:p.dash})
    for(let j=0;j<this.trail.length;j++){
     const a=this.trail[j],b=this.trail[j+1]
