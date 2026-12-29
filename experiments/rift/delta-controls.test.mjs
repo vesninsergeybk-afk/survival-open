@@ -101,3 +101,23 @@ test('Landscape touch controls: listen, accept, deploy with a held stick, fire, 
  events.pointerup({pointerId:11});press('cloud',13);events.pointerup({pointerId:13});tick(2)
  assert.equal(s.hive.left,0);assert.ok(id('meter').hidden)
 })
+
+test('The interception link accepts rescue and two-finger flight and leaves both story saves alone',async()=>{
+ const stem='survivor.rift.v1.',original=storage.get(stem+'delta05')
+ storage.set(stem+'estuary06','other')
+ globalThis.location={search:'?flight=breach'}
+ await import('./dist/bridge.mjs?intercept')
+ assert.equal(id('go').textContent,'На перехват')
+ await id('go').onclick();now=performance.now()
+ tick(98);assert.ok(!id('rescue').hidden)
+ press('rescue',23);events.pointerup({pointerId:23});tick(224)
+ const s=globalThis.current
+ assert.ok(s.rescued&&s.beast&&!s.entryScene)
+ press('cloud',24);events.pointerup({pointerId:24});tick(3)
+ press('joy',25,795,300);press('fire',26,55,334);tick(10)
+ assert.ok(s.p.vx>0&&s.p.vy<0&&s.hive.squeeze)
+ assert.equal(id('fire').textContent,'Сжать')
+ events.pointerup({pointerId:25});events.pointerup({pointerId:26})
+ assert.equal(storage.get(stem+'delta05'),original);assert.equal(storage.get(stem+'estuary06'),'other')
+ assert.ok(JSON.parse(storage.get(stem+'breach07')).breach)
+})

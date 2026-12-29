@@ -1,4 +1,7 @@
 // Meshes use world units. The bow points down local -y. z is height above the flight deck.
+import {buildAbyss} from './abyss.mjs'
+import {buildBiome} from './biomes.mjs'
+import {machine,detail} from './machines.mjs'
 import {buildRelic} from './relic-models.mjs'
 import {buildAsset} from './foundry.mjs'
 import {ridges} from './valley.mjs'
@@ -397,12 +400,37 @@ function landscape(type,id){
  }else return null
  return h.data
 }
+// Round continuous skin and foliage in model space once per mesh. Keep
+// plates and enamel seams sharp even where several shells meet.
+function soften(a){
+ const buckets=new Map(),n=a.slice()
+ for(let i=0;i<a.length;i+=10){
+  const mat=a[i+9]
+  if(mat!==5&&mat!==6)continue
+  const key=mat+'/'+Math.round(a[i]*1e5)+'/'+Math.round(a[i+1]*1e5)+'/'+Math.round(a[i+2]*1e5)
+  let list=buckets.get(key)
+  if(!list)buckets.set(key,list=[])
+  list.push(i+3)
+ }
+ for(const list of buckets.values())for(const i of list){
+  let x=n[i]*.12,y=n[i+1]*.12,z=n[i+2]*.12
+  for(const j of list){
+   if(n[i]*n[j]+n[i+1]*n[j+1]+n[i+2]*n[j+2]<.42)continue
+   x+=n[j];y+=n[j+1];z+=n[j+2]
+  }
+  const d=Math.hypot(x,y,z)||1
+  a[i]=x/d;a[i+1]=y/d;a[i+2]=z/d
+ }
+}
 const cache=new Map()
 export function geometry(name){
  if(cache.has(name))return cache.get(name)
  let [type,id,level,skin]=name.split(':')
- let mesh=buildRelic(new Hull(),type,+id)??buildAsset(new Hull(),type,+id)??landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
+ const h=new Hull()
+ let mesh=buildAbyss(h,type,+id)??buildBiome(h,type,+id)??machine(h,type,+id)??buildRelic(h,type,+id)??buildAsset(h,type,+id)??landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
+ if(mesh===h.data)detail(h,type,+id||0)
  const vertices=new Float32Array(mesh)
+ if(type==='mantle'||type==='gullet'||type==='canopy')soften(vertices)
  cache.set(name,vertices)
  return vertices
 }

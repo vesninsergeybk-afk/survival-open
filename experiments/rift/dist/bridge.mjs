@@ -1,4 +1,4 @@
-import {create,estuary,step,context,task,target,dist,count,names,powers,ruins,paths,cost,canBuy,buy,snapshot,restore} from './delta.mjs'
+import {create,estuary,breach,step,context,task,target,dist,count,names,powers,ruins,paths,cost,canBuy,buy,snapshot,restore} from './delta.mjs'
 import {busy as inMemory,scene,nano,anchor,omen,sceneText,need,withdraw,iva} from './wings.mjs'
 import {DeltaView,loaded,chart} from './delta-view.mjs'
 import {start,checkpoint} from './flight.mjs'
@@ -6,8 +6,10 @@ import {startSound,event,mix,hush} from './soundscape.mjs'
 const $=id=>document.getElementById(id)
 const store=(k,v)=>{try{localStorage.setItem('survivor.rift.v1.'+k,v);return true}catch{return false}}
 const get=k=>{try{return localStorage.getItem('survivor.rift.v1.'+k)}catch{return null}}
-const trial=new URLSearchParams(globalThis.location?.search||'').get('flight')==='estuary'
-const slot=trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
+const flight=new URLSearchParams(globalThis.location?.search||'').get('flight')
+const clash=flight==='breach',trial=flight==='estuary'
+const orbitSlot=clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
+const slot=clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,branch=0,joy=null,aim=null,pinch=null
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
@@ -19,11 +21,15 @@ function header(){
   text('story','На восточном берегу пульсирует странный свет. Летите к нему и нажмите «Слушать». У этого вылета своё сохранение.')
   text('go','Лететь в залив')
  }
+ if(clash){
+  text('story','Пожиратель схватил разведчика. Решите, спасать ли его. Затем включите «Рой» и ведите стаю прямо на чудовище. У вылета своё сохранение.')
+  text('go','На перехват')
+ }
  if(saved){
   try{
    const a=restore(saved)
    text('go',a.mode==='won'?'На орбиту':'Продолжить')
-   text('story',a.mode==='won'?'Старт состоялся. Впереди Внешний пояс.':task(a)+' · Аккумуляторы '+count(a)+'/3')
+   text('story',clash&&a.entryScene?'Перехват · У вас уже есть Рой и «Комета».':a.mode==='won'?'Старт состоялся. Впереди Внешний пояс.':task(a)+' · Аккумуляторы '+count(a)+'/3')
   }catch{saved=null;$('new').hidden=true}
  }
 }
@@ -55,7 +61,7 @@ function resume(){
  opened='';$('shade').hidden=true;$('hud').inert=false;reset();clock=performance.now()
  if(s)startSound(sound,music)
 }
-function orbit(){location.href=trial?'classic.html#estuaryOrbit':'classic.html#orbit'}
+function orbit(){location.href='classic.html#'+(clash||trial?orbitSlot:'orbit')}
 function enter(data){
  s=data;lastId=s.saveId;$('menu').hidden=true;$('hud').hidden=false
  v.reset();v.zoom=1.09;v.lens.state=null
@@ -67,7 +73,7 @@ async function launch(fresh=false){
  const btn=$('go');btn.disabled=true;text('go','Загрузка…')
  try{
   if(!await loaded)throw Error('art')
-  const data=!fresh&&saved?restore(saved):trial?estuary():create()
+  const data=!fresh&&saved?restore(saved):clash?breach():trial?estuary():create()
   if(data.mode==='won'){orbit();return}
   enter(data)
   if(fresh||!saved)record()
@@ -91,7 +97,7 @@ function button(root,t,fn,cls=''){
 function row(){const a=document.createElement('div');a.className='row';panel.append(a);return a}
 $('new').onclick=()=>{
  const el=dialog('fresh','Начать заново?','Дельта')
- el('p',trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
+ el('p',clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
  const g=row();button(g,'Начать',()=>{resume();launch(true)},'main');button(g,'Отмена',resume)
 }
 function guide(){
@@ -109,8 +115,9 @@ $('guide').onclick=guide
 function pause(){
  if(!s||s.mode!=='play')return
  const el=dialog('pause','Пауза','Дельта  /  '+count(s)+' из 3')
- el('p',task(s)+'. Цель — '+target(s).label+' · '+Math.round(dist(s.p,target(s)))+' м.')
+ el('p',task(s,touch)+'. Цель — '+target(s).label+' · '+Math.round(dist(s.p,target(s)))+' м.')
  const g=row()
+ if(clash)button(g,'Повторить перехват',()=>$('new').onclick())
  button(g,'Продолжить',resume,'main');button(g,'Управление',guide)
  if(['flight','lesson'].includes(s.hive.stage))button(g,'Вернуться в Дельту',()=>{withdraw(s);record();resume()})
  button(g,swap?'Оружие справа':'Оружие слева',()=>{swap=!swap;store('leftTools',String(!swap));header();pause()})
@@ -179,7 +186,7 @@ function finish(){
   return
  }
  const a={...start(731),land:true,campaign:true,stage:-1,p:s.p,kills:s.kills,points:s.kills*40,ore:Math.min(16,s.ore),mined:0,time:s.t,seams:0,mod:-1,seedPod:true,comet:true,ranks:[1,0,2].map(j=>Math.min(2,s.mods[j].length)),xp:0}
- store(trial?'estuaryOrbit':'deltaOrbit',JSON.stringify(checkpoint(a)));record()
+ store(orbitSlot,JSON.stringify(checkpoint(a)));record()
  const el=dialog('won','Орбита','Сигнал Дельты потерян')
  el('p','Вы успели. Корабль вышел из атмосферы за '+Math.floor(s.t/60)+' мин '+Math.floor(s.t%60)+' с. Исследовано руин — '+s.found.length+' из 4. Следом доступен прежний Внешний пояс.')
  el('p','Спасено транспортных кораблей — '+(s.survivors||0)+' из 3.')
@@ -322,7 +329,7 @@ function hud(){
  $('tower').hidden=$('switch').hidden=!s.armed||other||swarm||h.rig
  $('boost').hidden=$('height').hidden=!s.fixed
  $('pulse').hidden=other||!s.fixed
- text('goal',task(s))
+ text('goal',task(s,touch))
  text('phase',other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
  text('hp',Math.ceil(Math.max(0,p.hp))+' / '+s.maxHp)
  text('level',h.rig?'Опоры':s.high?'134 м':'43 м')
@@ -337,7 +344,7 @@ function hud(){
  $('rescue').hidden=!s.evac?.open&&!(s.entryScene>1.3&&s.entryScene<6.4&&!s.rescued)
  if(!$('rescue').hidden)text('rescue',s.ending?((touch?'':'Пробел · ')+'«Комета» · Прикрыть  '+(3.42-s.evac.age).toFixed(1)+' с'):(touch?'':'E · ')+'Спасти пилота · отдать щит на 17 с')
  text('cast',film?'':s.evac?(s.evac.help?'07 · Этот на мне!':'Спасено транспортов · '+(s.survivors||0)+'/3'):s.entryScene?(s.rescued?'07 · Я прикрою!':s.entryScene<6.4?'07 · Кто-нибудь, снимите эту тварь!':''):s.strike?'Залп через '+Math.max(0,s.strike.until-t).toFixed(1)+' с · '+(s.delivered[2]&&s.pulseAt<=t?'Импульс вернёт удар':'Смените высоту или курс'):omen(s)||(s.transmit>t?s.radio:s.suppressed>t?'Помехи · Щит не заряжается':''))
- text('toast',film||s.entryScene||s.evac?'':s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?'Резак · '+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):'')
+ text('toast',film||s.entryScene||s.evac?'':s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?(s.hive.gift&&!s.hive.cool&&s.carrying<0?'Рой или резак · ':'Резак · ')+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):'')
 }
 function loop(now){
  requestAnimationFrame(loop)
@@ -351,7 +358,7 @@ function loop(now){
   if(s.saveId!==lastId&&s.mode==='play')record()
   if(planner&&s.armed&&s.mode==='play'){map();break}
  }
- for(const e of s.events){event(e,s);if(!['radio','comet','cough','lift','dock','alert','cannon','shield','enemy'].includes(e.type))v.add(e)}
+ for(const e of s.events){event(e,s,v.lens);if(!['radio','comet','cough','lift','dock','alert','cannon','shield','enemy'].includes(e.type))v.add(e)}
  s.events.length=0;if(!opened)mix(s);v.draw(s,dt);hud()
  if(s.mode!=='play')finish()
 }

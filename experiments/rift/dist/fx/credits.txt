@@ -3,7 +3,7 @@
 Источники файлов
 https://github.com/vesninsergeybk-afk/survival-open/tree/79e5222f23c2cc4916c2e78f7fd07d050950f0b1/audio-lab/assets/sfx
 
-Все исходные эффекты распространяются по CC0 1.0.
+Лицензия CC0 1.0 относится к перечисленным ниже исходным библиотекам.
 https://creativecommons.org/publicdomain/zero/1.0/
 
 Записи и монтаж
@@ -40,3 +40,16 @@ dock.mp3 — base/base_repair_start.ogg
 lift.mp3 — base/base_hangar_expand.ogg
 alert.mp3 — base/base_raid_warning.ogg
 shield.mp3 — base/base_shield_engage.ogg
+
+Записи, созданные специально для «Выжившего» при помощи генератора звука
+
+Речь Ивы — iva1.mp3, iva2.mp3 и iva3.mp3.
+В версии 0.7.0 добавлены шесть эффектов.
+bolt.mp3 — автоматический бластер
+plate.mp3 — попадание в броню
+rupture.mp3 — разрушение тяжёлой машины или объекта
+maw.mp3 — голос Пожирателя
+flux.mp3 — превращение корабля в Рой и обратная сборка
+gnaw.mp3 — атака наномашин
+
+На эти записи и музыку из каталога score указанная выше лицензия CC0 не распространяется.

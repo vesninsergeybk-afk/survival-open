@@ -100,24 +100,49 @@ void main(){
    return;
  }
  vec3 base=C.rgb;
- float rough=.82;float rim=pow(1.-clamp(n.z,0.,1.),2.);
- if(C.w>2.5){
+ float sun=max(dot(n,L),0.);
+ float rim=pow(1.-clamp(n.z,0.,1.),2.3);
+ vec3 sunColor=vec3(1.13,.97,.78);
+ vec3 sky=vec3(.18,.285,.435);
+ float bounce=max(0.,dot(n,vec3(.56,.78,.11)));
+ vec3 halfSun=vec3(.96,.91,.77)*pow(max(0.,dot(n,halfV)),32.);
+ vec3 col=base*(sky+sunColor*sun);
+ if(C.w<.5){
+   // Weathered enamel. UVs are attached to the part, not the camera.
+   vec3 Q=P*(max(max(abs(P.x),abs(P.y)),abs(P.z))<1.6?17.:1.);
+   float grain=noise(Q*2.7);
+   vec3 uv=abs(fract(Q*vec3(.25,.095,.16)+.173)-.5);
+   float seam=smoothstep(.467,.5,max(uv.x,uv.y));
+   float chip=smoothstep(.64,.82,grain)*seam;
+   vec3 alloy=mix(base,vec3(.7,.74,.72),chip);
+   vec3 reflection=reflect(vec3(0.,0.,-1.),n);
+   float band=smoothstep(.44,.55,-reflection.y)-smoothstep(.72,.80,-reflection.y);
+   col=alloy*(.83+.24*grain-seam*.20)*(sky+sunColor*sun+vec3(.12,.22,.33)*bounce);
+   col+=halfSun*(.37+grain*.36)+vec3(.23,.44,.55)*(rim*.58+band*.22);
+ }else if(C.w<1.5){
+   col=base*1.35+.056;
+ }else if(C.w<2.5){
+   float reflection=smoothstep(.12,.5,-n.y);
+   col=mix(vec3(.012,.036,.095),vec3(.085,.58,.82),reflection*.88+rim*.45)+halfSun;
+   col+=.37*(smoothstep(.34,.38,-n.y)-smoothstep(.41,.44,-n.y))*vec3(.74,1.,1.);
+ }else if(C.w<3.5){
    float rock=noise(P*5.)*.46+noise(P*15.)*.3+noise(P*48.)*.18+noise(P*98.)*.06;
-   base*=.26+rock*1.21;rough=.1;
- }else if(C.w<.5){
-   vec3 grid=abs(fract(P*vec3(.31,.18,.22)+.221)-.5);
-   float seam=smoothstep(.467,.495,max(grid.x,grid.y));
-   base*=1.-seam*.17;
+   col=base*(sky+sunColor*sun+vec3(.11,.18,.22)*bounce)*(.27+rock*1.27)+rim*vec3(.06,.12,.19)*bounce;
+ }else if(C.w<5.5){
+   float vein=noise(P*11.);
+   float grain=noise(P*37.+vein);
+   float flesh=pow(max(0.,.48-dot(n,L))*.67,3.);
+   col=base*(sky+sunColor*sun+vec3(.57,.066,.12)*flesh)*(.73+.37*vein+.17*grain);
+   float cells=abs(noise(P*20.+.74*vein)-.5);
+   float thread=(1.-smoothstep(.008,.045,cells))*smoothstep(.54,.87,vein);
+   col=col*(.93+.18*grain)+vec3(.29,.041,.016)*thread;
+   col+=halfSun*(.26+grain*.46)+vec3(.31,.038,.113)*rim+vec3(.09,.31,.49)*bounce*rim;
+ }else{
+   col=base*(vec3(.34,.44,.55)+sun*vec3(1.08,.97,.62)+vec3(.13,.25,.18)*bounce);
  }
- float diff=max(dot(n,L),0.);
- vec3 shade=vec3(.19,.26,.41)+vec3(1.24,1.13,.99)*diff;
- shade+=vec3(.16,.42,.71)*max(dot(n,vec3(.63,.68,.13)),0.);
- float spec=pow(max(0.,dot(n,halfV)),22.);
- vec3 col=base*shade+rough*(vec3(.97,.89,.73)*spec+vec3(.16,.38,.55)*rim);
- if(C.w>1.5&&C.w<2.5)col=vec3(.025,.11,.22)+vec3(.18,.65,.94)*(rim+.36*diff)+spec;
- if(C.w>.5&&C.w<1.5)col=base*1.34+.08;
- if(C.w>2.5)col+=vec3(.12,.29,.48)*rim*max(0.,dot(n,vec3(.83,.56,.0)));
- gl_FragColor=vec4(col*lighting+flash*vec3(1.,.86,.68),1.);
+ vec3 radiance=col*lighting+flash*vec3(1.,.61,.24);
+ vec3 shoulder=max(radiance-.78,0.);
+ gl_FragColor=vec4(min(radiance,.78)+.22*shoulder/(shoulder+.22),1.);
 }`
 function gpu(canvas){
  const g=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,powerPreference:'high-performance'})
@@ -131,7 +156,7 @@ function gpu(canvas){
  g.linkProgram(prog)
  if(!g.getProgramParameter(prog,g.LINK_STATUS))throw Error(g.getProgramInfoLog(prog))
  g.useProgram(prog);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL)
- const flow=g.createBuffer(),faces=g.createBuffer()
+ const flow=g.createBuffer(),faces=g.createBuffer(),stream=g.createBuffer()
  const buffers=new Map(),attrs=['pos','normal','material'].map(n=>g.getAttribLocation(prog,n))
  for(let i of attrs)g.enableVertexAttribArray(i)
  const uniform=n=>g.getUniformLocation(prog,n)
@@ -151,8 +176,11 @@ function gpu(canvas){
    g.drawElements(g.TRIANGLES,index.length,g.UNSIGNED_SHORT,0)
   },
   object(key,xyz,rot,k,f,tint){
-   let buf=buffers.get(key)
-   if(!buf){
+   let buf
+   if(typeof key!=='string'){
+    buf={id:stream,count:key.length/10}
+    g.bindBuffer(g.ARRAY_BUFFER,stream);g.bufferData(g.ARRAY_BUFFER,key,g.STREAM_DRAW)
+   }else if(!(buf=buffers.get(key))){
     let a=geometry(key);buf={id:g.createBuffer(),count:a.length/10}
     g.bindBuffer(g.ARRAY_BUFFER,buf.id);g.bufferData(g.ARRAY_BUFFER,a,g.STATIC_DRAW);buffers.set(key,buf)
    }else g.bindBuffer(g.ARRAY_BUFFER,buf.id)
@@ -177,6 +205,33 @@ function windSample(a,x,y){
  const i=Math.floor(x),j=Math.floor(y),k=(j&255)<<8,n=((j+1)&255)<<8
  const m=i&255,u=(i+1)&255,s=x-i,t=y-j
  return (a[k+m]*(1-s)+a[k+u]*s)*(1-t)+(a[n+m]*(1-s)+a[n+u]*s)*t
+}
+// The depth-buffer fallback shades moving skin per vertex. A single flat
+// colour on each face produces a sawtooth along both sides of a bending arm.
+function shoulder(v){return (v<.78?255*v:199+56*(v-.78)/(v-.56))|0}
+function pixel(a,i,nx,ny,nz,tint,f,material){
+ const sun=max(0,-.52*nx-.66*ny+.57*nz),rim=(1-nz)**2
+ let shine=max(0,-.29*nx-.37*ny+.88*nz)
+ shine*=shine;shine*=shine
+ const sp=shine**5
+ let R=a[i+6],G=a[i+7],B=a[i+8]
+ if(material===5){
+  const k=1.15*sun,s=sp*.44
+  R=R*(.22+k)+s+.26*rim;G=G*(.25+k)+s+.052*rim;B=B*(.35+k)+s+.16*rim
+ }else if(material===6){
+  R*=.36+1.07*sun;G*=.43+.96*sun;B*=.536+.8*sun
+ }else if(material===1){
+  R=R*1.35+.056;G=G*1.35+.056;B=B*1.35+.056
+ }else if(material===2){
+  const k=.4+sun*.4+1.6*rim
+  R=k*.11+sp;G=k*.43+sp;B=k*.75+sp
+ }else if(material===3){
+  const k=rim*max(0,nx*.8+ny*.53)
+  R=R*(.18+sun*1.22)+k*.11;G=G*(.255+sun*1.22)+k*.43;B=B*(.36+sun*1.22)+k*.75
+ }else{
+  R=R*(.27+sun)+sp*.61+rim*.11;G=G*(.38+sun)+sp*.61+rim*.43;B=B*(.54+sun)+sp*.61+rim*.75
+ }
+ return shoulder(R*tint[0]+f)|(shoulder(G*tint[1]+f*.62)<<8)|(shoulder(B*tint[2]+f*.24)<<16)|0xff000000
 }
 function software(canvas){
  const c=canvas.getContext('2d',{alpha:true})
@@ -232,12 +287,12 @@ function software(canvas){
    }
   },
   object(key,[x,y,z],m,k,f,tint){
-   const a=geometry(key)
+   const a=typeof key==='string'?geometry(key):key
    const tr=(i,j)=>a[i]*m[j]+a[i+1]*m[j+3]+a[i+2]*m[j+6]
    x=x*dpr-.5;y=y*dpr-.5;k*=dpr;z*=dpr
    for(let i=0;i<a.length;i+=30){
-    const nz=tr(i+3,2)
-    if(nz<=0)continue
+    const material=a[i+9],nz=tr(i+3,2)
+    if(nz<=0&&material!==5&&material!==3)continue
     let x0=x+k*tr(i,0),y0=y+k*tr(i,1)
     let x1=x+k*tr(i+10,0),y1=y+k*tr(i+10,1)
     let x2=x+k*tr(i+20,0),y2=y+k*tr(i+20,1)
@@ -247,24 +302,28 @@ function software(canvas){
     const u=x1-x0,v=y1-y0,p=x2-x0,q=y2-y0,det=u*q-v*p
     if(det<=.00001)continue
     const z0=z+k*tr(i,2),z1=z+k*tr(i+10,2)-z0,z2=z+k*tr(i+20,2)-z0
-    const nx=tr(i+3,0),ny=tr(i+3,1),material=a[i+9]
-    const sun=max(0,-.52*nx-.66*ny+.57*nz),rim=(1-nz)**2
-    const spec=max(0,-.29*nx-.37*ny+.88*nz)**22
-    const color=(j,t,shine)=>{
-     let value=a[i+6+j]*(t+sun)+spec*.61+rim*shine
-     if(material===1)value=a[i+6+j]*1.3+.14
-     if(material===2)value=shine*(.4+sun*.4+1.6*rim)+spec
-     if(material===3)value=a[i+6+j]*(t*.67+sun*1.22)+rim*shine*max(0,nx*.8+ny*.53)
-     return min(255,255*((value+f)*tint[j]))|0
+    const rgb=pixel(a,i,tr(i+3,0),tr(i+3,1),nz,tint,f,material)
+    const blend=(material===5||material===3)&&det>3
+    let dr1,dg1,db1,dr2,dg2,db2
+    if(blend){
+     const b=pixel(a,i+10,tr(i+13,0),tr(i+13,1),tr(i+13,2),tint,f,material)
+     const c=pixel(a,i+20,tr(i+23,0),tr(i+23,1),tr(i+23,2),tint,f,material)
+     dr1=((b&255)-(rgb&255))/det;dr2=((c&255)-(rgb&255))/det
+     dg1=(((b>>8)&255)-((rgb>>8)&255))/det;dg2=(((c>>8)&255)-((rgb>>8)&255))/det
+     db1=(((b>>16)&255)-((rgb>>16)&255))/det;db2=(((c>>16)&255)-((rgb>>16)&255))/det
     }
-    const rgb=color(0,.27,.11)|(color(1,.38,.43)<<8)|(color(2,.54,.75)<<16)|0xff000000
     for(let b=ymin;b<=ymax;b++){
      let first=(xmin-x0)*q-(b-y0)*p,second=(b-y0)*u-(xmin-x0)*v,j=w*b+xmin
      for(let t=xmin;t<=xmax;t++,j++,first+=q,second-=v){
       if(first<-.00001||second<-.00001||first+second>det+.00001)continue
       const d=z0+(first*z1+second*z2)/det
       if(d<depth[j])continue
-      depth[j]=d;px[j]=rgb
+      depth[j]=d
+      if(!blend){px[j]=rgb;continue}
+      const red=(rgb&255)+first*dr1+second*dr2
+      const green=((rgb>>8)&255)+first*dg1+second*dg2
+      const blue=((rgb>>16)&255)+first*db1+second*db2
+      px[j]=red|(green<<8)|(blue<<16)|0xff000000
      }
     }
    }
@@ -290,7 +349,7 @@ export class Renderer {
  }
  object(key,x,y,size,angle=0,roll=0,pitch=0,z=0,flash=0,tint=[1,1,1]){
   const l=this.lens,xyz=l.screen(x,y,z),k=size*l.scale
-  const r=k*(/^(hero|ark|boss|dart|hunter|ram|gun)/.test(key)?47:1.4)
+  const r=typeof key==='string'?k*(/^(hero|ark|boss|dart|hunter|ram|gun|corsair)/.test(key)?52:1.73):Infinity
   if(xyz[0]<-r||xyz[1]<-r||xyz[0]>l.w+r||xyz[1]>l.h+r)return
   for(const a of this.lights){
     const amt=1-((x-a.x)**2+(y-a.y)**2)/(a.r*a.r)

@@ -1,40 +1,72 @@
 import {mixer,unlock,engine,toolsFX,rainSound,audio,sfx} from './sfx.mjs'
 let voice,spoken='',buffers={},started=false,bgm,cue='',musicOn=true
-const samples={shot:'shot',enemy:'laser',rail:'laser',comet:'comet',dock:'dock',cough:'metal',radio:'alert',hurt:'metal',boom:'blast',alert:'alert',cannon:'cannon',lift:'lift',shield:'shield',gate:'shield',parry:'metal',dash:'comet',nova:'cannon'}
+const samples={contact:'plate',deflect:'shield',roar:'maw',dissolve:'gnaw',digest:'gnaw',flux:'flux',reform:'flux',shot:'bolt',enemy:'laser',rail:'laser',comet:'comet',dock:'dock',cough:'metal',radio:'alert',hurt:'metal',boom:'blast',alert:'alert',cannon:'cannon',lift:'lift',shield:'shield',gate:'shield',parry:'metal',dash:'comet',nova:'cannon'}
 const last={}
+let waitingRoar
 export function startSound(enabled,music){
  unlock();audio(enabled);musicOn=music
  const {ctx}=mixer()
  if(!ctx||started)return
  started=true
- for(const name of new Set([...Object.values(samples),'ascent','iva','iva1','iva2','iva3'])){
+ for(const name of new Set([...Object.values(samples),'rupture','ascent','iva','iva1','iva2','iva3'])){
   const src=['ascent','iva'].includes(name)?'score/'+name+'.mp3':'fx/'+name+'.mp3'
-  fetch(src).then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>buffers[name]=b).catch(()=>{})
+  fetch(src).then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(b=>{
+   buffers[name]=b
+   if(name==='maw'&&waitingRoar){
+    const {e,s,lens,until}=waitingRoar
+    waitingRoar=null
+    if(ctx.currentTime<until)event(e,s,lens)
+   }
+  }).catch(()=>{})
  }
 }
-export function event(e,s){
- const {ctx,master}=mixer(),name=samples[e.type],b=buffers[name]
+const interval={plate:.22,bolt:.14,maw:4.5,flux:1.2,gnaw:.46,rupture:1.2,metal:.31,alert:.77,cannon:.37,blast:.135,shield:.21}
+const power={bolt:.61,plate:.64,rupture:1.34,maw:1.48,gnaw:.63,flux:1.09}
+const speed={cough:.46,radio:1.75,enemy:1.27,rail:.59,cannon:.71,comet:.85,dash:1.36,alert:.87,reform:1.29,dissolve:.78}
+const volume={cough:.34,enemy:.66,radio:.62,rail:1.29,alert:1.02,comet:1.38,cannon:1.16}
+const playing=new Set()
+export function positionSound(e,s,lens){
+ const x=e.x-s.p.x,y=e.y-s.p.y,d=Math.hypot(x,y)
+ return {d,pan:Math.max(-.91,Math.min(.91,(x*(lens?.u??1)-y*(lens?.v??0))/560))}
+}
+export function event(e,s,lens){
+ const {ctx,master}=mixer()
  if(!ctx)return
+ const name=e.type==='boom'&&e.count>35?'rupture':samples[e.type],b=buffers[name]
+ if(!b&&name==='maw'){waitingRoar={e,s,lens,until:ctx.currentTime+3};return}
  if(!b){sfx(e.type);return}
  const t=ctx.currentTime
- if((last[name]??-2)>t)return
- const x=e.x-s.p.x,y=e.y-s.p.y,d=Math.hypot(x,y)
- if(!s.ending&&d>1350)return
- last[name]=t+({metal:.31,alert:.77,shot:.13,cannon:.37,blast:.135}[name]||.1)
- const n=ctx.createBufferSource(),g=ctx.createGain(),pan=ctx.createStereoPanner?.()
- n.buffer=b;n.playbackRate.value=({cough:.46,radio:1.75,enemy:1.27,rail:.59,cannon:.71,comet:.85,dash:1.36,alert:.87}[e.type]||1)*(.965+.07*Math.random())
- g.gain.value=({cough:.34,shot:.46,enemy:.66,radio:.62,rail:1.43,alert:1.25,comet:1.58,cannon:1.52}[e.type]||1.05)*Math.max(.22,1-d/1250)
- n.connect(g)
- if(pan){pan.pan.value=Math.max(-.8,Math.min(.8,x/670));g.connect(pan);pan.connect(master)}else g.connect(master)
+ if(e.type!=='dissolve'&&((last[name]??-2)>t||playing.size>21&&name!=='maw'&&name!=='flux'))return
+ const {d,pan}=positionSound(e,s,lens)
+ if(!s.ending&&d>1450&&name!=='maw')return
+ last[name]=t+(interval[name]||.105)
+ const n=ctx.createBufferSource(),g=ctx.createGain(),panner=ctx.createStereoPanner?.()
+ const bite=e.type==='digest',finish=e.type==='dissolve'
+ const vary=name==='plate'||name==='gnaw'?.15:name==='bolt'?.06:.035
+ n.buffer=b;n.playbackRate.value=(speed[e.type]||1)*(1+vary*(2*Math.random()-1))
+ if(bite)n.playbackRate.value*=.82+.24*Math.min(1,(s.hive?.mass||0)/55)
+ const attenuation=name==='maw'?.92:Math.max(.16,1-d/1480)
+ g.gain.value=(power[name]||volume[e.type]||.97)*attenuation*(e.cracked?1.27:1)*(bite?.48:finish?1.29:1)
+ if(bite){
+  g.gain.setValueAtTime(g.gain.value,t)
+  g.gain.setTargetAtTime(.0001,t+.147,.084)
+ }
+ if((bite||d>240)&&name!=='maw'&&ctx.createBiquadFilter){
+  const filter=ctx.createBiquadFilter()
+  filter.type='lowpass';filter.frequency.value=bite?4600:Math.max(1950,16100/(1+d*d/200000));filter.Q.value=.49
+  n.connect(filter);filter.connect(g)
+ }else n.connect(g)
+ if(panner){panner.pan.value=pan;g.connect(panner);panner.connect(master)}else g.connect(master)
+ playing.add(n);n.onended=()=>playing.delete(n)
  n.start()
- if(['boom','rail','nova','hurt'].includes(e.type))sfx(e.type)
+ if(['rail','hurt'].includes(e.type))sfx(e.type)
 }
 function stopMusic(){
  if(bgm){try{bgm.stop()}catch{}bgm=null}
  cue=''
 }
 function stopVoice(){if(voice)try{voice.stop()}catch{}voice=null;spoken=''}
-export function hush(){stopMusic();stopVoice();engine(0);rainSound(0);toolsFX(0,0)}
+export function hush(){waitingRoar=null;for(const src of playing){try{src.stop()}catch{}}playing.clear();stopMusic();stopVoice();engine(0);rainSound(0);toolsFX(0,0)}
 export function mix(s){
  const {ctx,master}=mixer(),p=s.p
  if(!ctx)return
@@ -50,7 +82,7 @@ export function mix(s){
   }
  }
  engine(utterance||h.left||h.rig?.01:s.sputter?.01:Math.min(1,.17+Math.hypot(p.vx,p.vy)/285))
- toolsFX(h.left?.34+.12*Math.sin(s.t*9):s.drill?.7:0,0);rainSound(utterance||stage==='flight'||stage==='lesson'?0:s.rain)
+ toolsFX(s.drill?.7:0,0);rainSound(utterance||stage==='flight'||stage==='lesson'?0:s.rain)
  const phase=s.ending?'end':utterance?'dialogue':stage==='lesson'||stage==='battle'&&h.marked?'war':stage==='flight'?'memory':s.t<18?'intro':''
  const bed=['end','intro'].includes(phase)?buffers.ascent:buffers.iva
  if(phase===cue||!bed||!musicOn)return

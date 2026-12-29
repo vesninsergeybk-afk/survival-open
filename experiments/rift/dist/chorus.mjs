@@ -1,6 +1,6 @@
 import {iva,flip,rings,perch,busy,nano,scene,anchor} from './wings.mjs'
 import {light,ring,disk,line,art} from './view.mjs'
-import {geometry} from './yard.mjs'
+import {murmuration,host} from './murmuration.mjs'
 const {cos,sin,PI,abs,max,min,hypot,floor,atan2,pow}=Math,T=2*PI
 const cold='#5deaff',mint='#55ffca',ivory='#fff4c2',gold='#ffd77d',red='#ff3728'
 const sat=v=>min(1,max(0,v)),mix=(x,y,k)=>x+(y-x)*k,fract=v=>v-floor(v)
@@ -156,76 +156,17 @@ export function guardian(v,s,obj,point,beam){
  }
  if(gone||off>.8){
   const u=h.won?mint:red
-  const [x,y]=point(iva,3);disk(g,x,y,91,'#101019');light(c,x,y,151,u,.57)
-  for(let j=1;j<=6;j++)ring(c,x,y,13*j+sin(t*3+j)*3,u,1.7,.61,j+t)
-  if(h.nest)beam({...iva,z:9},h.nest,'#ff432988',3)
+  const [x,y]=point(iva,3)
+  light(c,x,y,151,u,.47)
+  for(let j=0;j<19;j++){
+   const a=j*2.399+.04*t,r=32+45*seed(j+1)
+   const o={x:iva.x+cos(a)*r,y:iva.y+sin(a)*r}
+   obj('shard:'+j%3,o,13+seed(j)*16,5+8*cos(t*2+j),a,t*.24,a*.7,0,h.won?[.36,1.5,1.3]:[1.32,.36,.33])
+   line(c,x,y,...point(o,12),u+'89',1.56)
+  }
+  if(h.nest)beam({...iva,z:9},h.nest,'#ff522960',1.66)
  }
 }
-function cloudPaint(v,s,point,dt){
- const c=v.c,h=s.hive,p=s.p,t=s.t,z=v.lens.scale
- const live=nano(h),ramp=live?sat((t-h.born)/.78):1-sat((t-h.fold)/.69)
- if(!live&&!(ramp>0)){v.cloud=null;return}
- const k=ramp*ramp*(3-2*ramp),f=h.feast,scope=h.squeeze?.65:1
- const n=floor((v.eco?186:414)+(v.eco?4.6:10.1)*h.mass),size=(64+h.mass*.99)*scope
- const verts=geometry('hero:-1:1:azure'),rot=p.dir+PI/2
- const particles=v.cloud??=[],C=cos(rot),S=sin(rot)
- const colors=['#164163','#1aabbf','#63fff2','#edfff8','#ffd993']
- const [X,Y]=point(p)
- light(c,X,Y,size*2,cold,.47);light(c,X,Y,size*.82,ivory,.43)
- // Stable points sampled from the actual hull blossom into a ribbon of
- // independent craft. Each follows a delayed sample of the pilot's course.
- const ds=min(.07,max(.005,dt))
- const veil=[[],[]]
- for(let j=0;j<21;j++){
-  const u=j/20,at=h.trace[max(0,h.trace.length-1-floor(23*u*u))]||p
-  for(let m=0;m<2;m++){
-   const phase=t*3.62-u*5.2,ac=(m?1:-1)*size*(.35+.82*sin(u*PI))*(.62+.31*cos(phase))*k,al=size*(.81-1.62*u)
-   veil[m].push(point({x:at.x+al*cos(p.dir)-ac*sin(p.dir),y:at.y+al*sin(p.dir)+ac*cos(p.dir)},p.z+size*.53*sin(phase)))
-  }
- }
- if(!f&&k>.6)for(const path of veil){
-  poly(c,path,'#00132444',.46*size);poly(c,path,'#65ffe52c',.28*size);poly(c,path,'#97fffaa1',1.22/z)
- }
- for(let j=0;j<n;j++){
-  const u=seed(j),b=seed(j+311),a=2.399963*j+t*(3.92+u),l=j%4
-  const m=floor(verts.length/10*b)*10,px=verts[m]*.81,py=verts[m+1]*.81
-  const x0=p.x+px*C-py*S,y0=p.y+px*S+py*C,z0=p.z+verts[m+2]*.81
-  const q=particles[j]??={x:x0,y:y0,z:z0,vx:0,vy:0,vz:0}
-  const history=h.trace[max(0,h.trace.length-1-floor(23*u*u))]||p
-  const wing=j%2?1:-1,phase=t*3.62-u*5.2+b*.37
-  const along=size*(.81-1.62*u+.24*cos(a))
-  const across=wing*size*(.35+.82*sin(u*PI))*(.62+.31*cos(phase))+.23*size*sin(a)
-  let tx=history.x+along*cos(p.dir)-across*sin(p.dir)
-  let ty=history.y+along*sin(p.dir)+across*cos(p.dir)
-  let tz=p.z+size*(.53*sin(phase)+.23*cos(a)+.11*sin(t*4.4+b*9))
-  if(f&&j%6!==0){
-   const w=(f.r+9+size*.28)*(.45+.77*b),r=t*(5.2+u)+j*2.4
-   tx=f.x+cos(r)*w;ty=f.y+sin(r)*w;tz=f.z+sin(r*2+u*6)*w*.73
-  }
-  const link=particles[j>=8?j-8:j]
-  const drag=1-Math.exp(-ds*17),track=min(1,ds*14)
-  for(const axis of ['x','y','z']){
-   const target=axis==='x'?tx:axis==='y'?ty:tz,vel='v'+axis
-   const align=link!==q?(link[vel]-q[vel])*.057:0
-   q[vel]+=((target-q[axis])*11-q[vel]+align)*drag
-   q[axis]+=q[vel]*ds
-  }
-  const [x,y]=point({x:mix(x0,q.x,k),y:mix(y0,q.y,k)},mix(z0,q.z,k))
-  let color=colors[(j+floor(t*2))%5],r=(1+1.26*b)/max(.67,z*.65)
-  if(j%3===0)line(c,x,y,x-.033*q.vx,y-.033*q.vy,color,r*.94)
-  const theta=atan2(q.vy,q.vx),dx=cos(theta)*r,dy=sin(theta)*r
-  c.beginPath();c.moveTo(x+dx*2,y+dy*2);c.lineTo(x-dx-dy*1.07,y-dy+dx*1.07);c.lineTo(x-dx+dy,y-dy-dx);c.closePath()
-  c.fillStyle=color;c.fill()
-  if(j%3===0){c.lineWidth=.73/z;c.strokeStyle='#022839b0';c.stroke();disk(c,x+dx*1.5,y+dy*1.5,.9/z,ivory)}
-  if(j%23===0)light(c,x,y,16,mint,.87)
- }
- ring(c,X,Y,22/z,ivory,2.2/z,h.left/h.duration)
- if(h.screen&&live){
-  for(let j=0;j<6;j++)ring(c,...point(p,p.z+j*16),size*1.53*cos(j*.22),'#80faff91',2/z,.79,t*2+j)
- }
-}
-
-
 export function phenomenon(v,s,obj,point,beam,dt){
  const h=s.hive,c=v.c,t=s.t,z=v.lens.scale,p=s.p
  if(h.ghost&&h.stage==='battle'){
@@ -239,17 +180,19 @@ export function phenomenon(v,s,obj,point,beam,dt){
  }
  if(h.stage==='battle'&&h.nest){
   const a=h.nest,u=point(a),col=a.open?gold:red
-  obj('choir',a,68,a.z,t*1.14,.28*sin(t*4),t*.24,a.open?.14:0)
-  light(c,...u,122,col,.63)
-  ring(c,...u,85,col,3/z,a.hp/(224+60*h.seals),-PI/2)
-  if(!a.open)for(let i=0;i<5;i++)ring(c,...point(a,18+i*19),83+16*sin(i*.88),'#ff3e4477',1.8/z,.74,t*1.4+i)
+  const fold=sat((t-(a.openAt??(a.open?t-1:t)))*1.44),k=fold*fold*(3-2*fold)
+  const pulse=.5+.5*sin(t*4.8)
+  for(let j=0;j<9;j++){
+   const yaw=j*T/9+.24*t,spread=39+37*k+3*pulse
+   const o={x:a.x+cos(yaw)*spread,y:a.y+sin(yaw)*spread}
+   obj('iris:'+(a.open?1:0),o,48,a.z+8+13*sin(PI*fold)+4*sin(t*3+j),yaw+PI/2+.24+.31*k,.15,-.88+1.31*k)
+  }
+  obj('choir',a,25+22*k,a.z+3,t*1.14,.28*sin(t*4),t*.24,a.open?.09:0)
+  light(c,...u,49+22*pulse,col,.38+.13*pulse)
+  ring(c,...u,106,col,2/z,a.hp/(224+60*h.seals),-PI/2)
+  if(!a.open)for(let i=0;i<3;i++)ring(c,...point(a,63),95,'#ff815dc9',2.4/z,.18,t*1.4+i*T/3)
  }
- for(const a of h.fly)if(a.hp>0){
-  const [x,y]=point(a),r=5.28+sin(a.id+t*13)
-  line(c,x,y,x-a.vx*.149,y-a.vy*.149,'#ff3344a6',3.3)
-  disk(c,x,y,r*1.22,'#1a0920');light(c,x,y,r*5,red,.69);disk(c,x,y,r*.54,'#ffed97')
-  for(let n=0;n<3;n++)line(c,x,y,x+r*1.66*cos(t*7+a.id+n*2.094),y+r*1.66*sin(t*7+a.id+n*2.094),'#f75c48',2)
- }
+ host(v,s,obj,point)
  for(const a of h.sparks){
   const m=sat((t-a.t)/.8)
   const [x,y]=point({x:mix(a.x,p.x,a.ate?m:0),y:mix(a.y,p.y,a.ate?m:0)},a.z+44*sin(PI*m))
@@ -257,12 +200,17 @@ export function phenomenon(v,s,obj,point,beam,dt){
  }
  if(h.carcass){
   const b=h.carcass,age=t-b.t,m=min(1,age*.92)
-  for(let j=0;j<123;j++){
+  for(let j=0;j<(v.eco?18:37);j++){
    const u=seed(j),a=j*2.399,r=(54+u*192)*m
    const o={x:b.x+cos(a)*r,y:b.y+sin(a)*r}
-   const [x,y]=point(o,max(0,55+age*(245*u-age*316)))
-   disk(c,x,y,(1+u*11)*sat(4.5-age),j%4?'#6c132cdc':'#d52947')
-   if(j%9===0&&age<1.6)obj('arm:'+(j%4),o,28*(1-age/1.6),45+age*(123-age*82),a+age*7,age*9)
+   const height=max(1,55+age*(245*u-age*316)),spin=min(age,(245*u+hypot(245*u,264))/632)
+   const size=(5+u*15)*sat((4.5-age)*.55)
+   obj('husk',o,size,height,a+spin*9,spin*11+a,spin*7)
+   if(height<2||age>.76)continue
+   const [x,y]=point(o,height)
+   const q=point({x:b.x+(o.x-b.x)*.78,y:b.y+(o.y-b.y)*.78},height+age*33)
+   line(c,x,y,...q,'#a6163b98',size*.46)
+   for(let i=1;i<4;i++)disk(c,x+(q[0]-x)*i*.54,y+(q[1]-y)*i*.54,size*.28/i,'#75072ce0')
   }
  }
  if(anchor(h)){
@@ -291,5 +239,5 @@ export function phenomenon(v,s,obj,point,beam,dt){
    light(c,...point(core),87,cold);disk(c,...point(core),10,ivory)
   }
  }
- cloudPaint(v,s,point,dt)
+ murmuration(v,s,obj,point,dt)
 }

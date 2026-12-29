@@ -175,7 +175,8 @@ function makeNest(s,api){
 function fall(s,a,ate,api){
  const h=s.hive
  a.hp=0;h.sparks.push({x:a.x,y:a.y,z:a.z,t:s.t,ate})
- if(ate){feed(s,1);if(h.nest?.open)h.nest.fed=min(h.nest.need,h.nest.fed+1)}
+ if(ate){if(!(h.chew>s.t)){api.fx(s,'digest',a,'#57ffed',0,{angle:angle(a,s.p)});h.chew=s.t+.17}
+  feed(s,1);if(h.nest?.open)h.nest.fed=min(h.nest.need,h.nest.fed+1)}
  else h.siegeKills++
  if(h.sparks.length>48)h.sparks.shift()
 }
@@ -283,7 +284,7 @@ function bomb(s,b,api){
  let hits=0
  for(const a of h.fly)if(a.hp>0&&D(a,b)<b.r){fall(s,a,false,api);hits++}
  if(h.nest&&!h.nest.open&&D(h.nest,b)<b.r){
-  h.nest.open=true;h.cool=0
+  h.nest.open=true;h.nest.openAt=s.t;h.cool=0
   if(h.nest.need){
    const n=h.nest
    for(const sign of [-1,1])hatch(s,{x:n.x+240*sign,y:n.y-90*sign},17,102,false,api)
@@ -293,7 +294,7 @@ function bomb(s,b,api){
  }
  h.cool=max(0,h.cool-min(4,hits*.25))
  if(busy(h))return
- for(const a of s.ships.slice())if(a.hp>0&&!a.roost&&D(a,b)<b.r+a.r)api.damage(s,a,172,'comet')
+ for(const a of s.ships.slice())if(a.hp>0&&!a.roost&&D(a,b)<b.r+a.r)api.damage(s,a,172,'comet',b)
  for(const a of s.blocks)if(a.hp>0&&D(a,b)<b.r)api.demolish(s,a)
  api.blast(s,b,true)
 }
@@ -353,7 +354,7 @@ function ringBlast(s,api,r,force){
 }
 function fold(s,api){
  const h=s.hive
- h.left=0;h.fold=s.t;h.cool=24;h.feast=null
+ api.fx(s,'reform',s.p,'#52ffed',0);h.left=0;h.fold=s.t;h.cool=24;h.feast=null
  s.p.inv=max(s.p.inv,.94)
  if(s.mods[6].includes(3)){
   s.p.hp=min(s.maxHp,s.p.hp+h.mass)
@@ -370,7 +371,7 @@ function cloud(s,i,dt,api){
   else if(s.carrying>=0)api.say(s,'Сначала доставьте груз.')
   else{
    h.left=15+(mods.includes(0)?6:0)+(mods.includes(3)?4:0)
-   h.duration=h.left;h.born=t;h.mass=0;h.rig=false;h.stand=0;h.trace=[]
+   api.fx(s,'flux',p,'#52ffed',0);h.duration=h.left;h.born=t;h.mass=0;h.rig=false;h.stand=0;h.trace=[]
    s.grip=0;s.cut=0;s.latch=false;s.progress=0;s.operation=null;s.drill=null
    p.inv=.84;api.fx(s,'shield',p);api.fx(s,'pulse',p)
   }
@@ -399,10 +400,16 @@ function cloud(s,i,dt,api){
  if(a){
   h.feast={x:a.x,y:a.y,z:a.z??52,r:a.r||83}
   if(a===s.beast){
+   if(!(a.hitAt>t-.164)){
+    a.hitAt=t;a.wound=angle(a,p);const spot=a.wound+Math.sin(22*t)*1.34
+    api.fx(s,'digest',{x:a.x+cos(spot)*54,y:a.y+sin(spot)*54,z:69},'#52ffed',0,{angle:spot})
+    const torn=min(6,Math.floor((281-a.hp)/40))
+    if(torn>(a.lost||0)){a.lost=torn;a.severAt=t}
+   }
    a.hp-=bite;a.wind=0;a.cool=t+.63;a.flash=t+.05
    if(a.hp<=0){
     h.carcass={x:a.x,y:a.y,t};s.beast=null;feed(s,14);s.ore+=8;s.kills++
-    api.fx(s,'hurt',a);api.fx(s,'parry',p);api.say(s,'Пожиратель распался · +8 сплава')
+    api.fx(s,'dissolve',a,'#c22240',0);api.fx(s,'parry',p);api.say(s,'Пожиратель распался · +8 сплава')
    }
   }else if(a===h.nest){
    a.hp-=bite
