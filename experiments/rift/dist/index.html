@@ -13,12 +13,12 @@
 <p id="story">Корабль теряет тягу. В километре к северо-западу ещё работает ремонтный док.</p>
 <div class="row"><button id="go" class="main">Начать вылет</button><button id="new" hidden>Сначала</button></div>
 </div>
-<nav><button id="guide">Как летать</button><a href="classic.html#river">Над рекой</a><a href="classic.html">Прежние вылеты</a><span>0.7.0</span></nav>
+<nav><button id="guide">Как летать</button><a id="trialLink" href="?flight=salvo">Испытать оружие</a><a href="classic.html#river">Над рекой</a><a href="classic.html">Прежние вылеты</a><span>0.8.0</span></nav>
 </section>
 <section id="hud" hidden>
 <div id="power"><b id="hp"></b><span id="level"></span><div><i id="hpBar"></i></div><div><i id="shBar"></i></div></div>
 <div id="mission"><small id="phase"></small><b id="goal"></b></div>
-<div id="top"><button id="map" title="Карта · M">Карта</button><button id="tree" title="Мастерская · U">Сплав</button><button id="pause" aria-label="Пауза">Ⅱ</button></div>
+<div id="top"><button id="map" title="Карта · M">Карта</button><button id="tree" title="Ангар · U">Ангар</button><button id="pause" aria-label="Пауза">Ⅱ</button></div>
 <div id="meter" hidden><span id="nanoLabel"></span><i id="nanoBar"></i></div>
 <div id="cast"></div><div id="toast"></div>
 <button id="rescue" hidden>Спасти пилота · отдать щит</button>
@@ -28,7 +28,7 @@
 <div id="arms">
 <button id="fire" class="action">Рельса</button>
 <button id="use" class="action">Резак</button>
-<button id="switch">Сменить</button>
+<button id="switch" title="Голубая комета · F">Комета</button>
 <button id="tower">Турель</button>
 <button id="rig" title="Осада · G">Осада</button>
 <button id="cloud" hidden title="Рой · V">Рой</button>

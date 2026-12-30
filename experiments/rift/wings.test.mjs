@@ -7,7 +7,7 @@ import {iva,withdraw,sideTarget} from './dist/wings.mjs'
 const tick=(s,n,i={})=>{for(let j=0;j<n;j++){step(s,i);s.events.length=0}return s}
 function field(gift=false){
  const s=estuary()
- s.ships=[];s.hive.marked=false;s.ore=80
+ s.ships=[];s.hive.marked=false;s.ore=80;s.insight=8
  Object.assign(s.p,{x:0,y:3000})
  if(gift)Object.assign(s.hive,{stage:'done',gift:true,won:true})
  return s
@@ -17,7 +17,7 @@ test('Load a pre-Iva campaign without revealing the location or losing old upgra
  const old=JSON.parse(snapshot(create()))
  delete old.hive;old.mods=old.mods.slice(0,5);old.mods[1]=[0,2]
  const s=restore(JSON.stringify(old))
- assert.deepEqual(s.mods[1],[0,2]);assert.equal(s.mods.length,7)
+ assert.deepEqual(s.mods[1],[0,2]);assert.equal(s.mods.length,8)
  assert.ok(!s.hive.found&&!sideTarget(s));assert.ok(!canBuy(field(),6,0))
  assert.notEqual(target(s).label,iva.label)
  assert.equal(estuary().hive.marked,true)
@@ -40,7 +40,7 @@ test('Unarmed pilots can discover the signal. Decline, re-enter and withdraw saf
 test('Dry land only. A single tap during deployment fires, raises the alarm and allows a retreat',()=>{
  const s=field();s.p.x=700;step(s,{siege:true});assert.ok(!s.hive.rig)
  s.p.x=0;const gun=unit(s,'gun',800,3000)
- step(s,{siege:true,fire:true});assert.ok(s.hive.primed)
+ step(s,{siege:true,point:{x:gun.x,y:gun.y}});assert.ok(s.hive.primed)
  tick(s,110)
  assert.equal(gun.hp,54);assert.equal(s.manual,1);assert.equal(s.hive.stand,1)
  assert.equal(s.ships.filter(a=>a.breacher).length,5)
@@ -50,7 +50,7 @@ test('Dry land only. A single tap during deployment fires, raises the alarm and 
 test('Cargo blocks both forms. An interrupted deployment cancels a buffered shot',()=>{
  const s=field(true);s.carrying=1
  step(s,{siege:true,swarm:true});assert.ok(!s.hive.rig&&!s.hive.left)
- s.carrying=-1;step(s,{siege:true,fire:true});step(s,{siege:true});tick(s,45)
+ s.carrying=-1;step(s,{siege:true,point:{x:766,y:3000}});step(s,{siege:true});tick(s,45)
  step(s,{siege:true});tick(s,80);assert.equal(s.manual,0)
 })
 
@@ -109,4 +109,3 @@ for(const memory of ['hunt','shelter'])test('Wreck, memory, siege, three breache
  assert.ok(s.hive.won&&s.hive.seals===3&&s.hive.siegeKills>=30)
  assert.equal(s.hive.memory,memory);assert.equal(s.mode,'won')
 })
-

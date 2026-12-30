@@ -1,5 +1,6 @@
 // The mind in the estuary. Flight, siege, swarming and the three breaches.
 // No live references to ships in the save. Targets are resolved by ID each step.
+import {initOrdnance,purge,comet,profile} from './salvo.mjs'
 import {shore} from './atlas.mjs'
 const {cos,sin,atan2,hypot,min,max,abs,PI,floor}=Math
 const TAU=2*PI,sat=x=>min(1,max(0,x)),D=(a,b)=>hypot(a.x-b.x,a.y-b.y)
@@ -12,16 +13,18 @@ export const rings=[
 export const perch={x:2410,y:-1900,z:30,r:96,label:'Чаша'}
 const extra=[
  ['Осада','Длинный ствол','Дальность 1540 м вместо 1220 м.','Шрапнель','Радиус удара 290 м вместо 208 м.','Затвор','Следующий залп через 1,25 с вместо 2,1 с.','Прорыв','При снятии с опор ударная волна отбрасывает врагов.'],
- ['Рой','Долгая память','Время в Рое растёт с 15 до 21 секунды.','Сфера','Поглощённый металл разворачивает поле перехвата.','Хищник','Цель примагничивается. Разбор ускоряется на 55%.','Возвращение','Ещё 4 секунды. При сборке лишняя масса чинит корпус и бьёт по кругу.']
+ ['Рой','Долгая память','Время в Рое растёт с 15 до 21 секунды.','Сфера','Поглощённый металл разворачивает поле перехвата.','Хищник','Цель примагничивается. Разбор ускоряется на 55%.','Возвращение','Ещё 4 секунды. При сборке лишняя масса чинит корпус и бьёт по кругу.'],
+ ['Ракеты','Ловушки','Автоматический сброс раз в 6,6 с. Повернитесь кормой и дайте тягу. Работает и с рельсой.','Кувалда','3 тяжёлые ракеты по 67 ед. Радиус 108 м. Хуже доворачивают.','Каскад','9 быстрых ракет по 26 ед. вместо 6. Против подвижных групп.','Второй ряд','Залп в две очереди. Ещё 2 тяжёлые ракеты или 3 лёгкие.']
 ]
 export const branches=extra
 export const busy=h=>['flight','lesson','gift'].includes(h?.stage)
 export const scene=h=>['meet','gift'].includes(h?.stage)
 export const nano=h=>h?.left>0
 export const anchor=h=>h?.rig||h?.stand>0
-export const need=(s,j,k)=>j===6&&k===3&&!s.hive?.won?'Запечатайте три разлома':j===6&&k>0&&!s.hive?.eaten?'Поглотите цель':j===6&&!s.hive?.gift?'Закрыто':''
+export const need=(s,j,k)=>j===5&&!s.siegeUnlocked?'Найдите опоры у жилы':j===6&&k===3&&!s.hive?.won?'Запечатайте три разлома':j===6&&k>0&&!s.hive?.eaten?'Поглотите цель':j===6&&!s.hive?.gift?'Закрыто':''
 export function addWings(s){
- while(s.mods.length<7)s.mods.push([])
+ initOrdnance(s)
+ while(s.mods.length<8)s.mods.push([])
  s.hive??={stage:'quiet',found:false,since:0,turn:0,marked:false,stand:0,rig:false,angle:0,rounds:[],volley:0,fly:[],mass:0,left:0,cool:0,eaten:0,trace:[],seals:0,rings:0,sparks:[],pursuit:0,serial:0,siegeKills:0}
  return s.hive
 }
@@ -67,7 +70,7 @@ export function omen(s){
  if(!h||s.ending||s.entryScene)return ''
  if(h.stage==='flight'&&h.rings===3)return 'Низко — питание щита · Высоко — быстрый рост стаи'
  if(h.stage==='flight')return s.high===(rings[h.rings].z>90)?'Ива отражает ваши движения':'Смените высоту'
- if(h.stage==='lesson')return h.rig?'Удерживайте огонь · Цель — плотная группа':'Опоры раскроются на чаше'
+ if(h.stage==='lesson')return h.rig?'Нажмите «Залп», затем укажите точку':'Опоры раскроются на чаше'
  if(h.ghost&&h.ghost.age<1.6)return nano(h)?'Перехватите двойника на красной линии':'Двойник повторяет ваш полёт · Уходите с линии'
  if(h.stage==='battle'&&h.marked&&h.nest&&h.nest.open){
   if(nano(h)&&h.nest.fed<h.nest.need)return 'Отпустите огонь, чтобы расширить стаю'
@@ -75,7 +78,7 @@ export function omen(s){
   return h.cool>0?'Каждое попадание ускоряет заряд':'Орудие сложится само'
  }
  if(h.rig&&h.warning>s.t)return 'Запеленгованы · Перехватчики идут на орудие'
- if(h.rig)return h.mark?'Огонь · Для отхода дайте тягу':'Цели вне дальности'
+ if(h.rig)return 'Залп по точке · Для отхода дайте тягу'
  if(h.found&&!h.won&&h.stage==='quiet'&&D(s.p,iva)<370)return s.carrying>=0?'Сначала доставьте груз':!s.armed?'Нужна «Комета» из арсенала':'Над заливом слышен пульс'
  return ''
 }
@@ -92,6 +95,7 @@ export function approach(s){
  return h?.stage==='quiet'&&s.armed&&s.carrying<0&&D(s.p,iva)<203
 }
 function halt(s){
+ purge(s)
  const h=s.hive
  h.rig=false;h.primed=false;h.stand=0;h.rounds=[];h.mark=null;h.trace=[]
  s.p.vx=s.p.vy=s.p.dash=0;s.progress=0;s.latch=false;s.operation=null;s.drill=null
@@ -136,7 +140,7 @@ export function sequence(s,i,dt,api){
  if(h.stage==='gift'){
   if(age>8.5||i.skip){
    stage(s,'battle');h.gift=true;h.marked=true
-   s.ore+=8;p.hp=s.maxHp;p.shield=s.maxShield;p.inv=4
+   s.ore+=4;s.insight+=2;p.hp=s.maxHp;p.shield=s.maxShield;p.inv=4
    h.next=s.t+1;api.fx(s,'alert',p);api.say(s,'Осада вскроет оболочку. Рой поглотит ядро.',5);s.saveId++
   }
   return true
@@ -150,7 +154,7 @@ export function sequence(s,i,dt,api){
    api.fx(s,'shield',p);h.rings++
    if(h.rings===4){
     h.memory=p.z>88?'hunt':'shelter'
-    stage(s,'lesson');h.next=s.t+1;h.spawn=0;s.saveId++
+    s.siegeUnlocked=true;stage(s,'lesson');h.next=s.t+1;h.spawn=0;s.saveId++
     api.say(s,h.memory==='hunt'?'Охота · Рой быстрее растёт.':'Укрытие · Рой питает щит.',4)
    }
   }
@@ -172,7 +176,7 @@ function makeNest(s,api){
  hatch(s,h.nest,36+h.seals*9,155,false,api)
  h.spawn=s.t+8;h.next=0;api.fx(s,'cannon',h.nest)
 }
-function fall(s,a,ate,api){
+export function fall(s,a,ate,api){
  const h=s.hive
  a.hp=0;h.sparks.push({x:a.x,y:a.y,z:a.z,t:s.t,ate})
  if(ate){if(!(h.chew>s.t)){api.fx(s,'digest',a,'#57ffed',0,{angle:angle(a,s.p)});h.chew=s.t+.17}
@@ -235,6 +239,7 @@ function waves(s,dt,api){
  const list=h.fly,lesson=h.stage==='lesson'
  for(let j=0;j<list.length;j++){
   let a=list[j];if(!a.hp)continue
+  if(a.sacrifice||a.scatterUntil>t){a.x+=a.vx*dt;a.y+=a.vy*dt;continue}
   const d=D(a,p),u=a.kind*TAU/3+.88*t,swoop=sin(t*1.72+a.kind*2.09)>.16
   const r=lesson?max(244,d*.47):swoop?0:136
   const x=p.x+(p.vx||0)*.26+cos(u)*r,y=p.y+(p.vy||0)*.26+sin(u)*r
@@ -258,27 +263,7 @@ function waves(s,dt,api){
  }
  h.fly=list.filter(a=>a.hp>0)
 }
-export function sight(s,i={}){
- const h=s.hive,p=s.p,range=s.mods[5].includes(0)?1540:1220
- let best=null,low=Infinity
- function rank(a,bias=0){
-  const d=D(a,p)
-  if(d>range||a.hp<=0||a.caught||a.roost)return
-  const diff=angle(p,a)-i.aim
-  const score=d+bias+(i.aim==null?0:abs(atan2(sin(diff),cos(diff)))*624)
-  if(score<low){best=a;low=score}
- }
- if(h.nest&&!h.nest.open)rank(h.nest,-1080)
- for(const a of h.fly)rank(a,-325)
- if(!busy(h))for(const a of s.ships){
-  if(a.type==='core'&&s.ships.some(o=>o.hp>0&&o.relay))continue
-  rank(a,a.relay?-428:a.type==='core'||a.type==='carrier'?-260:0)
- }
- if(!best)return null
- const lead=best.safe!=null?.47:best.type==='carrier'?.51:.23
- return {x:best.x+lead*(best.vx||0),y:best.y+lead*(best.vy||0),z:best.z??40,id:best.id??null,base:best.type==='core'||best.type==='gun'||best.type==='carrier',flock:best.safe!=null}
-}
-function bomb(s,b,api){
+export function bomb(s,b,api){
  const h=s.hive
  api.fx(s,'nova',b,'#97fff5',15);api.fx(s,'cannon',b)
  let hits=0
@@ -294,19 +279,20 @@ function bomb(s,b,api){
  }
  h.cool=max(0,h.cool-min(4,hits*.25))
  if(busy(h))return
- for(const a of s.ships.slice())if(a.hp>0&&!a.roost&&D(a,b)<b.r+a.r)api.damage(s,a,172,'comet',b)
+ for(const a of s.ships.slice())if(a.hp>0&&!a.roost&&D(a,b)<b.r+a.r)api.damage(s,a,b.second?86:172,'comet',b)
  for(const a of s.blocks)if(a.hp>0&&D(a,b)<b.r)api.demolish(s,a)
  api.blast(s,b,true)
 }
 function deploy(s,i,dt,api){
  const p=s.p,h=s.hive,t=s.t
+ if(i.siege&&!s.siegeUnlocked){api.say(s,'Добудьте руду у золотой жилы, чтобы собрать опоры.');return}
  if(i.siege&&!s.grip&&s.armed&&!nano(h)&&h.stage!=='flight'){
   if(h.rig)h.rig=false
   else if(s.carrying>=0)api.say(s,'Сначала доставьте аккумулятор')
   else if(h.stage==='lesson'&&D(p,perch)>163)api.say(s,'Развернитесь внутри золотого круга')
   else if(!busy(h)&&(shore(p.x,p.y)<6||api.rockAt(p.x,p.y,43)))api.say(s,'Для опор нужна ровная суша.')
   else{
-   h.rig=true;h.primed=false;p.dash=0;h.angle=p.dir;h.at=t;s.latch=false;s.high=false
+   api.fx(s,'servo',p);h.rig=true;h.primed=false;p.dash=0;h.angle=p.dir;h.at=t;s.latch=false;s.high=false
    p.vx=p.vy=0;api.fx(s,'lift',p);h.release=hypot(i.x||0,i.y||0)>.19
   }
  }
@@ -327,21 +313,16 @@ function deploy(s,i,dt,api){
  }
  if(h.rig){
   i.x=i.y=0;i.tower=i.switch=false
-  h.mark=sight(s,i)
-  if(h.mark)h.angle=angle(p,h.mark)
-  // A tap while the legs extend fires exactly once, unless the pilot takes off.
-  if(i.fire&&h.stand<1)h.primed=true
-  if((i.fire||h.primed)&&h.stand===1&&t>=h.volley){
-   h.primed=false
-   const a=h.mark||{x:p.x+691*cos(i.aim??p.dir),y:p.y+691*sin(i.aim??p.dir),z:23}
-   h.angle=angle(p,a)
-   h.rounds.push({...a,sx:p.x,sy:p.y,t,life:.63,r:s.mods[5].includes(1)?290:208})
-   h.volley=t+(s.mods[5].includes(2)?1.25:2.1);h.kick=t;api.fx(s,'comet',p);s.manual++
-   if(a.base&&t>=h.pursuit){
-    api.beginWave(s,p,5,7);h.pursuit=t+14;h.warning=t+5
-   }
+  const q=i.point||i.preview||h.primed
+  if(q&&Number.isFinite(q.x))h.angle=angle(p,q)
+  if(i.point&&profile(s,i.point).inRange&&t>=h.volley)h.primed={x:i.point.x,y:i.point.y}
+  if(h.primed&&h.stand===1){
+   comet(s,h.primed,api);h.primed=false
   }
- }else if(!h.stand)h.mark=null
+ }else{
+  h.primed=false;h.mark=null
+ }
+ // Finish legacy shells that were in flight at an older checkpoint.
  for(const b of h.rounds)if(!b.hit&&t-b.t>=b.life){b.hit=true;bomb(s,b,api)}
  h.rounds=h.rounds.filter(b=>t-b.t<1.17)
 }
@@ -415,7 +396,7 @@ function cloud(s,i,dt,api){
    a.hp-=bite
    if(a.hp<=0){
     feed(s,9);h.seals++;h.nest=null;h.feast=null;h.next=t+5.3
-    h.fly=[];s.ore+=5;p.hp=min(s.maxHp,p.hp+35);p.shield=s.maxShield
+    h.fly=[];s.ore+=5;s.insight+=2;p.hp=min(s.maxHp,p.hp+35);p.shield=s.maxShield
     api.fx(s,'nova',a);h.ghost=null
     if(h.seals===3){
      h.won=true;stage(s,'done');h.marked=false

@@ -193,3 +193,92 @@ nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
  #rig,#cloud{bottom:127px}
 }
 
+
+/* Arsenal — three columns remain usable with both thumbs in landscape. */
+#panel.hangar{width:min(1060px,96vw);height:min(610px,94dvh);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;overflow:hidden;padding:18px;background:linear-gradient(123deg,#102c3cfa,#04121ffb 76%);border-color:#47758e}
+.hangarbar,.hangarfoot,.fitActions{display:flex;align-items:center;gap:8px}
+.hangarbar{padding-bottom:12px;border-bottom:1px solid var(--b)}
+.hangarbar .exit{font-size:21px;padding:0;width:44px}
+.hangar .active{color:#b4f7ff;background:#134257;border-color:#76edff}
+.hangar .budget{margin-left:auto;color:var(--gold);font-size:15px;font-weight:bold;white-space:pre}
+.research{display:grid;grid-template-columns:19% minmax(0,1fr) 29%;gap:16px;min-height:0}
+.systems,.details,.fittings,.frame{display:flex;min-height:0;flex-direction:column;gap:7px;overflow-y:auto;touch-action:pan-y;scrollbar-width:thin}
+.systems button{display:flex;align-items:center;justify-content:space-between;min-height:44px;flex:1;padding:0 12px;color:#c7e2ee;font-size:15px;border-radius:6px;touch-action:pan-y}
+.systems span{color:#8aaaca;font-size:12px}
+.systems .possible span{font-size:20px;color:var(--gold)}
+.scheme{display:grid;grid-template-rows:auto 1fr;min-height:0;padding:12px;text-align:center;border-radius:8px;background:radial-gradient(ellipse,#0c41596b,transparent 71%),linear-gradient(90deg,#709baa0b 1px,transparent 1px) 0 0/24px 24px,linear-gradient(#709baa0b 1px,transparent 1px) 0 0/24px 24px,#02101c}
+.stat{font-size:14px;color:#8ee9ff;font-weight:700}
+.schematic{display:grid;position:relative;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);align-items:center;justify-items:center;gap:5px}
+.wires{position:absolute;inset:0;pointer-events:none}
+.schematic .tech{position:relative;display:grid;align-content:center;gap:4px;width:94%;min-height:70px;padding:4px;line-height:1.13;background:#0a1a29;color:#c4d2df;border:1px solid #375165;font-size:15px}
+.tech.t0,.tech.t3{grid-column:span 2;width:47%}
+.tech span{font-size:12px;font-weight:400;color:#adbfcb}
+.tech.learned{color:#9ffbde;background:#0a3b3e;border-color:#40bfa9}
+.tech.possible,.tech.possible span{color:var(--gold);border-color:#c99541}
+.tech.blocked{opacity:.55}
+.tech.chosen{outline:2px solid #9deafa;outline-offset:2px;box-shadow:0 0 30px #279dbe38}
+.details,.frame,.socket{background:#071722;border:1px solid #2e5062;border-radius:9px;padding:18px}
+.details,.frame,.intro{gap:12px;font-size:15px;line-height:1.43;color:#c2dbe9}
+.over{font-size:11px;text-transform:uppercase;font-weight:bold;letter-spacing:.1em;color:var(--gold)}
+.model{font:400 25px/1.14 Os,Arial,sans-serif;color:white}
+.details .caution{color:#ffdc94;font-size:13px}
+.learn{background:#ffcb78;color:#172125;margin-top:auto;padding:6px;flex-shrink:0}
+.learn:disabled,.fitActions .mounted{opacity:1;color:#92d8d1;background:#0e2833}
+.hangarfoot{justify-content:space-between;font-size:13px;color:#aac7d5}
+.hangarfoot button{flex-shrink:0;color:#a6f1ff}
+.slots{display:grid;min-height:0;grid-template-columns:30% 1fr;gap:16px}
+.frame{background:linear-gradient(180deg,#061522 15%,#071722d9 59%,#07172218),url(art/ship_04.webp) center bottom/auto 58% no-repeat}
+.socket{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1}
+.socket.mounted{border-color:#459f9b;background:#0b2833}
+.intro,.fitActions{display:flex;flex-direction:column}
+.fitActions button{width:100%;min-width:132px}
+#arms #switch{color:#9fefff;border-color:#7ed4f3}
+#arms #switch.on{background:#99ebff;color:#021a25}
+@media(max-height:600px),(max-width:880px){
+ #panel.hangar{height:96dvh;padding:8px 11px;gap:6px}
+ .hangarbar{padding-bottom:5px}
+ .hangarbar button,.hangarfoot button,.fitActions button{min-height:35px}
+ .hangarbar .budget,.stat,.systems button,.schematic .tech{font-size:12px}
+ .hangarfoot,.tech span,.over,.systems span{font-size:10px}
+ .systems,.fittings{gap:4px}
+ .systems button{min-height:34px;padding:0 6px}
+ .research,.slots{gap:7px}
+ .details,.frame,.socket,.scheme{padding:9px}
+ .details,.frame,.intro,.details .caution{font-size:12px;line-height:1.32;gap:6px}
+ .model{font-size:18px}
+ .fitActions button{min-width:98px}
+ .schematic .tech{min-height:48px;gap:2px}
+ .learn{min-height:36px;font-size:12px}
+ .systems,.details,.fittings,.frame{overscroll-behavior:contain}
+ #power{width:23%}
+}
+@media(max-height:355px),(max-width:700px){
+ .research{grid-template-columns:19% minmax(0,1fr) 31%}
+ .hangarbar .budget,.stat,.systems button,.schematic .tech,.details,.details .caution{font-size:11px}
+ .model{font-size:16px}
+ .details,.scheme{padding:5px}
+ .schematic .tech{min-height:43px}
+ .details,.hangarbar{gap:4px}
+ .hangarfoot span{max-width:75%}
+}
+#power{transition:background-color .15s}
+#power.critical{border-color:#ff624f;color:#ffd2b8;background:#3d100edb}
+#power.critical #hpBar{background:#ff6149}
+#power.hit{background:#7c2d1fdb}
+#hp{font-variant-numeric:tabular-nums}
+@media(max-height:560px){
+ #arms #switch{width:75px;padding:0 2px;font-size:11px}
+ #power{width:23%;padding-inline:5px}
+ .begin p{font-size:clamp(11px,3.55vh,14px)}
+ nav{gap:2.4vw}
+ nav a,nav button{font-size:12px}
+}
+.details .pair{display:grid;gap:6px;min-height:auto;flex-shrink:0;text-align:left;background:#0a2432;color:#86eaff;padding:10px;font-size:13px;border-left:3px solid #65bdd9;touch-action:pan-y}
+.pair span{font-size:13px;font-weight:400;line-height:1.35;color:#ccdeea}
+.details .pair.linked{color:#99ffcb;border-color:#64eab1}
+.details .learn{position:sticky;bottom:0}
+@media(max-height:600px),(max-width:880px){
+ .details .pair,.pair span{font-size:11px;gap:2px;line-height:1.21}
+ .details .pair{padding:5px}
+ .details .learn{box-shadow:0 12px 0 #071722}
+}

@@ -5,7 +5,7 @@ import {microRadioAdvance,microRadioPublish} from './dist/network.mjs'
 import {fly} from './delta-run.mjs'
 const tick=(s,n,i={})=>{for(let j=0;j<n;j++){step(s,i);s.events.length=0}return s}
 const isolated=()=>{
- const s=create();s.ships=[];s.blocks=[];s.fixed=s.armed=true;s.p.shield=45;s.p.hp=100
+ const s=create();s.ships=[];s.blocks=[];s.fixed=s.armed=true;s.p.shield=s.maxShield;s.p.hp=100
  return s
 }
 const place=(s,o)=>Object.assign(s.p,{x:o.x,y:o.y,vx:0,vy:0})
@@ -18,8 +18,8 @@ test('Emergency — action at the dock and arsenal, safe checkpoint, no live con
  assert.equal(s.ships.length,4)
  assert.ok(s.ships.every(a=>dist(a,s.p)>s.viewRange))
  place(s,cache);s.latch=true;tick(s,55)
- assert.ok(s.armed);assert.equal(s.weapon,'comet')
- const r=restore(snapshot(s));assert.equal(r.ore,8);assert.ok(r.armed);assert.equal(r.latch,false)
+ assert.ok(s.armed);assert.equal(s.weapon,'rail');assert.equal(s.insight,2);assert.equal(s.seekKit,true)
+ const r=restore(snapshot(s));assert.equal(r.ore,4);assert.ok(r.armed);assert.equal(r.latch,false)
 })
 test('Low altitude is required for work. One tap descends and completes an action. No mirrored altitude.',()=>{
  const s=isolated(),w=unit(s,'walker',310,3000),f=unit(s,'interceptor',-460,3000)
@@ -36,11 +36,11 @@ test('Rail acquires a target behind the pilot while travelling forward, reverse 
 test('Reactor needs a manual comet even with the shield offline',()=>{
  const s=isolated(),r=unit(s,'core',180,3000)
  tick(s,140,{fire:true});assert.equal(r.hp,r.max);assert.equal(lock(s,{},false),null)
- s.weapon='comet';tick(s,120,{fire:true});assert.ok(r.exposed);assert.ok(r.hp<r.max)
+ step(s,{point:{x:r.x,y:r.y}});tick(s,120,{fire:true});assert.ok(r.exposed);assert.ok(r.hp<r.max)
 })
-test('All five trees enforce two mutually exclusive routes to their final node',()=>{
+test('The five original trees enforce two mutually exclusive routes to their final node',()=>{
  for(let j=0;j<5;j++)for(const path of [1,2]){
-  const s=isolated();s.ore=16;assert.ok(!canBuy(s,j,3))
+  const s=isolated();s.ore=23;s.insight=4;assert.ok(!canBuy(s,j,3))
   assert.ok(buy(s,j,0));assert.ok(buy(s,j,path));assert.ok(!canBuy(s,j,3-path));assert.ok(buy(s,j,3))
   assert.equal(s.ore,0);assert.ok(!buy(s,j,3));assert.deepEqual(restore(snapshot(s)).mods[j],[0,path,3])
  }
@@ -64,7 +64,7 @@ test('Actual reports lead to a telegraphed strike. Altitude evades it and a conv
  assert.ok(a.hp<=0);assert.ok(s.lastStrike);assert.ok(!s.strike)
  for(const high of [false,true]){
   const v=isolated();v.p.inv=0;v.strike={x:0,y:3000,z:43,until:.96}
-  step(v,{height:high});tick(v,60);assert.equal(v.p.hp,high?100:96)
+  step(v,{height:high});tick(v,60);assert.equal(v.p.hp,high?100:81)
  }
 })
 test('Bastion bounces shells, cave dash distracts enemies with a decoy',()=>{
@@ -93,7 +93,7 @@ test('A trapped pilot can cut the arm. Ordinary fire cannot defeat the predator.
 test('The pilot can be rescued. The lost shield and interception of an otherwise fatal meteor both persist.',()=>{
  for(const rescue of [true,false]){
   const s=isolated();place(s,pad);s.entryScene=.001;tick(s,460,{rescue})
-  assert.equal(!!s.ally,rescue);assert.equal(s.p.shield,rescue?0:45)
+  assert.equal(!!s.ally,rescue);assert.equal(s.p.shield,rescue?0:s.maxShield)
   const r=restore(snapshot(s));tick(r,10)
   if(rescue)assert.ok(Number.isFinite(r.ally.x+r.ally.y))
   r.ending=.001;tick(r,1982)

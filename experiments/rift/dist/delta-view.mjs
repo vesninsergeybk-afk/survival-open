@@ -1,6 +1,8 @@
 import {leviathan} from './abyss.mjs'
 import {decorate,drawTree} from './biomes.mjs'
 import {Pyro,painted,shadow,terrain,scar,grade,reaction} from './pyro.mjs'
+import {rackTarget} from './salvo.mjs'
+import {salvoArt} from './salvo-art.mjs'
 import {guardian,otherSide,phenomenon} from './chorus.mjs'
 import {iva,scene,busy,nano,anchor} from './wings.mjs'
 import {View,ready,art,line,disk,ring,light,label} from './view.mjs'
@@ -40,7 +42,7 @@ function camera(v,s,dt){
   X=iva.x;Y=iva.y-17;z=1.81+.22*sin(age*.63);pitch=.8+.23*cos(age*.61);yaw=.28*age
  }else if(anchor(h)){
   X=p.x;Y=p.y;z=.62*v.zoom;pitch=.47
-  if(h.mark){X+=(h.mark.x-p.x)*.46;Y+=(h.mark.y-p.y)*.46;z=min(z,606/(hypot(h.mark.x-p.x,h.mark.y-p.y)||1))}
+  if(v.bombSight)z=min(z,.33*v.zoom)
  }else if(memory){
   X=iva.x+(p.x-iva.x)*.49;Y=p.y-61;z=.85*v.zoom;pitch=.57
  }else if(chase){
@@ -57,10 +59,11 @@ function camera(v,s,dt){
  }else{
   X+=p.vx*.48;Y+=p.vy*.48;pitch+=.13*max(0,z-1)
  }
+ if(v.bombSight&&!anchor(h)&&!chase)z=min(z,.77*v.zoom)
  l.yaw+=atan2(sin(yaw-l.yaw),cos(yaw-l.yaw))*min(1,dt*10)
  l.x+=(X-l.x)*k;l.y+=(Y-l.y)*k
  l.zoom+=(z-l.zoom)*k;l.pitch=pitch;l.c=cos(pitch);l.d=sin(pitch);l.u=cos(l.yaw);l.v=sin(l.yaw)
- l.w=v.w;l.h=v.h;l.scale=max(.29,wide*l.zoom*(1-s.lift*.12))
+ l.w=v.w;l.h=v.h;l.scale=max(anchor(h)?.155:.29,wide*l.zoom*(1-s.lift*.12))
  l.hull=.59+.19*sat(l.zoom-1)+(chase?.13:0)
  const shake=v.reduce?0:min(v.shake,5)
  l.ox=v.w*.5+shake*sin(s.t*77);l.oy=v.h*(chase?.692:.52)+shake*cos(s.t*81)
@@ -97,6 +100,10 @@ export class DeltaView extends View{
   g.setTransform(1,0,0,1,0,0);g.fillStyle='#153e43';g.fillRect(0,0,g.canvas.width,g.canvas.height)
   this.shake=max(0,this.shake-dt*28);this.red=max(0,this.red-dt)
   R.begin(l);this.impact.lights(s,R)
+  if(s.armed&&!s.siegeUnlocked&&s.rocks.length&&!e&&!s.entryScene&&!scene(s.hive)){
+   const a=s.rocks.reduce((a,b)=>dist(p,b)<dist(p,a)?b:a)
+   if(inView(a))obj('siegekit',{x:a.x+36,y:a.y+17},24,0,.4)
+  }
   if(e>25.4){this.escape(s);return}
   this.plane(c);this.plane(g)
   const hq=s.hive,mirrored=hq.stage==='flight'||hq.stage==='lesson'
@@ -256,6 +263,7 @@ export class DeltaView extends View{
   }
   if(!nano(hq)&&(!hq.fold||t-hq.fold>.55))this.player(s,dt)
   if(!e&&!s.entryScene)phenomenon(this,s,obj,point,beam,dt)
+  if(!e&&!s.entryScene&&!scene(hq))salvoArt(this,s,obj,point,dt)
   this.pyro.solids(s,this,obj,dt)
   this.impact.solids(s,this,dt);R.end()
   this.impact.paint(this,dt,art.plume)
@@ -266,10 +274,35 @@ export class DeltaView extends View{
   if(!mirrored)grade(this,s)
   if(this.red>0){c.fillStyle='rgba(240,48,21,'+this.red*.57+')';c.fillRect(0,0,w,h)}
   if(!e&&!s.entryScene&&!scene(hq)&&!this.clean){
-   const a=!mirrored&&!anchor(hq)&&!nano(hq)&&lock(s,{aim:this.aim})
+   const a=!this.bombSight&&!mirrored&&!anchor(hq)&&!nano(hq)&&(s.rack?rackTarget(s,{aim:this.aim}):lock(s,{aim:this.aim}))
    if(a){
     const [x,y]=l.screen(a.x,a.y,a.z-H)
-    for(let j=0;j<4;j++)ring(c,x,y,max(12,z*a.r+6),s.weapon==='comet'?ice:gold,2,.115,j*PI/2)
+    for(let j=0;j<4;j++)ring(c,x,y,max(12,z*a.r+6),s.rack?ice:gold,2,.115,j*PI/2)
+   }
+   if(!mirrored)for(const hit of s.salvageHits||[]){
+    const age=t-hit.at
+    if(age<0||age>.76)continue
+    const [x,y]=l.screen(hit.x,hit.y,hit.z-H)
+    c.globalAlpha=sat((.76-age)*4)
+    label(c,x,y-28-21*age,'−'+Math.round(hit.n),hit.method==='comet'?'#86f4ff':'#ffe6ad',v.h<480?11:14)
+    c.globalAlpha=1
+   }
+   // A narrow threat marker works even if the launcher is off screen.
+   const threat=s.missiles.filter(m=>m.enemy&&!m.bait&&!m.miss&&!m.mark).sort((a,b)=>dist(p,a)-dist(p,b))[0]
+   if(threat){
+    const [x,y]=l.screen(p.x,p.y),[X,Y]=l.screen(threat.x,threat.y,threat.z-p.z)
+    const u=atan2(Y-y,X-x),r=clamp(v.h*.106,36,64)
+    const ready=s.mods[7].includes(0)&&!(p.flareAt>t)&&!anchor(hq)&&!s.grip
+    const arc=(a,b)=>[x+cos(u+a)*b,y+sin(u+a)*b]
+    c.save()
+    c.lineCap='round'
+    for(const j of [-1,1])line(c,...arc(j*.15,r-8),...arc(0,r+4),'#ff6549',3)
+    if(ready){
+     const side=cos(p.dir-atan2(p.y-threat.y,p.x-threat.x))>.65
+     line(c,...arc(PI,r-6),...arc(PI,r+9),side?'#80ffb0':'#faf4b3',3)
+     for(const j of [-1,1])line(c,...arc(PI+j*.11,r+3),...arc(PI,r+9),side?'#80ffb0':'#faf4b3',2)
+    }
+    c.restore()
    }
    this.markers=[]
    const o=target(s),[x,y]=point(o)

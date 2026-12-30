@@ -1,4 +1,6 @@
 // Meshes use world units. The bow points down local -y. z is height above the flight deck.
+import {buildSalvo} from './salvo-art.mjs'
+import {buildBastion} from './bastion-art.mjs'
 import {buildAbyss} from './abyss.mjs'
 import {buildBiome} from './biomes.mjs'
 import {machine,detail} from './machines.mjs'
@@ -427,7 +429,7 @@ export function geometry(name){
  if(cache.has(name))return cache.get(name)
  let [type,id,level,skin]=name.split(':')
  const h=new Hull()
- let mesh=buildAbyss(h,type,+id)??buildBiome(h,type,+id)??machine(h,type,+id)??buildRelic(h,type,+id)??buildAsset(h,type,+id)??landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
+ let mesh=buildSalvo(h,type,+id)??buildBastion(h,type,+id)??buildAbyss(h,type,+id)??buildBiome(h,type,+id)??machine(h,type,+id)??buildRelic(h,type,+id)??buildAsset(h,type,+id)??landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
  if(mesh===h.data)detail(h,type,+id||0)
  const vertices=new Float32Array(mesh)
  if(type==='mantle'||type==='gullet'||type==='canopy')soften(vertices)

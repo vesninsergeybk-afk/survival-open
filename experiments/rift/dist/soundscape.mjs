@@ -1,6 +1,6 @@
 import {mixer,unlock,engine,toolsFX,rainSound,audio,sfx} from './sfx.mjs'
 let voice,spoken='',buffers={},started=false,bgm,cue='',musicOn=true
-const samples={contact:'plate',deflect:'shield',roar:'maw',dissolve:'gnaw',digest:'gnaw',flux:'flux',reform:'flux',shot:'bolt',enemy:'laser',rail:'laser',comet:'comet',dock:'dock',cough:'metal',radio:'alert',hurt:'metal',boom:'blast',alert:'alert',cannon:'cannon',lift:'lift',shield:'shield',gate:'shield',parry:'metal',dash:'comet',nova:'cannon'}
+const samples={ripple:'ripple',decoy:'decoy',servo:'servo',siege:'siege',cometfall:'cometfall',contact:'plate',deflect:'shield',roar:'maw',dissolve:'gnaw',digest:'gnaw',flux:'flux',reform:'flux',shot:'bolt',enemy:'laser',rail:'laser',comet:'comet',dock:'dock',cough:'metal',radio:'alert',hurt:'metal',boom:'blast',alert:'alert',cannon:'cannon',lift:'lift',shield:'shield',gate:'shield',parry:'metal',dash:'comet',nova:'cannon'}
 const last={}
 let waitingRoar
 export function startSound(enabled,music){
@@ -20,8 +20,8 @@ export function startSound(enabled,music){
   }).catch(()=>{})
  }
 }
-const interval={plate:.22,bolt:.14,maw:4.5,flux:1.2,gnaw:.46,rupture:1.2,metal:.31,alert:.77,cannon:.37,blast:.135,shield:.21}
-const power={bolt:.61,plate:.64,rupture:1.34,maw:1.48,gnaw:.63,flux:1.09}
+const interval={ripple:.071,servo:.58,decoy:.31,siege:.7,cometfall:.52,plate:.22,bolt:.14,maw:4.5,flux:1.2,gnaw:.46,rupture:1.2,metal:.31,alert:.77,cannon:.37,blast:.135,shield:.21}
+const power={ripple:.95,servo:1.12,siege:1.31,decoy:1.07,cometfall:1.03,bolt:.61,plate:.64,rupture:1.34,maw:1.48,gnaw:.63,flux:1.09}
 const speed={cough:.46,radio:1.75,enemy:1.27,rail:.59,cannon:.71,comet:.85,dash:1.36,alert:.87,reform:1.29,dissolve:.78}
 const volume={cough:.34,enemy:.66,radio:.62,rail:1.29,alert:1.02,comet:1.38,cannon:1.16}
 const playing=new Set()

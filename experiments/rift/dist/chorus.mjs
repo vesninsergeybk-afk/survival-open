@@ -1,3 +1,4 @@
+import {landing} from './bastion-art.mjs'
 import {iva,flip,rings,perch,busy,nano,scene,anchor} from './wings.mjs'
 import {light,ring,disk,line,art} from './view.mjs'
 import {murmuration,host} from './murmuration.mjs'
@@ -213,31 +214,6 @@ export function phenomenon(v,s,obj,point,beam,dt){
    for(let i=1;i<4;i++)disk(c,x+(q[0]-x)*i*.54,y+(q[1]-y)*i*.54,size*.28/i,'#75072ce0')
   }
  }
- if(anchor(h)){
-  const k=h.stand
-  for(let j=0;j<4;j++)obj('foot:'+floor(7*k),p,88,43,PI/4+j*PI/2)
-  const kick=sat(1-(t-(h.kick??-1))*3.6)
-  obj('lance',p,64*k,51,h.angle+PI/2,0,kick*.25,kick*.3)
-  ring(c,p.x,p.y,83*k,'#76eaff95',2/z,.7,t*.7)
-  if(h.mark){
-   const u=point(h.mark)
-   c.setLineDash([9/z,9/z]);line(c,p.x,p.y,...u,'#f1ffe5a7',1.4/z);c.setLineDash([])
-   ring(c,...u,s.mods[5].includes(1)?290:208,'#ffcf737a',1.2/z)
-   for(let j=0;j<4;j++)ring(c,...u,32/z,gold,2.6/z,.14,t+j*PI/2)
-  }
- }
- for(const b of h.rounds){
-  const u=sat((t-b.t)/b.life)
-  if(b.hit){
-   const k=sat((t-b.t-b.life)/.54)
-   ring(c,...point(b),b.r*Math.sqrt(k),mint,9*(1-k)+1)
-   light(c,...point(b),b.r*1.6,cold,1-k)
-  }else{
-   const pos=k=>({x:mix(b.sx,b.x,k),y:mix(b.sy,b.y,k),z:mix(58,b.z,k)+194*sin(PI*k)})
-   const core=pos(u)
-   for(let j=0;j<14;j++)beam(pos(max(0,u-j*.023)),pos(max(0,u-(j+1)*.023)),j<5?'#c5fbff':'#16ccffae',15-j)
-   light(c,...point(core),87,cold);disk(c,...point(core),10,ivory)
-  }
- }
+ landing(v,s,obj,point,beam)
  murmuration(v,s,obj,point,dt)
 }
