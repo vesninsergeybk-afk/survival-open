@@ -6,10 +6,11 @@ const rand=(i)=>fract(sin(i*2.519+1.415)*42535.41)
 const carbon=0x142130,steel=0x55728a,ivory=0xdde8e6,chrome=0x95acb7
 const ice=0x4effff,amber=0xff7225,crimson=0xc42f24,sky=0x287aaf
 const styles={
- lance:{id:0,size:10.4,color:'#39beff',core:'#b4faff',smoke:.87},
- dart:{id:1,size:9.6,color:'#ff451e',core:'#ffb335',smoke:.73},
- spire:{id:2,size:13.6,color:'#ff237e',core:'#ff9049',smoke:1.04},
- hammer:{id:3,size:15.2,color:'#ff7a12',core:'#ffd04e',smoke:1.25}
+ lance:{id:0,size:13.3,color:'#39beff',core:'#b4faff',smoke:1.04},
+ dart:{id:1,size:12.9,color:'#ff451e',core:'#ffb335',smoke:1.09},
+ spire:{id:2,size:15.7,color:'#ff237e',core:'#ff9049',smoke:1.04},
+ hive:{id:3,size:14,color:'#ff6327',core:'#ffe99a',smoke:1.26},
+ hammer:{id:3,size:17.2,color:'#ff7a12',core:'#ffd04e',smoke:1.25}
 }
 
 // Each rocket uses a different silhouette. Emissive side rails stay visible
@@ -161,6 +162,18 @@ function wake(v,s,o,F){
  const c=v.c,l=v.lens,z=l.scale,t=s.t,eco=v.eco||v.reduce
  const size=F.smoke,split=o.enemy?1:-1
  const list=smokeTiles(),[pilotX,pilotY]=l.screen(s.p.x,s.p.y,0)
+ // A dense knot of smoke at the launcher persists after the motor clears it.
+ const startPoint=trail[0],age=t-startPoint.t
+ if(age<.64&&trail.length>1){
+  const [u,h]=l.screen(startPoint.x+age*15,startPoint.y,(startPoint.z??43)+age*19-s.p.z)
+  const R=max(8,z*(16+age*44)*size)
+  if(visible(v,u,h,R)){
+   const f=sat(1-age/.64)*sat(hypot(u-pilotX,h-pilotY)/(z*37))
+   haze(c,list,5,u,h,R,f*.86)
+   if(age<.16)glow(c,u,h,R*1.76,F.color,f*(1-age/.16))
+   c.globalAlpha=1
+  }
+ }
  const step=eco?.032:.015
  const old=trail[0].t,start=max(old,t-1.65),end=trail[trail.length-1].t
  if(!Number.isFinite(start)||!Number.isFinite(end))return
@@ -189,12 +202,12 @@ function wake(v,s,o,F){
   if(!visible(v,x,y,r*1.3)){lastX=lastY=undefined;continue}
   const dPilot=hypot(x-pilotX,y-pilotY)
   const visibility=.085+.915*sat((dPilot-24*z)/(r+18*z))
-  const fade=visibility*(.12+.53*(1-k)**1.41)*(1-sat((k-.72)/.28))*(.62+.38*speed)*(v.reduce?.7:1)
+  const fade=visibility*(.18+.64*(1-k)**1.36)*(1-sat((k-.72)/.28))*(.62+.38*speed)*(v.reduce?.7:1)
   if(lastX!==undefined&&hypot(lastX-x,lastY-y)>r*1.1){
    haze(c,list,5,(lastX+x)*.5,(lastY+y)*.5,r*1.16,fade*.77)
   }
   lastX=x;lastY=y
-  haze(c,list,floor(n*9),x,y,r*1.44,fade*(age>.51?1.22:1.04))
+  haze(c,list,floor(n*9),x,y,r*1.57,fade*(age>.51?1.22:1.04))
   if(age<.123){
    glow(c,x,y,r*.78,F.core,(1-age/.123)*.5)
   }
@@ -299,6 +312,80 @@ function sight(v,s,point){
  footprint(c,x,y,b.r,w,col,null,false,b.locked)
 }
 
+// Render the hot core along recorded positions, so a last-second turn
+// leaves a hook in the plume. Light dies out before the smoke disperses.
+function ribbon(v,s,a){
+ const tr=a.trail
+ if(!tr?.length)return
+ const c=v.c,l=v.lens,F=styles[a.kind]||styles.dart
+ const width=max(2.4,min(8,l.scale*F.size*.44)),span=v.reduce?.13:.245
+ const sample=b=>l.screen(b.x,b.y,b.z-s.p.z)
+ let [x,y]=sample(a)
+ for(let j=tr.length-1;j>=0;j-=v.eco?2:1){
+  const b=tr[j],k=1-(s.t-b.t)/span
+  if(k<=0)break
+  const [u,h]=sample(b),w=width*sqrt(k)
+  if(visible(v,x,y,98)){
+   c.globalAlpha=k*.64
+   line(c,x,y,u,h,'#201725',w*2.35)
+   c.globalAlpha=k*.96
+   line(c,x,y,u,h,F.color,w*1.76)
+   line(c,x,y,u,h,k>.61?'#fffad9':F.core,w*.7)
+  }
+  x=u;y=h
+ }
+ c.globalAlpha=1
+}
+
+// The cue is pilot-relative, even when the launcher is outside the viewport.
+// One bearing for the nearest inbound, plus one for the next firing solution.
+export function threat(v,s){
+ const c=v.c,l=v.lens,p=s.p,t=s.t
+ const [x,y]=l.screen(p.x,p.y,0),R=max(39,min(v.h*.18,l.scale*39+18))
+ if(s.pulseUntil>t){
+  const k=sat((s.pulseUntil-t)/.72)
+  c.globalAlpha=min(1,k*5)
+  for(let i=0;i<8;i++){
+   const u=i*PI/4+(v.reduce?0:.58*k)
+   arc(c,x,y,R-7,'#102735',5,u,u+.66)
+   arc(c,x,y,R-7,'#6cffef',2.4,u,u+.66)
+  }
+  c.globalAlpha=1
+ }
+ if(v.clean)return
+ let track,launch,nearest=Infinity
+ for(const a of s.ships)if(a.lock?.rocket&&a.lock.rocket!=='hammer'&&a.hp>0&&(!launch||a.lock.end<launch.lock.end))launch=a
+ for(const m of s.missiles)if(m.enemy&&!m.miss&&!m.bait&&!m.mark){
+  const d=hypot(m.x-p.x,m.y-p.y)
+  if(d<nearest){nearest=d;track=m}
+ }
+ for(const a of [launch,track]){
+  if(!a)continue
+  const [u,h]=l.screen(a.x,a.y,a.z-p.z)
+  const angle=atan2(h-y,u-x),live=a===track
+  const k=live?sat(1-nearest/640):sat(1-(a.lock.end-t)/.98)
+  const col=live?'#ff5743':'#ffb537',r=live?R:R+13
+  const f=.17+.36*k
+  arc(c,x,y,r,'#130d1cdb',5,angle-f,angle+f)
+  arc(c,x,y,r,col,2.7,angle-f,angle+f)
+  c.save();c.translate(x,y);c.rotate(angle)
+  for(let j=0;j<(live?2:1);j++){
+   const b=r+4+j*7
+   c.beginPath();c.moveTo(b,-6);c.lineTo(b+6,0);c.lineTo(b,6)
+   c.strokeStyle='#16111b';c.lineWidth=5;c.stroke()
+   c.strokeStyle=j?'#fffad7':col;c.lineWidth=2.8;c.stroke()
+  }
+  if(live&&s.fixed&&!(p.flareAt>t)&&!s.hive.stand&&!s.grip){
+   // Stay aligned with the actual movement condition for the flare bank.
+   const aligned=cos(p.dir-atan2(p.y-a.y,p.x-a.x))>.65&&hypot(p.vx,p.vy)>=55
+   c.beginPath();c.moveTo(-R+4,-6);c.lineTo(-R-4,0);c.lineTo(-R+4,6)
+   c.strokeStyle='#082034';c.lineWidth=5;c.stroke()
+   c.strokeStyle=aligned?'#80ffb0':'#faf4b3';c.lineWidth=2.5;c.stroke()
+  }
+  c.restore()
+ }
+}
+
 function rocket(v,s,a,obj){
  const l=v.lens,c=v.c,z=l.scale,t=s.t,F=styles[a.kind]||styles.dart
  const age=a.age??0,height=a.z??43,dir=a.dir??atan2(a.vy,a.vx)
@@ -312,7 +399,7 @@ function rocket(v,s,a,obj){
  const dx=u-x,dy=h-y
  const flicker=v.reduce?.7:.72+.18*sin(age*89)+.10*sin(age*53)
  const spark=1-sat(age/.156)
- const thrust=.6+flicker*.9+spark
+ const thrust=1.03+flicker*1.14+spark
  const A=u+dx*thrust,B=h+dy*thrust
  // Tapered flame needles, stretched by the lens, with a bright white throat.
  const denom=hypot(dx,dy)||1,ix=-dy/denom,iy=dx/denom
@@ -338,7 +425,7 @@ function rocket(v,s,a,obj){
  if(spark>0&&!v.reduce){
   const first=a.trail?.[0]
   const [X,Y]=first?l.screen(first.x,first.y,(first.z??height)-s.p.z):[u,h]
-  glow(c,X,Y,size*(1.2+2*spark),'#ff923f',spark*.79)
+  glow(c,X,Y,size*(1.7+3.1*spark),'#ff923f',spark*.96)
   for(let j=0;j<6;j++){
    const k=dir+PI+(rand(j)-.5)*2.1,d=r*(1-spark)*(1.2+1.5*rand(j+1))
    const [U,V]=l.screen((first?.x??a.x)+cos(k)*d,(first?.y??a.y)+sin(k)*d,
@@ -354,7 +441,7 @@ function countermeasure(v,s,a,obj){
  const c=v.c,l=v.lens,z=l.scale,t=s.t,age=t-a.born
  const [x,y]=l.screen(a.x,a.y,(a.z??43)-s.p.z)
  if(!visible(v,x,y,92*z))return
- const r=max(3.2,5.4*z),hue=a.enemy?'#ff4351':'#ffae43'
+ const r=max(4.4,6.6*z),hue=a.enemy?'#ff4351':'#ffae43'
  const end=sat(min(a.life??1,1)*4)
  const flick=v.reduce?.93:.88+.12*sin(72*age)
  const k=flick*end
@@ -451,6 +538,7 @@ export function salvoArt(v,s,obj,point,dt){
  c.setTransform(v.dpr,0,0,v.dpr,0,0)
  for(const a of s.plumes||[])wake(v,s,a,styles[a.kind]||styles.dart)
  for(const a of s.missiles||[])wake(v,s,a,styles[a.kind]||styles.dart)
+ for(const a of s.missiles||[])ribbon(v,s,a)
  for(const a of s.missiles||[])rocket(v,s,a,obj)
  for(const a of s.decoys||[])countermeasure(v,s,a,obj)
  for(const a of s.comets||[])comet(v,s,a,obj)

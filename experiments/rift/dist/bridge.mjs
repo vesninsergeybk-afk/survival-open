@@ -1,6 +1,6 @@
 import {workshop,available} from './refit.mjs'
-import {aimPoint,profile} from './salvo.mjs'
-import {create,estuary,breach,rangeFlight,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
+import {aimPoint,profile,series} from './salvo.mjs'
+import {create,estuary,breach,rangeFlight,intercept,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
 import {busy as inMemory,scene,nano,anchor,omen,sceneText,withdraw,iva} from './wings.mjs'
 import {DeltaView,loaded,chart} from './delta-view.mjs'
 import {start,checkpoint} from './flight.mjs'
@@ -9,9 +9,9 @@ const $=id=>document.getElementById(id)
 const store=(k,v)=>{try{localStorage.setItem('survivor.rift.v1.'+k,v);return true}catch{return false}}
 const get=k=>{try{return localStorage.getItem('survivor.rift.v1.'+k)}catch{return null}}
 const flight=new URLSearchParams(globalThis.location?.search||'').get('flight')
-const storm=flight==='wildfire',range=flight==='salvo',clash=flight==='breach',trial=flight==='estuary'
-const orbitSlot=storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
-const slot=storm?'storm09':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
+const drill=flight==='intercept',storm=flight==='wildfire',range=flight==='salvo'||drill,clash=flight==='breach',trial=flight==='estuary'
+const orbitSlot=drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
+const slot=drill?'intercept091':storm?'storm09':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
@@ -36,6 +36,10 @@ function header(){
   text('story','Перед гротом вас ждёт дозор. «Ракеты» дают залп. Для удара по площади нажмите «Комета», затем укажите точку. Опоры и ловушки уже на борту.')
   text('go','Испытать оружие')
  }
+ if(drill){
+  text('story','Справа атакует дозор, слева идёт шагоход. Летите от ракет или включите импульс. Турель с ПВО перехватывает ракеты. Из круга обстрела уходите рывком.')
+  text('go','В бой')
+ }
  if(trial){
   text('story','На восточном берегу пульсирует странный свет. Летите к нему и нажмите «Слушать». У этого вылета своё сохранение.')
   text('go','Лететь в залив')
@@ -55,6 +59,9 @@ function header(){
 header()
 function record(){
  if(s.mode==='lost'||s.ending&&s.mode!=='won')return
+ if(saved&&!drill&&!get(slot+'.pre091')){
+  try{if(!JSON.parse(saved).ballistics91&&!store(slot+'.pre091',saved)){lastId=s.saveId;tell('Освободите место для копии вылета. Прежнее сохранение осталось на месте.');return}}catch{}
+ }
  if(saved&&slot!=='salvo08'&&!storm&&!get(slot+'.pre08')){
   try{if(JSON.parse(saved).insight==null&&!store(slot+'.pre08',saved)){lastId=s.saveId;tell('Не удалось сохранить копию. Освободите место для новой версии.');return}}catch{}
  }
@@ -95,7 +102,7 @@ async function launch(fresh=false){
  const btn=$('go');btn.disabled=true;text('go','Загрузка…')
  try{
   if(!await loaded)throw Error('art')
-  const data=!fresh&&saved?restore(saved):storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
+  const data=!fresh&&saved?restore(saved):drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
   if(data.mode==='won'){orbit();return}
   enter(data)
   if(fresh||!saved)record()
@@ -130,7 +137,7 @@ function guide(){
  el('p','На высоте можно пройти над перевалами и уйти от наземных пушек. Следите за розовыми метками перехватчиков. Для стыковки и добычи нужно снизиться.')
  el('p','Нажмите «Комета» или F, затем коснитесь поля. Удерживайте палец, чтобы поправить прицел, отпустите для выстрела. Пунктир показывает, где может оказаться противник. Повторное нажатие кнопки отменяет прицел.')
  el('p','Добудьте руду для опор. Над сушей нажмите «Осада» или G. Выберите «Залп», затем точку. Чтобы взлететь, снова нажмите кнопку посадки или отклоните джойстик. После удара по базе ждите перехватчиков.')
- el('p','Установленные ловушки срабатывают сами. Развернитесь кормой к ракете и дайте тягу. От тяжёлого удара по красному кругу уходите в сторону.')
+ el('p','После ремонта вы получаете две ловушки. Летите от ракет, чтобы сбросить их. Импульс сбивает ракеты в течение 0,72 с. Пока противник целится, жёлтая дуга показывает его направление. Красная указывает на летящую ракету. ПВО турели перехватывает управляемые ракеты. Из круга обстрела и сектора клешней уходите рывком. У шагохода крепкая лобовая броня. «Комета» пробивает её с любой стороны.')
  if(s?.hive?.gift)el('p','«Рой» или V — рассыпаться на части. Ведите стаю прямо на цель, держите огонь для плотной атаки. Ещё одно нажатие собирает корабль. Собранная масса усиливает Рой до конца превращения.')
  el('p','Камера за кормой поворачивает вслед за носом. Вперёд — тяга, в стороны — поворот. C меняет вид, R — высоту. Карта — M, ангар — U.')
  button(row(),'Понятно',resume,'main')
@@ -399,9 +406,9 @@ function hud(){
  $('tower').hidden=$('switch').hidden=!s.armed||other||swarm||h.rig
  $('boost').hidden=$('height').hidden=!s.fixed
  $('pulse').hidden=other||!s.fixed
- text('goal',task(s,touch))
+ text('goal',s.intercept&&t<29&&!h.rig?(s.pods.length?'Прикройтесь огнём турели':(touch?'Поставьте турель на суше':'Турель с ПВО · T на суше')):task(s,touch))
  if(h.rig&&h.stand===1&&!placing&&h.stage!=='lesson'&&h.stage!=='battle')text('goal','«Залп» → точка на местности')
- text('phase',other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
+ text('phase',s.intercept&&t<29?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
  text('hp',Math.ceil(Math.max(0,p.hp))+' / '+s.maxHp+'  ◇ '+Math.ceil(p.shield))
  $('power').classList.toggle('critical',p.hp<=s.maxHp*.32)
  $('power').classList.toggle('hit',s.hitLog?.at>t-.28)
@@ -420,16 +427,26 @@ function hud(){
  for(const [id,title,at] of [['boost','Рывок',s.dashAt],['pulse','Импульс',s.pulseAt],['tower','Турель',s.towerAt]])text(id,t<at?Math.ceil(at-t)+' с':title)
  $('rescue').hidden=!s.evac?.open&&!(s.entryScene>1.3&&s.entryScene<6.4&&!s.rescued)
  if(!$('rescue').hidden)text('rescue',s.ending?((touch?'':'Пробел · ')+'«Комета» · Прикрыть  '+(3.42-s.evac.age).toFixed(1)+' с'):(touch?'':'E · ')+'Спасти пилота · отдать щит на 17 с')
- const incoming=s.missiles.find(m=>m.enemy&&!m.miss&&!m.bait)
- const warning=s.warningAt>t||incoming
- const heat=s.mods[7].includes(0),cool=(p.flareAt||0)-t
- const guideShot=h.rig?'Ракеты · Снимайтесь с опор':(incoming?.kind||s.threat)==='hammer'?'Тяжёлая ракета · Смените курс':heat&&cool<=0?'Ракеты · Повернитесь кормой и дайте тягу':heat?'Ловушки через '+Math.ceil(cool)+' с · Рывок':'Ракеты · Рывок или импульс'
- text('cast',film?'':s.evac?(s.evac.help?'07 · Этот на мне!':'Спасено транспортов · '+(s.survivors||0)+'/3'):s.entryScene?(s.rescued?'07 · Я прикрою!':s.entryScene<6.4?'07 · Кто-нибудь, снимите эту тварь!':''):s.strike?'Залп через '+Math.max(0,s.strike.until-t).toFixed(1)+' с · '+(s.delivered[2]&&s.pulseAt<=t?'Импульс вернёт удар':'Смените высоту или курс'):warning?guideShot:s.capacitorAt>t-1?'Ловушки подзарядили щит':s.luredAt>t-1?'Ловушки увели ракету':omen(s)||(s.transmit>t?s.radio:s.suppressed>t?'Помехи · Щит не заряжается':''))
+ const volley=s.missiles.filter(m=>m.enemy&&!m.miss&&!m.bait)
+ const incoming=volley[0]
+ const paint=s.ships.find(a=>a.lock?.rocket||a.lock?.claw)
+ const kind=incoming?.kind||paint?.lock?.rocket||s.salvos.find(b=>b.enemy)?.kind
+ const total=volley.length+s.salvos.filter(b=>b.enemy).length
+ const cool=(p.flareAt||0)-t
+ text('flares',!s.fixed||swarm||other||film?'':h.rig?'Ловушки отключены':cool>0?'Ловушки · '+Math.ceil(cool)+' с':'Ловушки × '+(s.mods[7].includes(0)?5:2)+' · авто')
+ $('flares').classList.toggle('wait',cool>0||!!h.rig)
+ const danger=kind==='spire'?'ПВО':kind==='hive'?'Шагоход':'Ракеты'
+ const counter=s.pulseUntil>t?'Импульс активен':s.pulseAt<=t?'Импульс':cool<=0?'Летите от ракет':s.dashAt<=t?'Рывок':'За укрытие'
+ const cue=paint?.lock?.claw?'Клешни · Рывок в сторону':kind==='hammer'?'Обстрел · Выйдите из круга':h.rig?'Захват · Снимайтесь с опор':incoming?danger+' × '+total+' · '+counter:'Захват · '+danger+' × '+(series[kind]?.n||total)
+ const warning=!!(paint||incoming||total)
+ const feedback=s.stoppedAt>t-.72?s.stoppedBy+' · Перехват':s.luredAt>t-.72?'Ракета ушла на ловушку':s.plateAt>t-1?'Броня · Зайдите сбоку':''
+ const guideShot=warning?cue:feedback
+ text('cast',film?'':s.evac?(s.evac.help?'07 · Этот на мне!':'Спасено транспортов · '+(s.survivors||0)+'/3'):s.entryScene?(s.rescued?'07 · Я прикрою!':s.entryScene<6.4?'07 · Кто-нибудь, снимите эту тварь!':''):s.strike?'Залп через '+Math.max(0,s.strike.until-t).toFixed(1)+' с · '+(s.delivered[2]&&s.pulseAt<=t?'Импульс вернёт удар':'Смените высоту или курс'):guideShot?guideShot:s.capacitorAt>t-1?'Ловушки подзарядили щит':s.luredAt>t-1?'Ловушки увели ракету':omen(s)||(s.transmit>t?s.radio:s.suppressed>t?'Помехи · Щит не заряжается':''))
  const b=v.bombSight,log=s.hitLog
  const signal=b?(!b.inRange?'Вне дальности · '+b.range+' м':!b.ready&&(!b.rig||h.stand===1)?'Идёт перезарядка':(b.locked?'Отпустите для удара':'Укажите точку')+' · '+b.time.toFixed(1)+' с · R '+b.r+' м'):''
  const loss=log&&t-log.at<1.1?['Удар −'+log.n,log.shield?'Щит −'+log.shield:'',log.n>log.shield?'Корпус −'+(log.n-log.shield):''].filter(Boolean).join(' · '):''
  const change=s.gain&&s.gain.t>t-2.8?'Сплав +'+s.gain.n+' · В запасе '+s.ore+(countReady?' · Доступно улучшение':''):''
- text('toast',film||s.entryScene||s.evac?'':signal||loss?signal||loss:s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?(s.hive.gift&&!s.hive.cool&&s.carrying<0?'Рой или резак · ':'Резак · ')+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:change|| (t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):''))
+ text('toast',film||s.entryScene||s.evac?'':signal||loss||feedback?signal||loss||feedback:s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?(s.hive.gift&&!s.hive.cool&&s.carrying<0?'Рой или резак · ':'Резак · ')+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:change|| (t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):''))
 }
 function loop(now){
  requestAnimationFrame(loop)

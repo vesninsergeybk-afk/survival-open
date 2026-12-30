@@ -282,3 +282,6 @@ nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
  .details .pair{padding:5px}
  .details .learn{box-shadow:0 12px 0 #071722}
 }
+
+#flares:not(:empty){display:block;font-variant-numeric:tabular-nums;margin-top:4px;color:#ffdc91;white-space:nowrap;font-size:clamp(10px,1.3vw,12px)}
+#flares.wait{color:#bacad5}

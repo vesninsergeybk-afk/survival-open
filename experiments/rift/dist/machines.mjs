@@ -49,6 +49,28 @@ export function machine(h,type,id,near=0){
   h.box(.15,-.3,.21,.76,.062,.032,eye,1)
   return h.data
  }
+ if(type==='pincer'){
+  // Nine cached poses of a twin telescopic ram, in metres.
+  const k=id/8,reach=25+k*92
+  for(const i of [-1,1]){
+   const x=i*31
+   h.box(x,0,20,19,38,12,black,0,.81)
+   h.box(x,1,31,16,30,7,paint,0,.78)
+   for(let j=0;j<4;j++)h.box(x,10-5*j,38,10,2,1.3,iron)
+   for(let j=0;j<3;j++){
+    const y=12+j*(reach-12)/3
+    h.tube(x,0,27,-y-(reach-12)/3-2,-y,6-j,6-j,j===1?edge:iron,0,9)
+    h.tube(x,0,27,-y-2,-y,6.6-j,6.6-j,id?amber:brass,id?1:0,9)
+   }
+   const hook=[[22,1],[32,-10],[41,-5],[38,14],[30,28],[7+k*7,33],[18,21]]
+   const part=(points,z,d,col,m=0)=>h.plate(points.map(([u,v])=>[i*u,-reach-v]),z,d,col,.81,m)
+   part(hook,21,11,black);part(hook,31,5,paint)
+   part([[30,20],[30,28],[7+k*7,33],[20,23]],35,1.8,id>5?eye:amber,1)
+   h.box(x,-reach,36,9,10,3,edge,0,.72)
+   h.box(x,-reach,39,4,5,1.3,id?eye:paint,1)
+  }
+  return h.data
+ }
  if(type!=='corsair')return null
  const harrier=id===1,jammer=id===2,guard=id===3
  const light=harrier?violet:amber,shell=harrier?0x941b52:jammer?brass:guard?0x9b2821:paint

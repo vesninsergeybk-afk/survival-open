@@ -80,10 +80,14 @@ function incoming(kind,x,kit){
  }
  return [diverted.size,s.p.shield,s.p.hp]
 }
-test('A fleeing cold ship decoys both darts. Forward motion and coasting do not',()=>{
- assert.deepEqual(incoming('dart',-1,true),[2,30,100])
- for(const [x,kit] of [[1,true],[-1,false],[0,true]])assert.deepEqual(incoming('dart',x,kit),[0,6,100])
- assert.deepEqual(incoming('spire',0,true),[0,0,94])
+test('A moving stern presents two basic decoys or a full fan. A stationary ship takes the salvo',()=>{
+ assert.deepEqual(incoming('dart',-1,true),[4,30,100])
+ assert.deepEqual(incoming('dart',-1,false),[2,6,100])
+ assert.deepEqual(incoming('dart',0,true),[0,0,82])
+ assert.deepEqual(incoming('dart',1,true),[0,0,94])
+ assert.deepEqual(incoming('spire',0,true),[0,0,64])
+ assert.deepEqual(incoming('spire',-1,true),[5,19,100])
+ assert.deepEqual(incoming('hive',0,false),[0,0,70])
  assert.deepEqual(incoming('hammer',0,false),[0,0,98])
  assert.deepEqual(incoming('hammer',-1,true),[0,30,100])
 })
@@ -113,7 +117,12 @@ test('The automatic blaster alone loses an exposed duel against two guards',()=>
  const s=field()
  unit(s,'guard',412,3000);unit(s,'guard',292,3086)
  tick(s,1200);assert.equal(s.mode,'lost');assert.ok(s.t-17>5)
- const r=rangeFlight();tick(r,225);tick(r,180,{x:-1})
+ const r=rangeFlight();tick(r,225)
+ const source=r.ships.find(a=>a.lock?.rocket==='dart')
+ assert.ok(source)
+ const dir=Math.atan2(r.p.y-source.y,r.p.x-source.x)
+ tick(r,180,{x:Math.cos(dir),y:Math.sin(dir)})
+ assert.ok(r.luredAt)
  assert.ok(r.p.flareAt>r.t&&r.mode==='play')
 })
 test('Common kills no longer fund a full build',()=>{

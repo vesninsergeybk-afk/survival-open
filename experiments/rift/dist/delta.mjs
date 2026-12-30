@@ -21,9 +21,9 @@ export const powers=[
 export const paths=[
  ['Комета','Дальний пуск','Дальность 555 → 700 м. Радиус 106 → 146 м. В осаде ещё +20 м.','Близнецы','Второй взрыв через 0,19 с накрывает ближний край зоны. Урон 54, в осаде 86.','Криоядро','Взрыв примораживает на 2,6 с.','Каскад','Гибель цели вызывает ещё один взрыв.'],
  ['Резак','Фокус','Дальность 254 м. Режет щупальце вдвое быстрее.','Перелив','Срез щупальца или добыча чинит 22 корпуса.','Разряд','Луч бьёт до трёх соседних целей.','Бур','Двойной урон Пожирателю. Жилы дают ещё 2 сплава.'],
- ['Турели','Пара','Две установки вместо одной.','Перехват','Сбивают снаряды в радиусе 145 м.','Перекрёсток','Между турелями возникает режущий луч.','Сервис','Рядом с турелью восстанавливается корпус.'],
+ ['Турели','Пара','Две установки вместо одной. Каждая даёт очередь из трёх выстрелов, затем остывает 2,15 с.','Перехват','Снаряды до 145 м. Управляемые ракеты до 205 м, по одной каждые 0,32 с. Осадный удар проходит.','Перекрёсток','Между турелями возникает режущий луч.','Сервис','Рядом с турелью восстанавливается корпус.'],
  ['Корпус','Броня','+35 прочности и ремонт на 35.','Заслон','Щит держит ещё 35 урона.','Сброс','Рывок снимает захват ракет и оглушает врагов.','Второй шанс','Один аварийный перезапуск с 60 ед. корпуса.'],
- ['Рельса','Стабилизатор','Вдвое короче перезарядка.','Гарпун','Рельса останавливает цель на 1,4 с.','Шунт','Каждое попадание возвращает 6 ед. щита.','Гром','Рельса вызывает взрыв в точке попадания.']
+ ['Рельса','Стабилизатор','Вдвое короче перезарядка.','Гарпун','Рельса останавливает цель на 1,4 с.','Шунт','Первое попадание за выстрел возвращает 4 ед. щита.','Гром','Рельса вызывает взрыв в точке попадания.']
 ,...branches]
 export const cost=[4,7,7,12],points=[1,1,1,2]
 export function equip(s,rack){
@@ -68,6 +68,14 @@ export function restore(data){
  }
  addWings(s);s.net={};for(const a of s.ships)delete a._microSeenPackets
  s.latch=false
+ // Old checkpoints keep damage and destroyed units. Refit surviving outpost sentries once.
+ if(!s.ballistics91){
+  for(const a of s.ships)if(a.type==='walker'&&!a.heavy&&a.hp>0&&
+   (ruins.some(o=>a.homeX===o.x-150&&a.homeY===o.y+105)||a.homeY===zones[2].y+70&&abs(a.homeX-zones[2].x)===260)){
+   const hp=Math.ceil(164*a.hp/a.max);Object.assign(a,armour(),{hp})
+  }
+  s.ballistics91=true
+ }
  if(typeof s.hive.primed!=='object')s.hive.primed=false
  return s
 }
@@ -77,9 +85,10 @@ export function unit(s,type,x,y,extra={}){
  const a={type,id,serial:id,x,y,hp,max:hp,r,z,dir:PI/2,vx:0,vy:0,homeX:x,homeY:y,fire:s.t+.8+rand(s),stun:0,next:0,...extra}
  s.ships.push(a);return a
 }
+const armour=()=>({heavy:true,max:164,hp:164,r:33})
 export function create(seed=731){
  const p={x:0,y:3000,vx:0,vy:0,r:16,dir:-2.3,z:43,hp:38,shield:0,inv:2,dash:0,charge:100}
- const s={rev:5,delta:true,seed,t:0,mode:'play',p,maxHp:100,maxShield:30,land:true,wx:4100,wy:3400,kit:-1,net:{},events:[],ships:[],serial:0,
+ const s={rev:5,ballistics91:true,delta:true,seed,t:0,mode:'play',p,maxHp:100,maxShield:30,land:true,wx:4100,wy:3400,kit:-1,net:{},events:[],ships:[],serial:0,
  waves:[],nextWake:0,scars:[],falls:[],pods:[],friends:[],rocks:[],blocks:[],shots:[],links:[],trails:[],trees:[],drops:[],flocks:[],rain:0,high:false,lift:0,
  fixed:false,armed:false,ore:0,kills:0,way:0,carrying:-1,delivered:[false,false,false],cells:zones.map((o,i)=>({...o,i,free:false})),found:[],mods:paths.map(()=>[]),weapon:'rail',
  saveId:0,radioAt:0,transmit:0,lastHit:-20,nextFire:0,nextAuto:0,nextWave:0,nextCut:0,nextSmoke:0,dashAt:0,pulseAt:0,towerAt:0,routeTime:0,entry:0,cut:0,grip:0,spent:false,
@@ -100,13 +109,13 @@ export function create(seed=731){
    unit(s,'bird',o.x+r*cos(a),o.y+r*sin(a),{dir:a+1.57,sector:1,z:j%5?43:134,phase:a,flock:j%3,roost:true})
   }
   if(i===2){
-   for(let j=0;j<2;j++)unit(s,'walker',o.x+260*(j?1:-1),o.y+70)
+   for(let j=0;j<2;j++)unit(s,'walker',o.x+260*(j?1:-1),o.y+70,armour())
    unit(s,'carrier',o.x-850,o.y-285)
    for(let j=0;j<5;j++)unit(s,j===0?'jammer':j%2?'interceptor':'flank',o.x-850+j*69,o.y-202,{escort:j+1})
   }
  }
  for(const [j,o] of ruins.entries()){
-  for(let k=0;k<j%3+1;k++)unit(s,'walker',o.x-150+150*k,o.y+105)
+  for(let k=0;k<j%3+1;k++)unit(s,'walker',o.x-150+150*k,o.y+105,k===0?armour():{})
  }
  for(const [x,y] of [[-1305,1640],[40,1290],[915,826],[1600,352],[-2250,85],[-2220,-1120],[680,-1610],[2390,980],[-515,1040],[1010,2620],[-2390,2140],[2670,-2310],[-2190,-2200],[-1030,-1880],[1030,-2250],[2640,1520],[1560,-630]]){
   if(shore(x,y)>30&&!rockAt(x,y,0))s.rocks.push({x,y,r:34,idx:s.rocks.length%8,gold:true,cut:0})
@@ -141,6 +150,18 @@ export function rangeFlight(){
  return s
 }
 // A separate save for entering the river fight as the storm passes.
+export function intercept(){
+ const s=rangeFlight()
+ s.silence=s.t+10
+ s.intercept=true
+ s.mods[2]=[0,1]
+ const guard=s.ships.find(a=>a.type==='guard'&&a.x===2220)
+ guard.fire=s.t+1.35
+ unit(s,'walker',1250,560,{...armour(),fire:s.t+4})
+ unit(s,'gun',2010,10,{aa:true,fire:s.t+2})
+ say(s,'Летите от ракет или включите импульс.',2.1)
+ return s
+}
 export function wildfire(){
  const s=rangeFlight()
  Object.assign(s.p,{x:1937,y:494,dir:-.45})
@@ -382,7 +403,7 @@ function impact(s,a,n,by,source,blocked=false){
    a.vx-=cos(angle)*impulse;a.vy-=sin(angle)*impulse
    if(strong&&n>=12){
     a.recover=t+(a.type==='bird'?.24:.15)
-    if(a.lock){a.lock=null;a.fire=max(a.fire,t+.53)}
+    if(a.lock&&(by==='comet'||a.stun>t||(!a.heavy&&(!a.lock.rocket||a.cracked)))){a.lock=null;a.fire=max(a.fire,t+.53)}
    }
    if(a.type==='bird'&&strong)a.breakAway=t+.69
   }
@@ -401,6 +422,12 @@ export function damage(s,a,n,by='auto',source=s.p){
   }
   if(by==='comet'){a.exposed=true;a.stun=s.t+.68}
  }
+ // Front plates absorb rail slugs until a breach. A flank shot or
+ // the Comet bypasses the armour. The starter sentries have no plates.
+ if(a.heavy&&!a.cracked&&by==='rail'&&cos(dir(a,source)-a.dir)>.5){
+  n=Math.ceil(n*.46)
+  s.plateAt=s.t
+ }
  if(by==='comet'&&has(s,0,2)){a.stun=s.t+2.6;a.frozen=a.stun}
  if(by==='rocket'&&a.frozen>s.t&&has(s,7,2)){
   a.frozen=0;a.stun=s.t
@@ -415,7 +442,7 @@ export function damage(s,a,n,by='auto',source=s.p){
   fx(s,'collect',s.p,cyan,3);say(s,'Гарпун ускорил заряд «Кометы»',1.4)
  }
  if(by==='rail'&&has(s,4,1))a.stun=max(a.stun,s.t+1.4)
- if(by==='rail'&&has(s,4,2))s.p.shield=min(s.maxShield,s.p.shield+6)
+ if(by==='rail'&&has(s,4,2)&&s.shuntAt!==s.t&&!(s.suppressed>s.t)){s.shuntAt=s.t;s.p.shield=min(s.maxShield,s.p.shield+4)}
  impact(s,a,n,by,source)
  a.hp-=n;a.flash=s.t+.063
  if(a.hp>0)return
@@ -534,6 +561,7 @@ function hostiles(s,dt){
  }
  s.routeTime+=t<s.convStopped?0:dt
  for(const a of s.ships){
+  if(a.stun>t&&a.lock){a.lock=null;a.fire=max(a.fire,a.stun+.24)}
   if(a.hp<=0||a.stun>t||a.caught||a.roost)continue
   if(a.recover>t){
    a.x+=a.vx*dt;a.y+=a.vy*dt;a.vx*=1-dt*4;a.vy*=1-dt*4;constrain(a);continue
@@ -554,7 +582,8 @@ function hostiles(s,dt){
   }
   if(!a.raid&&!a.escort&&d>1110)continue
   const high=p.z>95
-  const sees=d<(a.breacher&&s.hive.rig?1430:walker?454:gun?690:type==='scout'?660:high?680:504)&&(!walker||!high)&&visible(a,p)
+  const heavy=walker&&a.heavy&&s.fixed
+  const sees=d<(a.breacher&&s.hive.rig?1430:heavy?690:walker?454:gun?730:type==='scout'?660:high?744:648)&&(!walker||!high)&&visible(a,p)
   if(sees){
    a.microIntel={x:p.x,y:p.y,z:p.z,vx:p.vx,vy:p.vy,at:t}
    if(!walker&&t>a.next&&!(a.muted>t)){
@@ -566,7 +595,7 @@ function hostiles(s,dt){
   const memory=a.microIntel&&t-a.microIntel.at<(a.type==='scout'?8:4.5)?a.microIntel:null
   const pod=near(a,s.pods.filter(b=>b.hp>0&&visible(a,b)),410)
   let aim=pod&&(!sees||type==='jammer'||dist(a,pod)<d*.72)?pod:sees?p:null
-  if(!gun){
+  if(!gun&&!(heavy&&a.lock)){
    let target=aim||memory,speed=walker?86:151,offset=0
    if(!target&&a.raid){
     // Evidence expires. A patrol can follow exhaust but never a live reference.
@@ -583,13 +612,19 @@ function hostiles(s,dt){
    if(aim||memory){
     if(!walker){
      const an=dir(target,a)+(a.side||1)*(type==='flank'?1.18:.45)
-     const r=type==='jammer'?320:type==='flank'?196:245
+     const r=type==='jammer'?320:type==='flank'?196:type==='guard'&&a.lock?.rocket?420:245
      x+=r*cos(an);y+=r*sin(an)
      if(type==='flank'){x+=(target.vx||0)*.62;y+=(target.vy||0)*.62}
     }
-    speed=walker?92:type==='flank'?240:184
+    speed=heavy?71:walker?92:type==='flank'?240:184
    }
    if(!walker||aim||memory){
+    // Pilots hear their own strike call. Stun or redirect the strike to trap them.
+    const impact=s.strike
+    if(!walker&&impact&&!impact.back&&impact.until-t<1.6&&abs(impact.z-a.z)<60&&dist(a,impact)<259){
+     const out=dir(impact,a)+(a.side||1)*.34
+     x=impact.x+345*cos(out);y=impact.y+345*sin(out);speed=268
+    }
     const an=atan2(y-a.y,x-a.x)
     if(rockAt(a.x+72*cos(an),a.y+72*sin(an),a.z)){
      x=a.x+101*cos(an+1.3);y=a.y+101*sin(an+1.3)
@@ -599,25 +634,50 @@ function hostiles(s,dt){
    }
   }
   if(a.breacher&&!s.hive.rig)aim=null
-  if(aim)a.dir=dir(a,aim)
+  if(aim&&!a.lock?.claw)a.dir=dir(a,aim)
   if(aim===p&&((walker||gun&&!aa)&&high||aa&&!high))aim=null
   if(aim&&type==='jammer'&&d<325)s.suppressed=max(s.suppressed||0,t+.8)
+  if(heavy){
+   if(aim===s.p&&d<125&&!a.lock&&!(a.jawAt>t)&&!nano(s.hive)){
+    a.lock={claw:true,x:p.x,y:p.y,z:p.z,end:t+.53}
+    a.jawAt=t+3.4;fx(s,'servo',a)
+   }
+   if(a.lock){a.vx=0;a.vy=0}
+  }
   if(a.lock){
+   if(a.lock.rocket&&a.lock.rocket!=='hammer'){
+    if(p!==s.p||!visible(a,p)||d>=850||(aa?!high:(walker||gun)&&high)||nano(s.hive)){
+     a.lock=null;a.fire=t+1.25;continue
+    }
+    Object.assign(a.lock,{x:p.x,y:p.y,z:p.z})
+   }
    if(t<a.lock.end)continue
    const b=a.lock;a.lock=null;a.recoil=t
+   if(b.claw){
+    a.snapAt=t;fx(s,'cannon',a)
+    if(aim===s.p&&d<146&&abs(turn(dir(a,p)-a.dir))<.84&&!nano(s.hive))
+     hurt(s,42,{kind:'claw',vx:cos(a.dir),vy:sin(a.dir)})
+    a.fire=t+1.15;continue
+   }
    if(b.rocket){
-    if(aim===s.p&&d<828)salvo(s,a,b.rocket,s.p)
+    const tracks=p===s.p&&d<850&&visible(a,p)&&(aa?high:!(walker||gun)||!high)
+    if(tracks&&(!nano(s.hive)||b.rocket==='hammer'))salvo(s,a,b.rocket,b.fixedPoint?{...b,vx:0,vy:0}:s.p)
     a.fire=t+3.95+rand(s)*.86;a.firedRack=t;continue
    }
    const u=dir(a,b),v=a.breacher?451:gun?412:walker?229:333
    s.shots.push({x:a.x,y:a.y,z:b.z,vx:v*cos(u),vy:v*sin(u),life:2.5,hurt:a.breacher?31:gun?26:walker?12:18,aa,src:a.id})
    a.fire=t+(walker?1.95:gun?1.42:1.55)+rand(s)*.58
    if(d<715)fx(s,'enemy',a)
-  }else if(aim&&t>a.fire&&dist(a,aim)<(a.breacher?660:gun?670:walker?230:443)){
+  }else if(aim&&t>a.fire&&dist(a,aim)<(a.breacher?660:gun?700:heavy?650:walker?230:aa?710:600)){
    const lead=walker?.61:gun?1.27:1.04
-   const rocket=aim===s.p&&s.fixed&&(!nano(s.hive)||gun&&!aa)&&!(a.firedRack>t-7)&&(aa?'spire':gun?'hammer':type==='guard'||type==='flank'||a.breacher?'dart':null)
+   const siege=heavy&&s.still>1.3&&d>142
+   const rocket=aim===s.p&&s.fixed&&(!nano(s.hive)||gun&&!aa)&&!(s.nextLock>t)&&!(a.firedRack>t-(heavy?5.8:7))&&
+    (aa?'spire':gun||siege?'hammer':heavy?'hive':type==='guard'||type==='flank'||a.breacher?'dart':null)
+   if(rocket)s.nextLock=t+1.67
+   if(heavy&&!rocket&&d>320){a.fire=t+.2;continue}
    if(rocket&&!(s.warningAt>t)){s.warningAt=t+1.6;s.threat=rocket;fx(s,'alert',p)}
-   a.lock={rocket,x:aim.x+(aim.vx||0)*lead,y:aim.y+(aim.vy||0)*lead,z:aim.z,end:t+(rocket?.94:walker?.74:gun?.72:.50)}
+   const drift=rocket?0:lead
+   a.lock={rocket,fixedPoint:!!(siege&&rocket==='hammer'),x:aim.x+(aim.vx||0)*drift,y:aim.y+(aim.vy||0)*drift,z:aim.z,end:t+(rocket?(siege?1.18:.98):walker?.74:gun?.72:.50)}
   }
  }
 }
@@ -711,7 +771,13 @@ function turret(s,i,dt){
   if(has(s,2,1))for(const b of s.shots)if(b.hurt&&dist(a,b)<145)b.life=0
   if(t<a.fire)continue
   const b=near(a,s.ships.filter(e=>e.hp>0&&!e.roost&&e.z<91&&dist(e,a)<406&&visible(a,e)&&!e.caught),406)
-  if(b){a.dir=dir(a,b);a.fire=t+.27;damage(s,b,18,'turret',a);ray(s,a,b,'#72ffc7')}
+  if(b){
+   // Three rounds then cool. The point-defence circuit remains on line.
+   a.dir=dir(a,b)
+   a.burst=((a.burst||0)+1)%3
+   a.fire=t+(a.burst?.22:2.15)
+   damage(s,b,11,'turret',a);ray(s,a,b,'#72ffc7')
+  }
  }
  s.pods=s.pods.filter(o=>o.hp>0)
  if(s.ally){
@@ -796,7 +862,7 @@ function hands(s,i,dt){
 function pilot(s,i,dt){
  const p=s.p,t=s.t
  p.inv=max(0,p.inv-dt);p.dash=max(0,p.dash-dt)
- if(s.fixed&&t-s.lastHit>6.5&&!(s.suppressed>t))p.shield=min(s.maxShield,p.shield+dt*(s.found.includes(2)?10:5))
+ if(s.fixed&&t-s.lastHit>8.5&&!(s.suppressed>t))p.shield=min(s.maxShield,p.shield+dt*(s.found.includes(2)?7:3.6))
  if(i.dash&&s.fixed)s.latch=false
  hands(s,i,dt)
  if(s.grip||s.ending||s.entryScene||scene(s.hive))return
@@ -843,8 +909,7 @@ function pilot(s,i,dt){
   if(s.trails.length>38)s.trails.shift()
  }
  if(i.pulse&&s.fixed&&t>s.pulseAt){
-  s.pulseAt=t+10
-  for(const m of s.missiles)if(m.enemy&&dist(m,p)<292){m.miss=true;m.dir+=1.36;fx(s,'parry',m)}
+  s.pulseAt=t+9;s.pulseUntil=t+.72
   fx(s,'pulse',p)
   if(s.strike&&(dist(p,s.strike)<292||s.delivered[2])){
    const a=s.delivered[2]&&s.ships.find(a=>a.id===s.strike.sender&&a.hp>0)
@@ -1014,6 +1079,7 @@ export function step(s,i={},dt=1/60){
  if(s.ambush&&s.nextWave<=s.t){
   s.ambush=false;s.nextWave=s.t+31;beginWave(s,pad,4+count(s),2)
  }
+ s.still=hypot(s.p.vx,s.p.vy)<55?(s.still||0)+dt:0
  predator(s,dt);hostiles(s,dt);ballistics(s,dt)
  if(s.strike&&s.t>=s.strike.until){
   const b=s.strike;s.strike=null;s.lastStrike={...b,t:s.t}

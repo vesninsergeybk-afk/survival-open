@@ -182,3 +182,23 @@ test('River crossing keeps both checkpoints and the quality switch does not adva
  now=performance.now();tick(72);assert.ok(!s.wrecks.length)
  assert.deepEqual(['delta05','salvo08'].map(k=>storage.get(root+k)),before)
 })
+
+test('Missile drill on touch keeps campaign saves untouched and permits a pulse while steering',async()=>{
+ globalThis.location={search:'?flight=intercept'}
+ const prefix='survivor.rift.v1.',other=['delta05','salvo08','storm09']
+ const before=other.map(k=>storage.get(prefix+k))
+ await import('./dist/bridge.mjs?interceptTouch')
+ assert.equal(id('go').textContent,'В бой')
+ await id('go').onclick();now=performance.now()
+ const s=globalThis.current
+ assert.ok(s.intercept&&s.rack&&s.mods[2].includes(1))
+ assert.match(id('flares').textContent,/× 5/)
+ assert.ok(JSON.parse(storage.get(prefix+'intercept091')).intercept)
+ tick(90)
+ assert.match(id('cast').textContent,/Захват/)
+ press('joy',81,771,281)
+ press('pulse',82);events.pointerup({pointerId:82});tick(7)
+ assert.ok(s.pulseUntil>s.t&&s.p.vy<0)
+ events.pointerup({pointerId:81})
+ assert.deepEqual(other.map(k=>storage.get(prefix+k)),before)
+})

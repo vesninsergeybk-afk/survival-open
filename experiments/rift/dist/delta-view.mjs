@@ -4,7 +4,7 @@ import {leviathan} from './abyss.mjs'
 import {decorate,drawTree} from './biomes.mjs'
 import {Pyro,painted,shadow,terrain,scar,grade,reaction} from './pyro.mjs'
 import {rackTarget} from './salvo.mjs'
-import {salvoArt} from './salvo-art.mjs'
+import {salvoArt,threat} from './salvo-art.mjs'
 import {guardian,otherSide,phenomenon} from './chorus.mjs'
 import {iva,scene,busy,nano,anchor} from './wings.mjs'
 import {View,ready,art,line,disk,ring,light,label} from './view.mjs'
@@ -216,7 +216,14 @@ export class DeltaView extends View{
   for(const a of [...s.ships,...s.friends])if(!a.roost&&inView(a)){
    const {body,turn,roll,pitch,flash:F}=reaction(this,s,a,point),kind=a.type
    const tint=a.stun>t?[.46,1.4,1.9]:a.escort?[1.38,.8,.58]:undefined
-   if(kind==='walker')obj('walker:'+(hypot(a.vx,a.vy)>9?floor(t*10+a.id)%8:0)+lod,body,35,0,turn,roll*.37,pitch*.68,F,tint)
+   if(kind==='walker'){
+    obj('walker:'+(hypot(a.vx,a.vy)>9?floor(t*10+a.id)%8:0)+lod,body,a.heavy?44:35,0,turn,roll*.37,pitch*.68,F,tint)
+    if(a.heavy){
+     const dt=t-(a.snapAt??-1),charge=a.lock?.claw?1-sat((a.lock.end-t)/.53):0
+     const extension=dt<.42?sat((.42-dt)/.31):.27*charge+.73*sat((charge-.77)/.23)
+     obj('pincer:'+Math.round(extension*8),body,1,0,turn,0,0,F,tint)
+    }
+   }
    else if(kind==='core')obj('citadel',a,111,0,0,0,0,F)
    else if(kind==='gun')obj('emplacement:2'+lod,body,a.relay?48:36,21,turn,0,pitch*.26,F,a.relay?[.69,1.5,2]:tint)
    else if(kind==='bird'||a.bird)obj('raptor:'+floor(t*17+(a.id||0))%8+lod,body,a.bird?28:23,a.z+8*sin(t*3+(a.id||0)),turn,roll+.33*sin(t*3+(a.id||0)),pitch,F,a.bird?[.35,2.4,2]:tint)
@@ -242,7 +249,16 @@ export class DeltaView extends View{
     ring(c,x,y,a.r+5/z,a.z>95?'#ff8de1':'#ffb38b',1.7/z,.26,t*.38)
     if(a.z>95){line(c,x-4/z,y-28/z,x,y-35/z,'#ffa1ed',2/z);line(c,x,y-35/z,x+4/z,y-28/z,'#ffa1ed',2/z)}
    }
-   if(a.lock){c.setLineDash([7/z,6/z]);beam(a,a.lock,'#ff553fcc',1.8);c.setLineDash([]);ring(c,...point(a.lock),23+24*sat(a.lock.end-t),red,2/z)}
+   if(a.lock?.claw){
+    const [cx,cy]=point(a,s.p.z),k=1-sat((a.lock.end-t)/.53)
+    c.beginPath();c.moveTo(cx,cy);c.arc(cx,cy,146,a.dir-.84,a.dir+.84);c.closePath()
+    c.fillStyle='#ff4b2639';c.fill();c.strokeStyle='#ff9f3c';c.lineWidth=2/z;c.stroke()
+    c.beginPath();c.arc(cx,cy,146*k,a.dir-.84,a.dir+.84);c.strokeStyle='#fff0c7';c.lineWidth=3/z;c.stroke()
+   }else if(a.lock?.fixedPoint){
+    const q=point(a.lock)
+    disk(c,...q,108,'#ff440b36');ring(c,...q,108,'#ff713a',2/z)
+    ring(c,...q,108*sat((a.lock.end-t)/1.18),'#ffdfaa',1.8/z)
+   }else if(a.lock){c.setLineDash([7/z,6/z]);beam(a,a.lock,'#ff553fcc',1.8);c.setLineDash([]);ring(c,...point(a.lock),23+24*sat(a.lock.end-t),red,2/z)}
   }
   for(const ev of s.net.radioEvents||[])if(inView(ev.from)){
    const k=sat((t-ev.at)*1.75),a=ev.from,b=ev.to
@@ -317,26 +333,10 @@ export class DeltaView extends View{
     if(age<0||age>.76)continue
     const [x,y]=l.screen(hit.x,hit.y,hit.z-H)
     c.globalAlpha=sat((.76-age)*4)
-    label(c,x,y-28-21*age,'−'+Math.round(hit.n),hit.method==='comet'?'#86f4ff':'#ffe6ad',v.h<480?11:14)
+    label(c,x,y-28-21*age,'−'+Math.round(hit.n),hit.method==='comet'?'#86f4ff':'#ffe6ad',this.h<480?11:14)
     c.globalAlpha=1
    }
-   // A narrow threat marker works even if the launcher is off screen.
-   const threat=s.missiles.filter(m=>m.enemy&&!m.bait&&!m.miss&&!m.mark).sort((a,b)=>dist(p,a)-dist(p,b))[0]
-   if(threat){
-    const [x,y]=l.screen(p.x,p.y),[X,Y]=l.screen(threat.x,threat.y,threat.z-p.z)
-    const u=atan2(Y-y,X-x),r=clamp(v.h*.106,36,64)
-    const ready=s.mods[7].includes(0)&&!(p.flareAt>t)&&!anchor(hq)&&!s.grip
-    const arc=(a,b)=>[x+cos(u+a)*b,y+sin(u+a)*b]
-    c.save()
-    c.lineCap='round'
-    for(const j of [-1,1])line(c,...arc(j*.15,r-8),...arc(0,r+4),'#ff6549',3)
-    if(ready){
-     const side=cos(p.dir-atan2(p.y-threat.y,p.x-threat.x))>.65
-     line(c,...arc(PI,r-6),...arc(PI,r+9),side?'#80ffb0':'#faf4b3',3)
-     for(const j of [-1,1])line(c,...arc(PI+j*.11,r+3),...arc(PI,r+9),side?'#80ffb0':'#faf4b3',2)
-    }
-    c.restore()
-   }
+   if(!mirrored)threat(this,s)
    this.markers=[]
    const o=target(s),[x,y]=point(o)
    this.marker(s,{...o,x,y,metres:dist(p,o),color:gold,r:o.r||55})

@@ -58,9 +58,10 @@ function arc(s,b,dt,api){
 }
 // Each family trades arcing launch, lateral agility, fuel and blast size.
 export const series={
- lance:{n:6,step:.122,speed:895,bend:4.7,life:1.75,hit:26,r:66},
- dart:{n:2,step:.18,speed:676,bend:3.25,life:1.55,hit:12,r:50},
- spire:{n:3,step:.165,speed:842,bend:3.9,life:1.91,hit:12,r:66},
+ lance:{n:6,step:.122,speed:1040,bend:5.7,life:1.75,hit:26,r:66},
+ dart:{n:4,step:.134,speed:935,bend:6.7,life:1.65,hit:12,r:50},
+ spire:{n:6,step:.128,speed:1080,bend:7.6,life:1.82,hit:11,r:66},
+ hive:{n:5,step:.14,speed:872,bend:6.1,life:1.97,hit:12,r:59},
  hammer:{n:1,step:.1,speed:587,bend:1.25,life:2.1,hit:32,r:108}
 }
 export function salvo(s,source,kind,target){
@@ -102,12 +103,14 @@ function seek(s,b){
 function launch(s,b,api){
  const a=b.enemy?s.ships.find(a=>a.id===b.src&&a.hp>0&&!a.caught&&a.stun<=s.t):s.p
  if(!a||!b.enemy&&(s.hive.left>0||s.hive.stand||!s.rack||s.grip))return
- const target=seek(s,b)||b,u=A(a,target),lateral=b.enemy?9:15
+ const target=seek(s,b)||b,u=A(a,target),lateral=b.enemy?(a.heavy?24:14):18
  const x=a.x-sin(u)*b.side*lateral,y=a.y+cos(u)*b.side*lateral
- const dir=u+b.side*(b.mark?.05:min(.61,D(a,target)*.0011)*(.56+(b.j%3)*.22))
+ const dir=u+b.side*(b.mark?.05:min(.83,D(a,target)*.0015)*(.72+(b.j%3)*.14))
  const m={...b,id:++s.projectileId,tx:target.x,ty:target.y,tz:target.z,x,y,z:a.z+6,dir,age:0,vx:0,vy:0,vz:0,trail:[]}
  s.missiles.push(m)
  if(!b.enemy)s.launchAt=s.t
+ else a.recoil=s.t
+ if(!b.j)api.fx(s,'cannon',m,'#ffc075',0)
  api.fx(s,'ripple',m,'#ffc075',0)
 }
 function trace(s,b){
@@ -117,15 +120,16 @@ function trace(s,b){
 }
 function counter(s,a,m,api){
  const u=A(m,a),d=D(a,m),player=m.enemy
- if(d>440||d<55||m.mark||m.bait||m.miss)return
- if(player?!has(s,7,0)||s.hive.stand||s.grip:!['guard','interceptor','flank'].includes(a.type))return
+ if(d>500||d<39||m.mark||m.bait||m.miss)return
+ if(player?!s.fixed||s.hive.stand||s.grip:!['guard','interceptor','flank'].includes(a.type))return
  if(!player&&(a.stun>s.t||a.caught))return
  if(!player&&!(a.flareAt>s.t)){
   a.evade=s.t+.41;a.away=u+m.side*.29
  }
  if(a.flareAt>s.t||cos(a.dir-u)<.65||hypot(a.vx,a.vy)<55)return
- a.flareAt=s.t+(player?6.6:10)
- for(let j=-2;j<=2;j++){
+ const basic=player&&!has(s,7,0)
+ a.flareAt=s.t+(player?(basic?11:6.6):10)
+ for(let j=basic?-.5:-2;j<=(basic?.5:2);j++){
   const v=a.dir+PI+j*.39
   s.decoys.push({id:++s.projectileId,enemy:!player,x:a.x-17*cos(a.dir),y:a.y-17*sin(a.dir),z:a.z,
    vx:234*cos(v)+a.vx*.12,vy:234*sin(v)+a.vy*.12,vz:64-42*abs(j),born:s.t,life:1.07,trail:[]})
@@ -206,8 +210,18 @@ function impact(s,m,f,api){
 function flight(s,m,dt,api){
  const f=series[m.kind],p=s.p
  m.age+=dt
- if(m.enemy&&(s.hive.screen&&s.hive.left>0&&D(p,m)<119||has(s,2,1)&&s.pods.some(a=>a.hp>0&&D(a,m)<145))){
-  api.fx(s,'parry',m);return false
+ if(m.enemy&&!m.miss&&!m.bait){
+  const pulse=s.pulseUntil>s.t&&D(p,m)<312
+  const screenOn=s.hive.screen&&s.hive.left>0&&D(p,m)<119
+  // A finite point-defence cycle leaves gaps in a dense salvo.
+  const pod=!pulse&&!screenOn&&!m.mark&&has(s,2,1)&&s.pods.find(a=>a.hp>0&&!(a.interceptAt>s.t)&&D(a,m)<205)
+  if(pulse||screenOn||pod){
+   if(pod)pod.interceptAt=s.t+.32
+   const from=pod||p
+   s.links.push({x:from.x,y:from.y,z:from.z+8,x2:m.x,y2:m.y,z2:m.z,life:.115,col:'#71ffea'})
+   s.stoppedAt=s.t;s.stoppedBy=pod?'ПВО':screenOn?'Рой':'Импульс'
+   api.fx(s,'parry',m);return false
+  }
  }
  if(m.enemy&&s.hive.left>0&&!m.mark&&!m.bait)m.miss=true
  let a=seek(s,m)
@@ -219,10 +233,16 @@ function flight(s,m,dt,api){
  if(a){m.tx=a.x;m.ty=a.y;m.tz=a.z}
  const goal={x:m.tx,y:m.ty,z:m.tz},d=D(m,goal),err=turn(A(m,goal)-m.dir)
  if(m.age>.14&&abs(err)>1.65&&d>36)m.miss=true
- if(!m.miss)m.dir+=clip(err,f.bend*dt)
+ // Give each pair its own exit lane. Seek a short way ahead, then converge.
+ const guided=m.enemy&&!m.mark&&!m.bait&&a===p
+ const dtLead=guided?min(.23,d/f.speed*.68):0
+ const bearing=guided?atan2(p.y+p.vy*dtLead-m.y,p.x+p.vx*dtLead-m.x):A(m,goal)
+ const fan=m.mark||m.bait?0:m.side*.39*max(0,1-m.age/.21)*min(1,d/245)
+ if(!m.miss)m.dir+=clip(turn(bearing+fan-m.dir),f.bend*dt)
  const speed=f.speed*min(1,.32+3.55*m.age)
  m.vx=speed*cos(m.dir);m.vy=speed*sin(m.dir)
  m.vz=clip((m.tz-m.z)*speed/max(24,d),406)+(m.age<.14?(m.kind==='spire'?308:118):0)
+ const ox=m.x,oy=m.y,oz=m.z
  m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt
  trace(s,m)
  if(api.rockAt(m.x,m.y,m.z)){api.blast(s,m);return false}
@@ -230,7 +250,11 @@ function flight(s,m,dt,api){
   impact(s,m,f,api);return false
  }
  if(m.age>f.life){api.fx(s,'spark',m);return false}
- if(!m.miss&&hypot(D(m,goal),m.z-goal.z)<(m.bait?21:(a?.r||14)+9)){
+ // The closest point on the frame segment prevents high-speed tunnelling.
+ const dx=m.x-ox,dy=m.y-oy,dz=m.z-oz
+ const k=max(0,min(1,((goal.x-ox)*dx+(goal.y-oy)*dy+(goal.z-oz)*dz)/(dx*dx+dy*dy+dz*dz||1)))
+ if(!m.miss&&hypot(ox+dx*k-goal.x,oy+dy*k-goal.y,oz+dz*k-goal.z)<(m.bait?21:(a?.r||14)+9)){
+  m.x=ox+dx*k;m.y=oy+dy*k;m.z=oz+dz*k
   impact(s,m,f,api);return false
  }
  return true
