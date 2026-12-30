@@ -160,7 +160,7 @@ function wake(v,s,o,F){
  if(!trail?.length)return
  const c=v.c,l=v.lens,z=l.scale,t=s.t,eco=v.eco||v.reduce
  const size=F.smoke,split=o.enemy?1:-1
- const list=smokeTiles()
+ const list=smokeTiles(),[pilotX,pilotY]=l.screen(s.p.x,s.p.y,0)
  const step=eco?.032:.015
  const old=trail[0].t,start=max(old,t-1.65),end=trail[trail.length-1].t
  if(!Number.isFinite(start)||!Number.isFinite(end))return
@@ -180,14 +180,16 @@ function wake(v,s,o,F){
   const wave=sin(at*27+age*7+split*1.94),wobble=wave*(2.5+14*k)*size*sqrt(k)
   const skew=(n-.5)*(2+21*k)*size
   const lift=age*(6+10*k+6*d)
-  const wind=age*(19+8*(s.rain||0)+sin(at*2.52)*3)
+  const wind=age*(17-42*(s.rain||0)+sin(at*2.52)*3)
   const X=mix(a.x,b.x,u)+wind-(wobble+skew)*dy/len
   const Y=mix(a.y,b.y,u)+wind*.38+(wobble+skew)*dx/len
   const H=mix(a.z??43,b.z??43,u)+lift
   const [x,y]=l.screen(X,Y,H-s.p.z)
   const r=max(3.9,z*(9.5+24*sqrt(k)+9*k)*size*(.84+.39*d))*(eco?1.18:1)
   if(!visible(v,x,y,r*1.3)){lastX=lastY=undefined;continue}
-  const fade=(.12+.53*(1-k)**1.41)*(1-sat((k-.72)/.28))*(.62+.38*speed)*(v.reduce?.7:1)
+  const dPilot=hypot(x-pilotX,y-pilotY)
+  const visibility=.085+.915*sat((dPilot-24*z)/(r+18*z))
+  const fade=visibility*(.12+.53*(1-k)**1.41)*(1-sat((k-.72)/.28))*(.62+.38*speed)*(v.reduce?.7:1)
   if(lastX!==undefined&&hypot(lastX-x,lastY-y)>r*1.1){
    haze(c,list,5,(lastX+x)*.5,(lastY+y)*.5,r*1.16,fade*.77)
   }

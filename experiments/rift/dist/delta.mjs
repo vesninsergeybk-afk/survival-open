@@ -2,7 +2,8 @@ import {salvo,comet,fireRack,purge,advance} from './salvo.mjs'
 import {bomb,fall,iva as ivaPoint,branches,need,addWings,anchor,nano,approach,busy,scene,meet,sideTarget,sideGoal,wings,sequence} from './wings.mjs'
 import {peaks,shore} from './atlas.mjs'
 import {microRadioPublish as send,microRadioAdvance as receive} from './network.mjs'
-import {ripple} from './water.mjs'
+import {randomFor} from './flight.mjs'
+import {disturb,ripple} from './water.mjs'
 const {cos,sin,PI,hypot,min,max,abs,atan2}=Math
 const TAU=2*PI,clamp=(x,l=0,h=1)=>max(l,min(h,x))
 export const dist=(a,b)=>hypot(a.x-b.x,a.y-b.y)
@@ -61,6 +62,10 @@ export function snapshot(s){
 export function restore(data){
  const s=JSON.parse(data)
  if(s.rev!==5||!s.p||!s.mods||!Array.isArray(s.ships))throw Error('save')
+ if(!s.felled&&s.scars?.length){
+  s.felled={}
+  for(const a of s.scars)topple(s,a)
+ }
  addWings(s);s.net={};for(const a of s.ships)delete a._microSeenPackets
  s.latch=false
  if(typeof s.hive.primed!=='object')s.hive.primed=false
@@ -133,6 +138,20 @@ export function rangeFlight(){
  unit(s,'flank',2330,588,{fire:s.t+3.75})
  unit(s,'gun',2390,660,{fire:s.t+5.25})
  say(s,'Дайте залп. Затем летите от ракет, чтобы сбросить ловушки.',5)
+ return s
+}
+// A separate save for entering the river fight as the storm passes.
+export function wildfire(){
+ const s=rangeFlight()
+ Object.assign(s.p,{x:1937,y:494,dir:-.45})
+ for(const a of s.ships)a.fire+=17
+ s.rain=.34875;s.wildfire=true
+ s.t=31;groundHit(s,{x:1797,y:401},128,2,true)
+ s.t=32.7;groundHit(s,{x:2055,y:556},57,1,true)
+ s.t=33.26;disturb(s,1958,377,4,'wreck')
+ s.t=34
+ s.wrecks=[{x:2139,y:331,z:134,t:33.91,vx:-148,vy:75,dir:2.7,big:false,life:(33+Math.sqrt(1089+580*134))/290}]
+ say(s,'Дозор на востоке. Нажмите «Комета» и укажите точку удара.',5)
  return s
 }
 export function breach(){
@@ -269,11 +288,74 @@ function hurt(s,n,src){
   else{s.mode='lost';fx(s,'boom',p,red,43)}
  }
 }
+// Forest layout is seeded independently of combat. Store the affected tree
+// indices, so clearing transient debris never resurrects a fallen trunk.
+const maps=new WeakMap()
+export function woodland(s){
+ if(!maps.has(s))maps.set(s,forest(s.blocks))
+ return maps.get(s)
+}
+function forest(blocks){
+ const rng=randomFor(389),forest=[]
+ for(let j=0;j<485;j++){
+  const cx=rng()*8500-4250,cy=rng()*5980-2300
+  for(let i=0;i<13;i++){
+   let x=cx+330*(rng()-.5),y=cy+340*(rng()-.5)
+   if(shore(x,y)<10||rockAt(x,y,0)||[dock,cache,pad,...zones,...ruins].some(o=>hypot(x-o.x,y-o.y)<170))continue
+   forest.push({x,y,r:15+rng()*23,a:rng()*6})
+  }
+ }
+ return forest.filter(a=>!blocks.some(b=>hypot(a.x-b.x,a.y-b.y)<b.r+16))
+}
+
+function groundHit(s,o,r,burn,wreck=false){
+ const {x,y}=o
+ if(shore(x,y)<=0)return false
+ const mark={x,y,t:s.t,r,burn,wreck}
+ s.scars.push(mark)
+ if(s.scars.length>105)s.scars.shift()
+ topple(s,mark)
+ return true
+}
+function topple(s,{x,y,r,t}){
+ const grove=woodland(s)
+ s.felled??={}
+ for(let j=0;j<grove.length;j++){
+  const a=grove[j],dx=a.x-x,dy=a.y-y
+  if(dx*dx+dy*dy>=r*r||s.felled[j])continue
+  s.felled[j]={t:t+hypot(dx,dy)/380,dir:atan2(dy,dx)}
+ }
+}
+export function descent(a,t){
+ const age=min(t-a.t,a.life),f=age*(1-.27*age/a.life)
+ return {x:a.x+a.vx*f,y:a.y+a.vy*f,z:max(0,a.z+age*(33-145*age))}
+}
+function settle(s){
+ if(!s.wrecks?.length)return
+ s.wrecks=s.wrecks.filter(a=>{
+  if(s.t-a.t<a.life)return true
+  const o=descent(a,s.t)
+  if(groundHit(s,o,a.big?128:57,a.big?2:1,true)){
+   fx(s,'boom',o,red,a.big?25:8,{r:a.big?40:19,ground:true})
+  }else{
+   disturb(s,o.x,o.y,a.big?4.6:3.4,'wreck')
+   fx(s,'spark',o,cyan,4)
+  }
+  return false
+ })
+}
 function blast(s,o,big=false){
  fx(s,'boom',o,red,big?45:12,{r:o.r||0,unit:o.type,ground:!o.z||o.z<35})
- if(shore(o.x,o.y)>0){
-  s.scars.push({x:o.x,y:o.y,r:big?128:57,t:s.t})
-  if(s.scars.length>105)s.scars.shift()
+ const air=o.type&&o.z>35&&o.type!=='bird'
+ if(air){
+  const life=(33+Math.sqrt(1089+580*o.z))/290
+  const a={x:o.x,y:o.y,z:o.z,vx:(o.vx||0)*.81,vy:(o.vy||0)*.81,dir:o.dir||0,big,t:s.t,life}
+  s.wrecks??=[];s.wrecks.push(a)
+  if(s.wrecks.length>24)s.wrecks.shift()
+ }else if(!o.z||o.z<75||big){
+  const fuel=big||o.type||o.powder||o.beam&&sin(s.t*13)>.39
+  if(groundHit(s,o,big?128:o.beam?68+11*sin(s.t*14):fuel?57:32,big?2:fuel?1:0,!!o.type)&&o.beam)
+   s.scars[s.scars.length-1].beam=true
  }
 }
 export const relays=s=>s.ships.filter(a=>a.relay&&a.hp>0).length
@@ -573,6 +655,7 @@ function shoot(s,i){
 }
 function detonate(s,o,r,n,by){
  fx(s,'nova',o,cyan,14)
+ if(by==='comet'&&(o.z??0)<85)groundHit(s,o,min(91,r*.64),has(s,0,2)?0:1)
  for(const a of s.ships)if(dist(a,o)<r+a.r&&abs(a.z-o.z)<115)damage(s,a,n,by,o)
  for(const a of s.blocks)if(a.hp>0&&dist(o,a)<r+16)demolish(s,a)
 }
@@ -903,7 +986,7 @@ function finale(s,dt,i){
  }
  s.falls=s.falls.filter(o=>o.life>0)
  if(t>11&&t<16&&!(s.scorch>t)){
-  s.scorch=t+.18;blast(s,{x:420+sin(t*2)*97,y:-360+255*(t-11)})
+  s.scorch=t+.18;blast(s,{x:420+sin(t*2)*97,y:-360+255*(t-11),beam:true})
  }
  if(crosses(21)){say(s,'Крепления сброшены. Взлетаем!',3);fx(s,'alert',p)}
  if(crosses(23))fx(s,'dash',p)
@@ -916,8 +999,9 @@ const wingAPI={detonate,bomb,fall,fx,say,damage,hurt,demolish,blast,beginWave,ro
 export function step(s,i={},dt=1/60){
  if(s.mode!=='play')return
  s.t+=dt;const start=s.events.length
+ settle(s)
  s.rain=clamp(min((s.t%75-7)/9,(37-s.t%75)/8))*(s.ending?0:.93)
- if(s.ending){finale(s,dt,i);return}
+ if(s.ending){finale(s,dt,i);ripple(s,dt,start);return}
  if(s.entryScene){apparition(s,dt,i);return}
  s.links=s.links.filter(b=>(b.life-=dt)>0)
  if(sequence(s,i,dt,wingAPI))return

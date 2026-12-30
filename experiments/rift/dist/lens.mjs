@@ -75,6 +75,12 @@ const fragment=`
 precision highp float;
 varying vec3 N,P; varying vec4 C;
 uniform vec3 lighting; uniform float flash; uniform float seconds;
+uniform vec3 sunDirection,vertical;
+uniform vec4 skyState;
+uniform sampler2D reflectionMap;
+uniform vec2 viewport;
+uniform float reflecting;
+uniform mat3 turn;
 float hash(vec3 p){
  p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);
 }
@@ -85,26 +91,65 @@ float noise(vec3 p){
  mix(mix(hash(a+d.xxy),hash(a+d.yxy),f.x),mix(hash(a+d.xyy),hash(a+d.yyy),f.x),f.y),f.z);
 }
 void main(){
- vec3 n=normalize(N); vec3 L=normalize(vec3(-.69,-.88,.75)); vec3 halfV=normalize(L+vec3(0.,0.,1.));
+ vec3 n=normalize(N); vec3 L=sunDirection;
+ if(reflecting>.5)n-=vertical*2.*dot(n,vertical); vec3 halfV=normalize(L+vec3(0.,0.,1.));
  if(C.w>3.5&&C.w<4.5){
    if(C.w<4.)discard;
-   vec2 q=vec2(P.x+.16*P.y,P.y-.12*P.x)*vec2(.081,.24);
-   float swell=noise(vec3(q,seconds*.55))-.5;
-   float detail=noise(vec3(q*2.4+vec2(-.37,.68)*seconds,swell))-.5;
-   float ripple=swell+.45*detail;
-   float pearl=smoothstep(.22,.51,detail+.4*swell)*smoothstep(.06,.35,C.r);
-   float caustic=smoothstep(.35,.52,ripple+max(0.,-.21*n.y));
-   float spark=pow(max(0.,1.-abs(n.x-.15+.7*ripple)*1.8-abs(n.y+.52+swell*.56)),8.);
-   vec3 tint=C.rgb*(.96+.48*ripple)+vec3(.23,.41,.42)*caustic+.56*spark+vec3(.71,.81,.82)*pearl;
+   // Current, capillary waves and shallows have independent world-space scales.
+   float rain=skyState.x;
+   float t=seconds;
+   vec2 q=vec2(P.x+.16*P.y,P.y-.12*P.x)*vec2(.064,.163);
+   float swell=noise(vec3(q,t*.55))-.5;
+   float detail=noise(vec3(q*2.83+vec2(-.37,.68)*t,swell))-.5;
+   float wave=swell+.43*detail;
+   float crosscut=noise(vec3(P.xy*vec2(.25,.36)+t*.51,2.1*wave))-.5;
+   float depth=(C.w-4.)*38.;
+   if(depth<3.){
+    float edge=noise(vec3(P.xy*.18,1.3));
+    depth-=edge*1.67+.94*swell+.54*detail;
+    if(depth<0.)discard;
+   }
+   vec3 surface=normalize(n+turn*vec3(wave*.14+crosscut*.12,detail*.2+wave*.21,0.));
+   vec3 eye=vec3(0.,0.,1.);
+   vec3 ray=reflect(-eye,surface);
+   float glancing=pow(1.-clamp(surface.z,0.,1.),3.);
+   float sun=max(dot(ray,L),0.);
+   float rim=1.-smoothstep(.0,14.,depth);
+   float thread=abs(sin(depth*.94+t*1.72+wave*4.3+crosscut));
+   float lace=1.-smoothstep(.04,.31,thread);
+   float chop=clamp(.24+1.6*wave+.73*crosscut+.32*detail,0.,1.);
+   float wash=rim*(.15+.44*lace+.44*chop)*chop;
+   float mud=(1.-smoothstep(.0,10.,depth+wave*5.))*(.82-.36*chop);
+   float caustic=1.-smoothstep(.0,.052,abs(swell+.48*detail+.28*crosscut));
+   vec3 tint=C.rgb*(.88+.63*wave+.21*crosscut)+vec3(.039,.12,.099)*caustic*(.27+rim);
+   tint=mix(tint,vec3(.185,.22,.148)+vec3(.22,.19,.15)*(wave+crosscut),mud);
+   vec3 sky=mix(vec3(.32,.54,.67),vec3(.96,.81,.56),pow(sun,6.));
+   tint=mix(tint,sky,.07+.46*glancing);
+   if(skyState.z>.5){
+     vec2 uv=gl_FragCoord.xy/viewport;
+     vec2 off=(n.xy-vertical.xy+vec2(.24*detail,.16*swell))*.033;
+     vec4 silhouette=texture2D(reflectionMap,clamp(uv+vec2(off.x,-off.y),vec2(.0),vec2(1.)));
+     float k=.57+.31*glancing;
+     tint=tint*(1.-k*silhouette.a)+silhouette.rgb*k;
+   }
+   vec3 glitter=vec3(1.,.84,.55)*(pow(sun,119.)*1.6+.34*pow(sun,14.))*(1.-.6*rain);
+   float glints=pow(max(0.,dot(surface,normalize(halfV+vertical*.9))),58.);
+   float fleck=smoothstep(.06,.49,detail+.56*crosscut+.54*swell);
+   tint+=vec3(.91,.859,.66)*fleck*(.103+.95*glints)*(1.-.75*rain);
+   tint+=glitter+vec3(.62,.85,.82)*wash+skyState.y*vec3(.6,.81,1.);
    gl_FragColor=vec4(tint,1.);
    return;
  }
  vec3 base=C.rgb;
  float sun=max(dot(n,L),0.);
  float rim=pow(1.-clamp(n.z,0.,1.),2.3);
- vec3 sunColor=vec3(1.13,.97,.78);
- vec3 sky=vec3(.18,.285,.435);
- float bounce=max(0.,dot(n,vec3(.56,.78,.11)));
+ float delta=skyState.w;
+ float wet=skyState.x;
+ float up=clamp(dot(n,vertical)*.5+.5,0.,1.);
+ vec3 sunColor=mix(vec3(1.13,.97,.78),vec3(1.4,1.16,.83),delta)*(1.-wet*.26);
+ vec3 sky=mix(vec3(.18,.285,.435),mix(vec3(.14,.125,.11),vec3(.32,.445,.565),up),delta);
+ sky+=skyState.y*vec3(.47,.67,1.)*up;
+ float bounce=max(0.,dot(n,mix(vec3(.56,.78,.11),vertical*.6-L*.7,delta)));
  vec3 halfSun=vec3(.96,.91,.77)*pow(max(0.,dot(n,halfV)),32.);
  vec3 col=base*(sky+sunColor*sun);
  if(C.w<.5){
@@ -124,10 +169,25 @@ void main(){
  }else if(C.w<2.5){
    float reflection=smoothstep(.12,.5,-n.y);
    col=mix(vec3(.012,.036,.095),vec3(.085,.58,.82),reflection*.88+rim*.45)+halfSun;
-   col+=.37*(smoothstep(.34,.38,-n.y)-smoothstep(.41,.44,-n.y))*vec3(.74,1.,1.);
+   float horizon=dot(reflect(vec3(0.,0.,-1.),n),vertical);
+   col=mix(col,col*vec3(.46,.69,.83)+vec3(.025,.14,.23)*up,.74*delta);
+   col+=.46*(smoothstep(.045,.15,horizon)-smoothstep(.17,.24,horizon))*vec3(.74,1.,1.);
+   col+=vec3(1.,.74,.35)*pow(max(0.,dot(reflect(vec3(0.,0.,-1.),n),L)),23.);
  }else if(C.w<3.5){
-   float rock=noise(P*5.)*.46+noise(P*15.)*.3+noise(P*48.)*.18+noise(P*98.)*.06;
-   col=base*(sky+sunColor*sun+vec3(.11,.18,.22)*bounce)*(.27+rock*1.27)+rim*vec3(.06,.12,.19)*bounce;
+   float mass=noise(P*5.);
+   float vein=noise(P*vec3(18.,18.,11.));
+   float fine=noise(P*56.+vein);
+   float chip=noise(P*137.);
+   float rock=mass*.39+vein*.31+fine*.21+chip*.09;
+   float layer=P.z*16.+P.x*3.+P.y*2.+mass*3.1+fine*.37+vein;
+   float fissure=1.-smoothstep(.0,.049,abs(vein+.26*fine+.083*chip-.69));
+   float cleft=1.-smoothstep(.0,.15,abs(fract(layer)-.48));
+   vec3 stone=base*mix(vec3(.61,.71,.83),vec3(1.32,1.22,1.09),rock);
+   float moss=smoothstep(.53,.73,rock+.32*(up-.73))*smoothstep(.68,.95,up)*(1.-smoothstep(.27,.65,P.z));
+   stone=mix(stone,vec3(.32,.44,.17),moss*.62*delta);
+   float facet=.64+.43*fine+.28*chip-(.17*cleft+.26*fissure)*delta;
+   col=stone*(sky+sunColor*sun+vec3(.11,.18,.22)*bounce)*(.21+rock*1.24)*facet+rim*vec3(.06,.12,.19)*bounce;
+   col+=halfSun*.27*wet*(.21+fine);
  }else if(C.w<5.5){
    float vein=noise(P*11.);
    float grain=noise(P*37.+vein);
@@ -138,7 +198,11 @@ void main(){
    col=col*(.93+.18*grain)+vec3(.29,.041,.016)*thread;
    col+=halfSun*(.26+grain*.46)+vec3(.31,.038,.113)*rim+vec3(.09,.31,.49)*bounce*rim;
  }else{
-   col=base*(vec3(.34,.44,.55)+sun*vec3(1.08,.97,.62)+vec3(.13,.25,.18)*bounce);
+   float vein=noise(P*49.);
+   float through=max(0.,-dot(n,L));
+   col=base*(vec3(.25,.35,.44)+sun*vec3(1.24,1.12,.68)+vec3(.19,.28,.14)*bounce);
+   col*=.81+.34*vein;
+   col+=base*vec3(.99,.74,.1)*through*(.17+.56*rim)+halfSun*(.08+wet*.25);
  }
  vec3 radiance=col*lighting+flash*vec3(1.,.61,.24);
  vec3 shoulder=max(radiance-.78,0.);
@@ -161,8 +225,50 @@ function gpu(canvas){
  for(let i of attrs)g.enableVertexAttribArray(i)
  const uniform=n=>g.getUniformLocation(prog,n)
  const center=uniform('center'),turn=uniform('turn'),scale=uniform('scale'),screen=uniform('screen'),flash=uniform('flash'),lighting=uniform('lighting')
+ const state=uniform('skyState'),pass=uniform('reflecting'),sun=uniform('sunDirection'),up=uniform('vertical'),vp=uniform('viewport')
+ // Single half-resolution RGBA target, shared by all river tiles. A complete
+ // 1px texture stays bound when sampling is disabled, including during writes.
+ function texture(){
+  const o=g.createTexture()
+  g.bindTexture(g.TEXTURE_2D,o)
+  for(const d of [g.TEXTURE_MIN_FILTER,g.TEXTURE_MAG_FILTER])g.texParameteri(g.TEXTURE_2D,d,g.LINEAR)
+  for(const d of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,d,g.CLAMP_TO_EDGE)
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,null)
+  return o
+ }
+ const mirror=texture(),dummy=texture(),target=g.createFramebuffer(),depth=g.createRenderbuffer()
+ let mw=0,mh=0,available=false
  return {
+  mirror(l,visible){
+   if(!visible){
+    g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,canvas.width,canvas.height)
+    g.bindTexture(g.TEXTURE_2D,mirror);g.uniform1f(pass,0)
+    return
+   }
+   const w=min(960,Math.ceil(canvas.width/2)),h=min(640,Math.ceil(canvas.height/2))
+   g.bindFramebuffer(g.FRAMEBUFFER,target)
+   if(w!==mw||h!==mh){
+    mw=w;mh=h
+    g.bindTexture(g.TEXTURE_2D,mirror)
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,w,h,0,g.RGBA,g.UNSIGNED_BYTE,null)
+    g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,mirror,0)
+    g.bindRenderbuffer(g.RENDERBUFFER,depth)
+    g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h)
+    g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth)
+    available=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE
+   }
+   g.bindTexture(g.TEXTURE_2D,dummy)
+   if(!available){g.bindFramebuffer(g.FRAMEBUFFER,null);return false}
+   g.uniform1f(pass,1);g.uniform4f(state,l.day.rain,l.day.flash,1,1)
+   g.viewport(0,0,w,h);g.clear(g.DEPTH_BUFFER_BIT|g.COLOR_BUFFER_BIT)
+   return true
+  },
   begin(lens){
+   g.uniform3fv(sun,lens.day?.sun||[-.5124,-.6536,.557])
+   g.uniform3fv(up,[0,-lens.d,lens.c])
+   g.uniform4f(state,lens.day?.rain||0,lens.day?.flash||0,0,lens.day?1:0)
+   g.uniform2f(vp,canvas.width,canvas.height)
+   g.bindTexture(g.TEXTURE_2D,dummy)
    g.viewport(0,0,canvas.width,canvas.height);g.clear(g.DEPTH_BUFFER_BIT|g.COLOR_BUFFER_BIT)
    g.uniform2f(screen,lens.w,lens.h)
   },
@@ -209,9 +315,9 @@ function windSample(a,x,y){
 // The depth-buffer fallback shades moving skin per vertex. A single flat
 // colour on each face produces a sawtooth along both sides of a bending arm.
 function shoulder(v){return (v<.78?255*v:199+56*(v-.78)/(v-.56))|0}
-function pixel(a,i,nx,ny,nz,tint,f,material){
- const sun=max(0,-.52*nx-.66*ny+.57*nz),rim=(1-nz)**2
- let shine=max(0,-.29*nx-.37*ny+.88*nz)
+function pixel(a,i,nx,ny,nz,tint,f,material,light){
+ const sun=max(0,light[0]*nx+light[1]*ny+light[2]*nz),rim=(1-nz)**2
+ let shine=max(0,light[3]*nx+light[4]*ny+light[5]*nz)
  shine*=shine;shine*=shine
  const sp=shine**5
  let R=a[i+6],G=a[i+7],B=a[i+8]
@@ -235,9 +341,12 @@ function pixel(a,i,nx,ny,nz,tint,f,material){
 }
 function software(canvas){
  const c=canvas.getContext('2d',{alpha:true})
- let img,depth,px,w,h,dpr,wind
+ let img,depth,px,w,h,dpr,wind,source
  return {
   begin(l){
+   source=l.day?.sun.slice()||[-.52,-.66,.57]
+   const k=1/(Math.hypot(source[0],source[1],1+source[2])||1)
+   source.push(source[0]*k,source[1]*k,(1+source[2])*k)
    w=canvas.width;h=canvas.height;dpr=w/l.w
    if(img?.width!==w||img?.height!==h){
     img=c.createImageData(w,h);depth=new Float32Array(w*h);px=new Uint32Array(img.data.buffer)
@@ -302,12 +411,12 @@ function software(canvas){
     const u=x1-x0,v=y1-y0,p=x2-x0,q=y2-y0,det=u*q-v*p
     if(det<=.00001)continue
     const z0=z+k*tr(i,2),z1=z+k*tr(i+10,2)-z0,z2=z+k*tr(i+20,2)-z0
-    const rgb=pixel(a,i,tr(i+3,0),tr(i+3,1),nz,tint,f,material)
+    const rgb=pixel(a,i,tr(i+3,0),tr(i+3,1),nz,tint,f,material,source)
     const blend=(material===5||material===3)&&det>3
     let dr1,dg1,db1,dr2,dg2,db2
     if(blend){
-     const b=pixel(a,i+10,tr(i+13,0),tr(i+13,1),tr(i+13,2),tint,f,material)
-     const c=pixel(a,i+20,tr(i+23,0),tr(i+23,1),tr(i+23,2),tint,f,material)
+     const b=pixel(a,i+10,tr(i+13,0),tr(i+13,1),tr(i+13,2),tint,f,material,source)
+     const c=pixel(a,i+20,tr(i+23,0),tr(i+23,1),tr(i+23,2),tint,f,material,source)
      dr1=((b&255)-(rgb&255))/det;dr2=((c&255)-(rgb&255))/det
      dg1=(((b>>8)&255)-((rgb>>8)&255))/det;dg2=(((c>>8)&255)-((rgb>>8)&255))/det
      db1=(((b>>16)&255)-((rgb>>16)&255))/det;db2=(((c>>16)&255)-((rgb>>16)&255))/det
@@ -341,9 +450,27 @@ export class Renderer {
   const c=document.createElement('canvas');c.id='models';c.width=this.canvas.width;c.height=this.canvas.height
   this.canvas.replaceWith(c);this.canvas=c;this.engine=software(c);this.cpu=true
  }
- water(surface){this.engine.water(surface,this.lens)}
- end(){this.engine.end?.()}
- begin(lens){this.lens=lens;this.lights=[];this.engine.begin(lens)}
+ water(surface){
+  if(this.reflect&&surface.index.length)this.lake=surface
+  else this.engine.water(surface,this.lens)
+ }
+ end(){
+  if(this.lake){
+   const l=this.lens,e=this.engine
+   if(this.queue.length&&e.mirror(l,true)){
+    for(const args of this.queue)e.object(...args)
+    e.mirror(l,false)
+   }
+   e.water(this.lake,l)
+   this.lake=null
+  }
+  this.engine.end?.()
+ }
+ begin(lens){
+  this.lens=lens;this.lights=[];this.engine.begin(lens)
+  this.lake=null;this.queue=[]
+  this.reflect=!!(lens.day?.reflect&&this.engine.mirror)
+ }
  light(x,y,r,col,power){
    if(this.lights.length<8)this.lights.push({x,y,r,col,power})
  }
@@ -355,6 +482,17 @@ export class Renderer {
     const amt=1-((x-a.x)**2+(y-a.y)**2)/(a.r*a.r)
     if(amt>0)tint=tint.map((v,i)=>v+a.col[i]*amt*amt*a.power)
   }
-  this.engine.object(key,xyz,l.matrix(angle,roll,pitch),k,flash,tint)
+  const rotation=l.matrix(angle,roll,pitch)
+  this.engine.object(key,xyz,rotation,k,flash,tint)
+  if(!this.lake||typeof key!=='string'||this.queue.length>=100||!l.day.near(x,y,z+l.day.alt,r/l.scale))return
+  const h=(z+l.day.alt)*l.scale
+  const reflected=[xyz[0],xyz[1]+2*h*l.d,xyz[2]-2*h*l.c]
+  if(reflected[1]<-r||reflected[1]>l.h+r)return
+  const m=rotation.slice()
+  for(let i=0;i<9;i+=3){
+   const f=-l.d*m[i+1]+l.c*m[i+2]
+   m[i+1]+=2*l.d*f;m[i+2]-=2*l.c*f
+  }
+  this.queue.push([key,reflected,m,k,flash,tint])
  }
 }

@@ -28,7 +28,7 @@ const hook=registerHooks({load(url,ctx,next){
   import {Lens} from './lens.mjs'
   export const loaded=Promise.resolve(true),chart=()=>{}
   export class DeltaView{
-   constructor(){this.lens=new Lens()}
+   constructor(){this.lens=new Lens();this.render={cpu:false}}
    reset(){} resize(){} add(){}
    draw(s,dt){globalThis.current=s;this.lens.update(s,844,390,dt);globalThis.direction=this.aim}
   }`}
@@ -161,4 +161,24 @@ test('Quick flight: the stick stays live during placement and cancelled touches 
  assert.ok(s.comets[0].tx>s.p.x+100)
  assert.equal(storage.get('survivor.rift.v1.delta05'),old)
  assert.ok(storage.has('survivor.rift.v1.salvo08'))
+})
+
+test('River crossing keeps both checkpoints and the quality switch does not advance flight',async()=>{
+ globalThis.location={search:'?flight=wildfire'}
+ const root='survivor.rift.v1.',before=['delta05','salvo08'].map(k=>storage.get(root+k))
+ await import('./dist/bridge.mjs?wildfireTouch')
+ await id('go').onclick();now=performance.now()
+ const s=globalThis.current
+ assert.ok(s.wildfire&&s.wrecks.length===1)
+ assert.equal(JSON.parse(storage.get(root+'storm09')).wildfire,true)
+ id('pause').onclick()
+ const at=s.t
+ const find=(o,name)=>o.textContent===name?o:o.children?.map(e=>find(e,name)).find(Boolean)
+ for(const [a,b] of [['Авто','Высокая'],['Высокая','Экономная'],['Экономная','Авто']]){
+  find(id('panel'),'Графика · '+a).onclick();tick(9)
+  assert.equal(storage.get(root+'surfaceQuality'),b);assert.equal(s.t,at)
+ }
+ find(id('panel'),'Продолжить').onclick()
+ now=performance.now();tick(72);assert.ok(!s.wrecks.length)
+ assert.deepEqual(['delta05','salvo08'].map(k=>storage.get(root+k)),before)
 })

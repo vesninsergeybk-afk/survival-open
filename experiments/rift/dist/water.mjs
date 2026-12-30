@@ -87,7 +87,7 @@ export class Basin{
   return tiles
  }
  mesh(s,l,eco=false){
-  const alt=43+91*s.lift,z=l.scale,water=s.delta?shore:bank
+  const alt=s.delta?s.p.z:43+91*s.lift,z=l.scale,water=s.delta?shore:bank
   const step=z>3.75?2:z>2.1?3:z>1.05?4:z>.65?6:z>.33?8:12
   const tiles=this.tiles(l,alt,eco?min(16,step*2):step,s.delta)
   const out=this.vertices,indices=this.faces
@@ -99,16 +99,18 @@ export class Basin{
   let used=0,ni=0
   // Project nearby silhouettes onto the horizontal reflector. Mirrored images
   // shift with object altitude, view inclination, wind and ring displacement.
-  const mirrors=[]
-  for(const a of [s.p,...s.ships]){
-   if(a.flak)continue
-   const x=a.x+v*alt*q,y=a.y+u*alt*q
+  const mirrors=[],full=l.day?.reflect
+  if(!full)for(const a of [s.p,...s.ships]){
+   if(a.flak||a.roost||a.hp<=0)continue
+   const h=s.delta?(a.z??alt):alt
+   const x=a.x+v*h*q,y=a.y+u*h*q
    if(water(x,y)>46)continue
    mirrors.push({x,y,cs:cos(a.dir),sn:sin(a.dir),scale:a===s.p?l.hull:a.r/34})
   }
+  const heat=l.day?.heat||[]
   const banks=[]
   for(const [x,y,r,h] of (s.delta?peaks:ridges)){
-   if(water(x,y)<r+h*q)banks.push({x,y,r,h})
+   if(!full&&!(s.delta&&s.broken&&x===peaks[0][0]&&y===peaks[0][1])&&water(x,y)<r+h*q)banks.push({x,y,r,h})
   }
   for(const tile of tiles){
    const {xy,faces,x:X,y:Y}=tile,count=xy.length/3
@@ -116,6 +118,7 @@ export class Basin{
     const dx=abs(o.x-X-48),dy=abs(o.y-Y-48)
     return max(0,dx-48)**2+max(0,dy-48)**2<o.outer&&(dx+48)**2+(dy+48)**2>o.inner
    })
+   const fires=heat.filter(o=>abs(o.x-X-48)<o.r+64&&abs(o.y-Y-48)<o.r+64)
    const m=mirrors.filter(o=>abs(o.x-X-48)<88&&abs(o.y-Y-48)<88)
    const shade=banks.filter(o=>abs(o.x-X-48)<52+o.r+o.h*q&&abs(o.y-Y-48)<52+o.r+o.h*q)
    for(let j=0;j<faces.length;j++)indices[ni++]=faces[j]+used
@@ -147,8 +150,13 @@ export class Basin{
     const glint=max(0,1-7*((nx+.084)**2+(ny-.181)**2))**7*(.05+sunPath*sunPath*.95)
     const shallow=1/(1+max(0,depth)*.051)
     const surf=clip(foam*.6+bankFoam*(.16+.14*k+sin(b*3+t)*.1))
-    const scattering=glint*(.44-.31*k)+surf*.79
+    const scattering=glint*(l.day?.reflect ? .08 : .44-.31*k)+surf*(s.delta?.43:.79)
     let r=.023+.104*shallow+.21*fresnel,g=.139+.485*shallow+.38*fresnel,bv=.246+.32*shallow+.57*fresnel
+    if(s.delta){
+     const foamLine=clip(1-abs(depth+drift)*.1)
+     g*=1-.24*shallow;bv*=1-.21*shallow
+     r+=foamLine*.052;g+=.036*edge
+    }
     let light=1+.7*ny+.34*nx+.054*h+.09*sin(x*.047+y*.018+t*.56)
     const xx=x+gx*16,yy=y+gy*14
     for(const hill of shade){
@@ -163,12 +171,20 @@ export class Basin{
       if(front<-13&&wing<16){g+=.27;bv+=.54}
      }
     }
+    for(const o of fires){
+     const dx=x-o.x+gx*48,dy=y-o.y+gy*36
+     const d=1-((dx*u-dy*v)**2*2+(dx*v+dy*u)**2)/(o.r*o.r)
+     if(d>0){
+      const e=d*d*o.power*(.49+.4*ca+.29*cb)
+      r+=e*o.col[0];g+=e*o.col[1];bv+=e*o.col[2]
+     }
+    }
     out[n]=x;out[n+1]=y;out[n+2]=h*edge
     out[n+3]=-gx*up;out[n+4]=-gy*up;out[n+5]=up
     out[n+6]=max(0,r*light+scattering);out[n+7]=max(0,g*light+scattering*.98);out[n+8]=max(0,bv*light+scattering*.92)
     out[n+9]=4+max(-.43,min(.43,depth/38))
    }
   }
-  return {data:out.subarray(0,used*10),index:indices.subarray(0,ni),alt,time:t}
+  return {data:out.subarray(0,used*10),index:indices.subarray(0,ni),alt,time:t,banks:tiles}
  }
 }

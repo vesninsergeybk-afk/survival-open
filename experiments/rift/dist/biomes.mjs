@@ -1,5 +1,6 @@
 // Ecological dressing for the Delta. All coordinates, scatter and silhouettes
 // are stable across respawns. Elevation and shoreline come from the flight map.
+import {canopy,meadow,disturbance} from './grove.mjs'
 import {peaks,shore} from './atlas.mjs'
 const {cos,sin,PI,floor,min,max,sqrt,hypot}=Math,T=2*PI
 function stream(seed){
@@ -18,7 +19,7 @@ function bluff(h,id){
  [0x47604c,0x638d62,0x79878a,0xdedbc0],
  [0x825c40,0xb47c4c,0x99624a,0xe3aa6b],
  [0x42353b,0x77443c,0x605660,0xb09e9c]][area]
- const n=r>152?62:46,bands=r>152?18:13
+ const n=r>152?88:60,bands=r>152?27:18
  const tilt=.06+seed()*.24,az=seed()*T
  const rim=Array.from({length:n},(_,i)=>{
   const a=T*(i+.22*seed())/n,u=a+shift
@@ -44,13 +45,8 @@ function bluff(h,id){
  function emit(A,B,C){
   const x=B[0]-A[0],y=B[1]-A[1],z=B[2]-A[2],u=C[0]-A[0],v=C[1]-A[1],w=C[2]-A[2]
   const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u,k=1/(sqrt(nx*nx+ny*ny+nz*nz)||1)
-  const Z=(A[2]+B[2]+C[2])/(3*height),steep=nz*k,wx=(A[0]+B[0]+C[0])/3,wy=(A[1]+B[1]+C[1])/3
-  const ledge=sin(Z*44+wx*5+wy*3+shift)
-  const snow=H>163&&Z>.76+.09*sin(wx*18+wy*7+shift)+.07*seed()&&steep>.29
-  const cover=Z<.26+.087*sin(wy*18+shift)+.05*seed()&&steep>.5||steep>.89&&Z<.57
-  const base=snow?0xe8eced:Z<.065?soil:cover?moss:steep>.8||ledge>.85?cap:shale
-  const l=.88+.093*seed()+.076*ledge+.056*Z
-  const R=(base>>16)*l/255,G=(base>>8&255)*l/255,B0=(base&255)*l/255
+  // Paint per vertex after accumulating the shared normals. Snow and moss
+  // follow the slope across triangle boundaries.
   for(const p of [A,B,C]){
    if(!p.normal)p.normal=[0,0,0]
    const m=p.normal
@@ -58,7 +54,7 @@ function bluff(h,id){
    ref.push(m)
    mesh[cursor++]=p[0];mesh[cursor++]=p[1];mesh[cursor++]=p[2]
    mesh[cursor++]=nx*k;mesh[cursor++]=ny*k;mesh[cursor++]=nz*k
-   mesh[cursor++]=R;mesh[cursor++]=G;mesh[cursor++]=B0;mesh[cursor++]=3
+   cursor+=3;mesh[cursor++]=3
   }
  }
  for(let j=0;j<bands;j++)for(let i=0;i<n;i++){
@@ -67,49 +63,28 @@ function bluff(h,id){
   if(j<bands-1)emit(C,B,D)
  }
  for(let i=0;i<ref.length;i++){
-  const m=ref[i],u=i*10+3,k=2.8/(sqrt(m[0]*m[0]+m[1]*m[1]+m[2]*m[2])||1)
+  const m=ref[i],u=i*10+3,k=6.9/(sqrt(m[0]*m[0]+m[1]*m[1]+m[2]*m[2])||1)
   const x=mesh[u]+m[0]*k,y=mesh[u+1]+m[1]*k,z=mesh[u+2]+m[2]*k
   const a=1/(sqrt(x*x+y*y+z*z)||1)
   mesh[u]=x*a;mesh[u+1]=y*a;mesh[u+2]=z*a
+  const X=mesh[u-3],Y=mesh[u-2],Z=mesh[u-1]/height,steep=z*a
+  const ripple=.075*sin(X*12+sin(Y*14)+shift)+.047*cos(Y*24-X*13)+.03*sin(Y*54+X*31)
+  const ramp=t=>min(1,max(0,t))
+  const snow=H>163?ramp((Z-.71+ripple)*10)*ramp((steep-.19)*2.6):0
+  const cover=ramp((.36+ripple-Z)*6)*ramp((steep-.28)*2.8)
+  const ledge=sin(Z*29+X*4+Y*3+shift)
+  const bleaching=ramp((steep-.38)*1.32+.19*ledge+.27*Z)
+  const soilMix=ramp(1.34-Z*12)
+  const brightness=(.93+.056*ledge+.034*cos(X*27+Y*12)+.06*Z)
+  for(let k=0;k<3;k++){
+   const channel=c=>(c>>(16-k*8))&255
+   let c=channel(shale)*(1-bleaching)+channel(cap)*bleaching
+   c=c*(1-cover)+channel(moss)*cover
+   c=c*(1-soilMix)+channel(soil)*soilMix
+   mesh[u+3+k]=(c*(1-snow)+channel(0xe4ecf1)*snow)*brightness/255
+  }
  }
  h.data=mesh
-}
-// A clump stands on its own trunk. Boughs of the fir bow out and down;
-// the broadleaf has a high, displaced crown made up of smaller lobes.
-function canopy(h,id){
- const close=id>=8,variant=id%8,broad=variant>=4,seed=stream(1717+variant*7391)
- const col=[0x4c8967,0x548555,0x76a059,0x528068,0x809844,0x50854a,0xb08a3d,0x548751][variant]
- const height=broad?.66+.19*seed():.97+.16*seed()
- h.box(0,0,-.015,.057,.063,height*.56,0x553928,3,.65)
- if(broad){
-  const n=close?8:5
-  for(let j=0;j<(close?14:7);j++){
-   const a=j*2.39996,d=j?.13+.235*seed():0,x=d*cos(a),y=d*sin(a)
-   const z=height-.64*d+.085*seed()-.06
-   const r=j?.141+.122*seed():.249
-   const u=[x*.93,y*.93,z+.72*r],b=[x*.89,y*.89,z-.215],o=[x,y,z]
-   const edge=Array.from({length:n},(_,k)=>{
-    const a=k*T/n+j,s=r*(.62+.59*seed())
-    return [x+s*cos(a),y+s*sin(a),z+.087*seed()-.04]
-   })
-   for(let k=0;k<n;k++){
-    const A=edge[k],B=edge[(k+1)%n]
-    h.tri(A,B,u,o,tint(col,(j?.68:1)+seed()*.38),6)
-    h.tri(A,B,b,o,tint(col,.47+seed()*.2),6)
-   }
-  }
- }else{
-  const count=close?7:4,n=close?18:10
-  for(let j=0;j<count;j++){
-   const f=j/count,z=(.11+.8*f)*height
-   const tip=[.03*f,0,min(height,z+height*(.45-.18*f))]
-   const crown=Array.from({length:n},(_,k)=>{
-    const a=k*T/n+j*2.4,r=(.36-.245*f)*(k%2?.54:.92+.2*seed())
-    return [r*cos(a),r*sin(a),z+.12*seed()-(k%2?0:.044)]
-   })
-   for(let k=0;k<n;k++)h.tri(crown[k],crown[(k+1)%n],tip,[0,0,z+.065],tint(col,.52+.53*f+.15*seed()),6)
-  }
- }
 }
 // A split outcrop and its scatter of smaller, aligned stones.
 function outcrop(h,id){
@@ -216,20 +191,42 @@ function onScreen(v,o,margin){
  const l=v.lens,[x,y]=l.screen(o.x,o.y,-v.groundHeight)
  return x>=-margin&&x<=v.w+margin&&y>=-margin&&y<=v.h+margin
 }
-export function drawTree(v,s,obj,a,j,f){
+export function drawTree(v,s,obj,a,j,f=0,fallAngle=a.a){
  const r=a.r,z=v.lens.scale,g=v.sky
  if(!onScreen(v,a,r*z*1.65))return
  const patch=sin(a.x*.008+a.y*.003)+.7*cos(a.y*.014-a.x*.003)
  const area=region(a.x,a.y)
  const broad=patch>.34||area===1&&patch>-.6
  const leaf=broad?(area===2||area===3||j%11===0?6:j%3===0?7:4+(j%2)):j%4
- const size=r*(broad?1.07:1.04),close=size*z>21&&!v.eco
- const dx=f*cos(a.a)*.65+.54*(1-f),dy=f*sin(a.a)*.65+.44*(1-f)
- shade(g,a.x+dx*r*.65,a.y+dy*r*.65,r*(broad?.94:.75),r*(broad?.81:.61),.65)
- if(size*z>14&&!v.eco)shade(g,a.x,a.y,r*.48,r*.44,.65)
- const wind=sin(s.t*2.3+a.x*.016+a.y*.023)*(.021+.048*s.rain)
- const tone=f?[.48,.3,.23]:area===3?[.89,.63,.61]:area===2?[1.32,.82,.62]:area===1?[.82,1,1.15]:undefined
- obj('canopy:'+(leaf+(close?8:0)),a,size,0,a.a,f*1.54+wind*cos(a.a),wind*sin(a.a),0,tone)
+ const size=r*(broad?1.07:1.04),pixels=size*z,low=v.eco||v.render.cpu
+ const far=pixels<(low?22:14),near=pixels>(low?91:39)
+ const burnt=f>=.77
+ // Bank followed by pitch rotates the vertical stem onto the fall vector,
+ // preserving the tree's initial yaw. No last-minute turn around the roots.
+ let dx=.49,dy=.62,bank=0,pitch=0
+ if(f){
+  const turn=f*1.52,height=cos(turn),tilt=sin(turn),d=a.a-fallAngle
+  dx=dx*height+cos(fallAngle)*tilt*.64
+  dy=dy*height+sin(fallAngle)*tilt*.64
+  bank=Math.asin(tilt*cos(d));pitch=Math.atan2(tilt*sin(d),height)
+ }else if(!far&&!v.reduce){
+  const wave=sin(s.t*2.35-a.x*.016-a.y*.023)
+  const wind=(wave+.22*sin(s.t*4.4+a.a)+.44)*(.021+.042*s.rain)
+  const push=disturbance(s,a.x,a.y)
+  const x=wind+push.x*.18,y=wind*.51+push.y*.18
+  bank=x*cos(a.a)+y*sin(a.a);pitch=x*sin(a.a)-y*cos(a.a)
+  dx+=x*.64;dy+=y*.64
+ }
+ if(burnt){
+  shade(g,a.x+dx*r,a.y+dy*r,r*.55,r*.49,.48)
+ }else{
+  shade(g,a.x+dx*r,a.y+dy*r,r*(broad?.94:.75),r*(broad?.82:.68),.56)
+  if(!far&&v.cast)v.cast('canopy:'+leaf,a,size,a.a,s.rain,f)
+  if(!far)shade(g,a.x+dx*r*.25,a.y+dy*r*.25,r*.56,r*.51,.64)
+ }
+ const tone=f&&!burnt?[1-f*.41,1-f*.94,1-f*.98]:area===3?[.89,.63,.61]:area===2?[1.32,.82,.62]:area===1?[.82,1,1.15]:undefined
+ const level=burnt?24:far?16:near?8:0
+ obj('canopy:'+(leaf+level),a,size,burnt?r*.043:0,a.a,bank,pitch,0,tone)
 }
 
 // Broken runs of the old maglev line. The overgrown path between the wreck
@@ -314,6 +311,7 @@ export function decorate(v,s,obj,inView){
   shade(g,x,y,r*1.6,r*1.6,.68)
  }
  relics(v,obj)
+ meadow(v,s,obj,shade,region)
  const near=v.eco?610:875,far=v.eco?1030:1640
  const span=min(s.viewRange+90,far),x0=floor(l.x/cell),y0=floor(l.y/cell)
  let budget=v.eco?50:v.render.cpu?109:167

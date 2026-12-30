@@ -77,7 +77,7 @@ function sheet(v,s,layer,scale,wind,opacity){
 }
 export function spray(v,s){
  const bank=s.delta?shore:river
- const c=v.c,l=v.lens,z=l.scale,t=s.t,alt=43+91*s.lift
+ const c=v.c,l=v.lens,z=l.scale,t=s.t,alt=s.delta?s.p.z:43+91*s.lift
  c.save();const shift=alt*l.d/l.c
  c.translate(shift*l.v,shift*l.u)
  if(!v.reduce&&s.rain>0){
@@ -154,11 +154,13 @@ export function spray(v,s){
 export function weather(v,s){
  const c=v.c,k=s.rain,w=v.w,h=v.h,t=s.t
  c.save()
+ c.globalAlpha=s.delta?(v.chase?.72:.46):1
  const g=c.createLinearGradient(0,0,0,h)
  g.addColorStop(0,'rgba(136,194,228,'+(.26+.17*k)+')')
  g.addColorStop(.47,'rgba(46,102,136,'+(.024+.145*k)+')')
  g.addColorStop(1,'rgba(11,24,46,'+(.088+.22*k)+')')
  c.fillStyle=g;c.fillRect(0,0,w,h)
+ c.globalAlpha=1
  if(!v.eco||s.lift>.12)haze(v,s,1600,.64,.108+.14*s.lift+.055*k,'screen')
  if(k>.01){
   c.fillStyle='rgba(12,21,54,'+.16*k+')';c.fillRect(0,0,w,h)
@@ -177,7 +179,7 @@ export function weather(v,s){
    }
   }
  }
- if(k<.48){
+ if(!s.delta&&k<.48){
   c.globalAlpha=1-k/.48
   c.globalCompositeOperation='screen'
   const sun=c.createRadialGradient(w*.18,0,0,w*.18,0,w*.67)

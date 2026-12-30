@@ -59,14 +59,34 @@ class Hull {
  }
  disc(x,y,z,r,h,col,mat=0,n=16){this.plate(Array.from({length:n},(_,i)=>[x+cos(i*TAU/n)*r,y+sin(i*TAU/n)*r]),z,h,col,.92,mat)}
  engine(x,y,z,r,lit,detailed){
-  this.tube(x,y,z,-r*3,0,r*.78,r,carbon)
-  this.tube(x,y,z,-r*2.8,-r*.55,r*.98,r*1.08,steel)
-  this.tube(x,y,z,-r*.55,-r*.3,r*1.08,r,lit,1)
-  this.tube(x,y,z,-r*.3,r*.48,r,r*.79,ash)
-  this.tube(x,y,z,r*.46,r*.51,r*.71,r*.58,lit,1)
-  if(detailed)for(let i=0;i<8;i++){
-   let a=i*PI/4
-   this.box(x+cos(a)*r,y-r*1.5,z+sin(a)*r-.26,r*.23,r*1.65,r*.23,carbon)
+  const n=detailed?20:detailed===false?12:10
+  // Recess the hot core inside the bell. Each segment of the iris projects
+  // past the throat so the nozzles have real depth when flying away.
+  const drum=(a,b,u,v,col,m=0)=>this.tube(x,y,z,a*r,b*r,u*r,v*r,col,m,n)
+  drum(-3,0,.78,1,carbon)
+  drum(-2.8,-.55,.98,1.08,steel)
+  drum(-.55,-.3,1.08,1,lit,1)
+  drum(-.3,.48,1,.79,ash)
+  drum(.46,.51,.71,.64,lit,1)
+  if(!detailed)return
+  drum(.51,.535,.41,.38,lit===0x411017?0x561305:lit===blue?0xc1fffd:0xffdd97,1)
+  const pt=(a,d,t)=>[x+r*d*cos(a),y+t*r,z+r*d*sin(a)]
+  for(let i=0;i<10;i++){
+   const a=i*TAU/10+.018,b=a+TAU/10-.036
+   const ref=[x,y,z]
+   const skin=(D,E,F,G,c)=>{
+    this.tri(D,E,F,ref,c)
+    this.tri(D,F,G,ref,c)
+   }
+   const back=[pt(a,1.085,-.58),pt(b,1.085,-.58)]
+   skin(pt(a+.071,1.01,-2.36),pt(b-.071,1.01,-2.36),back[1],back[0],i%2?carbon:ash)
+   const f=.685+(i%2)*.061
+   const A=pt(a,.814,f),B=pt(b,.814,f),C=pt(b,.719,f),D=pt(a,.719,f)
+   skin(pt(a,1.038,-.24),pt(b,1.038,-.24),B,A,i%2?0x647787:0x96a8b7)
+   skin(A,B,C,D,i%2?0xa9bbc0:0xc2cbd4)
+   const inside=[pt(a,.66,.48),pt(b,.66,.48)]
+   this.tri(D,C,inside[0],pt(a,1,.42),carbon)
+   this.tri(C,inside[0],inside[1],pt(b,1,.42),carbon)
   }
  }
 }
@@ -125,6 +145,42 @@ function kestrel(detail,kit,skin){
   h.tube(21*i,0,1.2,-6,15,r,r*1.22,carbon,0,8)
   h.tube(21*i,0,1.2,-10,-1,r*.48,r*.75,steel,0,8)
   h.tube(21*i,0,1.2,-10.7,-10,.6*r,.5*r,blue,1,8)
+  // Cranked tip fences, leading-edge strakes and projecting radiator
+  // intakes keep the silhouette recognizable at tactical scale.
+  h.spine([[16,.51,.8,1.9,32.27*i],[20,.84,1.3,4.29,34.21*i],[24.6,.48,.06,6.42,35.6*i]],trim)
+  h.spine([[-18,.56,.12,.87,5.02*i],[-9,3.98,-.6,1.2,8.43*i],[-7,.74,.1,1.69,6.34*i]],[ash,trim])
+  h.spine([[-10.9,.61,1.01,2.1,10.52*i],[-7,1.85,1.15,3.84,11.02*i],[-5,2.79,1.19,3.4,11.27*i]],[carbon,steel])
+  h.box(35.4*i,24.27,5.99,.65,.82,.59,i>0?mint:red,1)
+  p([[7.1,1.1],[9,4],[8.58,14.4],[6.02,12.58]],4.29,.53,carbon)
+  if(detail){
+   // A narrow warm-metal gasket separates the ceramic skin and glass.
+   h.spine([[-13.3,.063,4.31,4.58,2.89*i],[-9,.166,4.57,5,4.49*i],[-3,.188,5.23,5.65,4.99*i],[2.5,.161,5.61,6.02,4.5*i]],0xd88c3e)
+   h.spine([[-31.4,.036,.89,1.07,1.47*i],[-19.7,.174,2.94,3.61,2.39*i],[-13.8,.081,3.82,4.42,3.04*i]],0x40929e)
+   h.spine([[-15,.29,-.44,.4,10.03*i],[-9,2.29,-1.11,2.11,10.42*i],[-6,1.98,.6,3.19,11.04*i]],[trim,steel])
+   // Embedded shutter blades on the nacelle shoulders.
+   for(let j=0;j<3;j++){
+    const y=5.68+j*2.08
+    p([[6.7,y-.53],[8.74,y+.14],[8.57,y+1.14],[6.57,y+.73]],4.83,.24,j===2?trim:steel,.92)
+   }
+   // Recoil carriage and gun jackets attach the barrels to the deck.
+   h.spine([[-1,.84,.42,1.64,21*i],[4.3,2.13,.37,2.95,21*i],[14.5,2.42,.84,3.18,21*i],[16,.96,1.39,2.58,21*i]],[ash,carbon,trim])
+   h.spine([[3,.52,1.56,2.68,22.64*i],[6,.91,1.52,3.26,22.91*i],[14,.86,1.7,3.37,22.98*i]],[chalk,alloy])
+   h.tube(21*i,0,1.2,-9.41,-8.18,r*.696,r*.761,0xa76b3d,0,10)
+   h.tube(21*i,0,1.2,-6.5,-5.7,r*1.11,r*1.14,alloy,0,10)
+   h.tube(21*i,0,1.2,-10.04,-9.28,r*.83,r*.69,carbon,0,10)
+   for(let j=0;j<4;j++)h.box(21*i,5.9+j*2,2.98,.83,1.07,.59,j===0?lit:steel,j===0?1:0)
+   // Painted fin caps and a cut-back pinstripe along the tailplane.
+   h.spine([[10,.28,7.44,8.1,13.43*i],[14,.68,9.3,10.99,14*i],[19.1,.43,10.4,11.69,15*i]],trim)
+   h.spine([[17,.19,2.83,3.51,33.26*i],[21,.46,4.25,5.16,34.68*i],[24.1,.27,5.2,6.28,35.43*i]],alloy)
+   p([[24.91,17.94],[26.04,18.42],[27.52,21.64],[26.4,21.17]],1.23,.31,carbon)
+   p([[16,1.98],[16.4,2.32],[18.79,13.34],[18.37,13.1]],2.15,.095,0xf5c464)
+   if(burnt&&i>0){
+    // Torn skin exposes the ribs on the side of the failed engine.
+    h.spine([[4.51,.49,4.66,5.45,12.1],[8.2,.86,5.04,6.57,11.7],[9.6,.26,5.11,7.14,11.16]],steel)
+    h.spine([[9,.34,4.67,5.28,10.34],[12.58,.65,4.41,6.07,10.77],[13.73,.14,4.57,6.66,10.48]],ash)
+    for(let j=0;j<3;j++)h.box(11.02,9.1+j*.68,5.31,1.6,.18,.22,j===0?0xc43709:steel,j===0?1:0)
+   }
+  }
   if(kit===2)p([[3,-35],[8,-13],[7,-5],[4,-13]],-.7,2.3,trim)
   if(detail){
    // Root rails, contrasting control surfaces, wing fences and recessed slats.
@@ -265,7 +321,7 @@ function jet(){
  h.tube(0,0,0,2.18,3.54,.46,.02,0x2b77ff,1,7)
  return h.data
 }
-function landscape(type,id){
+function landscape(type,id,level){
  const h=new Hull(),rnd=randomFor(id*512+921)
  if(type==='ridge'){
   const [,,r,z]=ridges[id],top=z/r,n=56,bands=19
@@ -317,13 +373,26 @@ function landscape(type,id){
    }
   }
  }else if(type==='vein'){
-  h.disc(0,0,-.96,1.14,.36,0x51402c,3,9)
-  for(let i=0;i<11;i++){
-   let x=i?.68*cos(i*2.39):0,y=i?.68*sin(i*2.39):0,w=.13+rnd()*.22,z=i?-.41+rnd()*.59:.48
-   const rim=(x,y,k,h)=>Array.from({length:5},(_,j)=>[x+k*cos(TAU*j/5),y+k*sin(TAU*j/5),h])
-   let crown=rim(x,y,w,z)
-   h.solid(rim(x*.64,y*.64,w,-.77),crown,i%2?0xe68c23:0xffcb65)
-   h.solid(crown,rim(x*1.24,y*1.24,w*.11,z+.29),0xffbd36,i%3?0:1)
+  // Crystals grow in inclined hexagonal clusters from a broken basalt bed.
+  for(let i=0;i<29;i++){
+   const a=2.39996*i,d=.27+Math.sqrt(i/29)*.78,w=.093+.24*rnd(),x=cos(a)*d,y=sin(a)*d
+   const b=Array.from({length:6},(_,j)=>[x+w*cos(j*TAU/6),y+w*sin(j*TAU/6)])
+   h.plate(b,-.94,.27+rnd()*.29,i%2?0x4a4741:0x756153,.53+rnd()*.32,3)
+  }
+  for(let i=0;i<24;i++){
+   const d=Math.sqrt(i/24),a=2.39996*i+.07*rnd(),x=d*cos(a),y=d*sin(a)
+   const w=.074+(1-d)*.15+.067*rnd(),z=.37+.41*rnd()-.99*d
+   const rim=(k,h,p)=>Array.from({length:6},(_,j)=>[x*p+k*cos(a+TAU*j/6),y*p+k*sin(a+TAU*j/6),h])
+   const A=rim(w,-.77,.53),B=rim(w,z,1),C=rim(w*.098,z+w*1.35,1.08)
+   const ref=[x*.81,y*.81,(z-.77)*.5]
+   for(let j=0;j<6;j++){
+    const k=(j+1)%6,col=[0xffcf5a,0xc96b23,0xee8b14,0xffd871,0xffb837,0xf49321][(i+j)%6]
+    h.tri(A[j],B[j],B[k],ref,col)
+    h.tri(B[k],A[k],A[j],ref,col)
+    h.tri(B[j],B[k],C[k],ref,j%2?0xffde80:0xffac20,j%3?0:1)
+    h.tri(C[k],C[j],B[j],ref,0xffe994)
+   }
+   h.solid(C,rim(w*.022,z+w*1.41,1.08),0xffec94,1)
   }
  }else if(type==='pine'){
   const detail=id>1
@@ -356,6 +425,28 @@ function landscape(type,id){
   }
   h.box(0,.06,.09,.43,.98,.46,carbon,0,.79)
   h.box(0,-.01,.56,.14,.53,.04,hue,1)
+  if(level==='1'){
+   // Gunner optics, muzzle cages, traversing ring and ribbed heat sinks.
+   for(let j=0;j<20;j++){
+    h.rot=j*PI/10
+    h.box(.764,0,-.18,.082,.107,.232,j%2?carbon:steel,0,.81)
+   }
+   h.rot=0
+   for(const side of [-1,1]){
+    const x=side*.29
+    for(let j=0;j<5;j++){
+     h.box(x,j*.11-.18,.44,.22,.076,.057,j===3?hue:ash,j===3?1:0)
+     h.tube(x,0,.32,-.99+.095*j,-.94+.095*j,.144,.143,j===4?copper:steel,0,10)
+    }
+    h.tube(x,0,.32,-1.288,-1.243,.086,.091,carbon,0,12)
+    h.box(side*.48,.18,.16,.133,.62,.27,carbon,0,.88)
+    h.box(side*.48,.34,.43,.075,.144,.032,hue,1)
+   }
+   h.box(0,-.21,.5,.313,.324,.19,steel,0,.73)
+   h.tube(0,0,.592,-.428,-.31,.102,.127,carbon,0,16)
+   h.tube(0,0,.592,-.458,-.426,.073,.087,hue,1,16)
+   h.disc(0,.27,.54,.144,.044,steel,0,12)
+  }
  }else if(type==='maw'){
   h.spine([[-.87,.34,-.16,.22],[-.57,.79,-.41,.4],[0,.91,-.6,.63],[.64,.72,-.47,.54],[1.04,.25,-.15,.22],[1.16,.02,-.02,.04]],[0x582051,0x822961,0x611954,0x571453])
   // Overlapping paired chitin plates, a luminous dorsal slit and hooked fins.
@@ -408,7 +499,7 @@ function soften(a){
  const buckets=new Map(),n=a.slice()
  for(let i=0;i<a.length;i+=10){
   const mat=a[i+9]
-  if(mat!==5&&mat!==6)continue
+  if(mat!==5&&mat!==6&&mat!==2)continue
   const key=mat+'/'+Math.round(a[i]*1e5)+'/'+Math.round(a[i+1]*1e5)+'/'+Math.round(a[i+2]*1e5)
   let list=buckets.get(key)
   if(!list)buckets.set(key,list=[])
@@ -429,10 +520,11 @@ export function geometry(name){
  if(cache.has(name))return cache.get(name)
  let [type,id,level,skin]=name.split(':')
  const h=new Hull()
- let mesh=buildSalvo(h,type,+id)??buildBastion(h,type,+id)??buildAbyss(h,type,+id)??buildBiome(h,type,+id)??machine(h,type,+id)??buildRelic(h,type,+id)??buildAsset(h,type,+id)??landscape(type,+id)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
- if(mesh===h.data)detail(h,type,+id||0)
+ let mesh=buildSalvo(h,type,+id)??buildBastion(h,type,+id)??buildAbyss(h,type,+id)??buildBiome(h,type,+id)??machine(h,type,+id,+level)??buildRelic(h,type,+id)??buildAsset(h,type,+id,+level)??landscape(type,+id,level)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
+ if(mesh===h.data)detail(h,type,+id||0,+level)
  const vertices=new Float32Array(mesh)
- if(type==='mantle'||type==='gullet'||type==='canopy')soften(vertices)
+ const glassHull=+level&&(type==='hero'||type==='corsair')
+ if(type==='mantle'||type==='gullet'||type==='canopy'||type==='raptor'||glassHull)soften(vertices)
  cache.set(name,vertices)
  return vertices
 }

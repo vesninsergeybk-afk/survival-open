@@ -22,7 +22,7 @@ function sector(h,a,b,r,R,z,t,color,mat=0){
  h.plate([[r*cos(a),r*sin(a)],[R*cos(a),R*sin(a)],[R*cos(b),R*sin(b)],[r*cos(b),r*sin(b)]],z,t,color,.965,mat)
 }
 
-function walker(h,j){
+function walker(h,j,near){
  // Heel, knee and hip are separate on each leg. Diagonal pairs alternate.
  const phase=j*PI/4,ride=.045*cos(2*phase)
  for(const side of [-1,1])for(const end of [-1,1]){
@@ -37,6 +37,29 @@ function walker(h,j){
   h.disc(...shifted(knee,0,0,-.09),.145,.2,gunmetal,0,6)
   h.disc(...shifted(knee,0,0,.112),.084,.018,amber,1,6)
   h.box(...shifted(foot,0,-.043,-.092),.205,.348,.151,obsidian,0,.7)
+  // Pale cloven toes, armoured knee and linked hydraulic strut. Every
+  // cylinder and its shaft use the same end points as the driven leg.
+  for(const toe of [-1,1]){
+   const [x,y,z]=shifted(foot,toe*.054,-.157,-.091)
+   h.plate([[x-.041,y+.061],[x+.041,y+.061],[x+.033,y-.112],[x-.027,y-.135]],z,.076,copper,.56)
+  }
+  const cap=shifted(knee,side*.022,0,.098)
+  rod(h,shifted(lerp(hip,knee,.37),0,0,.081),cap,.126,.112,brick,0,5)
+  rod(h,shifted(knee,side*.088,.013,.024),shifted(foot,side*.073,0,.094),.079,.062,obsidian,0,5)
+  if(near){
+   const a=shifted(knee,side*.116,.065,-.047),b=shifted(foot,side*.081,.052,.061)
+   const cut=lerp(a,b,.55)
+   rod(h,a,cut,.046,.039,copper,0,8)
+   rod(h,cut,b,.023,.023,pearl,0,7)
+   rod(h,lerp(a,b,.47),cut,.051,.047,obsidian,0,8)
+   const top=shifted(hip,0,end*.135,.074),out=shifted(knee,0,end*.116,.008)
+   rod(h,top,lerp(top,out,.53),.063,.055,obsidian,0,7)
+   rod(h,lerp(top,out,.47),out,.033,.032,steel,0,6)
+   rod(h,shifted(knee,side*.091,0,.017),shifted(knee,side*.16,0,.017),.107,.087,gunmetal,0,8)
+   rod(h,shifted(knee,side*.159,0,.017),shifted(knee,side*.17,0,.017),.06,.049,amber,1,7)
+   h.disc(...shifted(knee,0,0,.19),.035,.016,obsidian,0,6)
+   h.box(...shifted(foot,0,-.076,.108),.124,.043,.015,amber,1,.92)
+  }
  }
  h.spine([[-.62,.17,.4,.65],[-.37,.39,.31,.81],[.22,.42,.29,.88],[.56,.31,.36,.74]].map(([y,w,z,u])=>[y,w,z+ride,u+ride]),[copper,brick,gunmetal])
  h.box(0,-.407,.714+ride,.53,.324,.178,obsidian,0,.85)
@@ -57,50 +80,116 @@ function walker(h,j){
  h.disc(.344,.47,1.177+ride,.032,.059,laser,1,5)
  h.box(0,.146,.847+ride,.264,.571,.093,obsidian)
  for(let k=0;k<4;k++)h.box(0,k*.105,.94+ride,.245,.042,.029,steel)
+ // Cleave the back of the hull into a pair of fluted exhaust stacks.
+ for(const s of [-1,1]){
+  const x=s*.252,z=.824+ride
+  h.spine([[.044,.114,z-.089,z+.165,x],[.369,.132,z-.138,z+.211,x],[.543,.098,z-.192,z+.088,x]],[rust,gunmetal])
+  h.tube(x,0,z-.032,.484,.608,.117,.094,obsidian,0,8)
+  h.tube(x,0,z-.032,.606,.615,.061,.041,amber,1,8)
+  if(near){
+   for(let p=0;p<4;p++)h.box(x,.13+p*.068,z+.201+(p-2)*.01,.167,.04,.027,p?obsidian:steel)
+   // Optical sight and armored eyelids at the bow.
+   h.spine([[-.65,.043,.89+ride,.931+ride,s*.154],[-.48,.071,.832+ride,.99+ride,s*.185],[-.27,.064,.762+ride,.958+ride,s*.176]],[copper,brick])
+   h.tube(s*.099,0,.774+ride,-.68,-.58,.037,.058,obsidian,0,8)
+   h.tube(s*.099,0,.774+ride,-.687,-.679,.024,.026,laser,1,8)
+   h.tube(s*.327,0,.63+ride,-.968,-.951,.061,.066,obsidian,0,8)
+   h.tube(s*.327,0,.63+ride,-.969,-.964,.033,.035,amber,1,8)
+  }
+ }
 }
 
-function raptor(h,j){
- // Each membrane spans a shoulder, flexing elbow and wrist. Orange leading
- // edges mark the profile against rock and moss, even in the middle of a swarm.
+function raptor(h,j,near){
+ // The wrist follows the elbow, the long fingers lag behind the wrist.
+ // Both detail tiers hit the same wingbeats and keep the same outline.
  const t=j*PI/4,bend=sin(t),tip=sin(t-.84),furl=Math.max(0,cos(t))
- const face=(a,b,c,col,mat=0)=>h.tri(a,b,c,shifted(a,0,0,-1),col,mat)
- const keel=[0,-.27,.1],back=[0,.18,.091],belly=[0,.08,-.145]
- const beak=[0,-.811,-.055],crest=[0,.059,.243],tail=[0,.63,-.074+.11*sin(t-.7)]
- for(const i of [-1,1]){
-  const ear=[i*.09,-.39,.075],neck=[i*.066,-.24,-.028],rib=[i*.115,-.02,.024]
-  const arm=[i*(.43-.063*furl),-.221+.12*furl,.267*bend]
-  const wrist=[i*(.75-.09*furl),-.11+.16*furl,.31*bend+.18*tip]
-  const claw=[i*(1.051-.114*furl),.12+.29*furl,.35*bend+.393*tip]
-  const finger=[i*.564,.24+.141*furl,.241*bend+.21*tip-.035]
-  const toe=[i*.198,.345,-.062+.083*bend]
-  const ridge=shifted(arm,0,.106,.017)
-  const tipRim=lerp(finger,wrist,.68)
-  face(beak,ear,neck,0xffbc53)
-  face(beak,ear,[0,-.36,.137],0xffac41)
-  face(ear,[0,-.36,.137],crest,0xc44a2b)
-  face(crest,[0,-.36,.137],[0,.124,.292],0xffae51)
-  face(ear,[0,.124,.292],crest,0xff6826)
-  face(lerp(back,tail,.47),tail,[i*.069,.585,tail[2]+.081],0xff901a,1)
-  face(ear,neck,crest,0x681b32)
-  face(ear,shifted(ear,-.025*i,.115,.056),shifted(ear,-.029*i,.041,-.028),0xffed61,1)
-  face(neck,keel,rib,0x8c2939)
-  face(keel,back,rib,0xe0632e)
-  face(back,tail,rib,0xa23839)
-  face(tail,toe,rib,0x591e42)
-  face(arm,ridge,neck,0xff8823,1)
-  face(arm,ridge,wrist,0xe26328)
-  face(wrist,ridge,tipRim,0xbb363a)
-  face(claw,tipRim,wrist,0xff952d)
-  face(claw,tipRim,finger,0x842241)
-  face(tipRim,finger,ridge,0xcc3a43)
-  face(finger,ridge,toe,0x9e2645)
-  face(ridge,rib,toe,0xbf4145)
-  face(neck,ridge,rib,0xe1603a)
-  face(rib,belly,neck,0x641d2f)
-  // Underwing faces stay visible when the leading edge rolls over.
-  h.tri(neck,ridge,finger,shifted(neck,0,0,1),0x98294b)
-  h.tri(wrist,ridge,claw,shifted(wrist,0,0,1),0xcc5936)
-  h.tri(finger,toe,rib,shifted(finger,0,0,1),0x781d43)
+ const sway=sin(t-.7)*.11
+ const face=(a,b,c,col,mat=5)=>h.tri(a,b,c,shifted(a,0,0,-1),col,mat)
+ // The beak bends down past the tooth line. The narrow, high casque sweeps back.
+ const rows=[[-.825,.005,-.098,-.079],[-.61,.043,-.021,.067],[-.408,.087,-.038,.144],
+             [-.217,.063,-.063,.09],[-.044,.133,-.136,.129],[.158,.085,-.105,.075],
+             [.41,.034,-.063+sway*.5,.014+sway*.5],[.654,.006,-.084+sway,-.056+sway]]
+ const section=([y,w,z,u])=>[[0,y,z],[w,y,z*.45+u*.55],[0,y,u],[-w,y,z*.45+u*.55]]
+ for(let k=1;k<rows.length;k++){
+  const a=section(rows[k-1]),b=section(rows[k]),ref=[0,a[0][1],(a[0][2]+a[2][2])*.5]
+  for(let m=0;m<4;m++){
+   const n=(m+1)%4
+   const c=k<3?(m===0||m===3?0xab4230:0xffb056):k===5?0x9e213c:0x651533
+   h.tri(a[m],a[n],b[m],ref,c,5)
+   h.tri(a[n],b[n],b[m],ref,c,5)
+  }
+ }
+ for(const s of [-1,1]){
+  const ear=[s*.087,-.408,.062],crest=[s*.015,-.017,.312],rib=[s*.133,-.044,.026]
+  const eye=[s*.079,-.393,.113]
+  const crown=[0,-.015,.318]
+  h.tri([0,-.408,.144],crest,crown,[0,-.3,0],0xff8327,1)
+  h.tri(ear,[0,-.408,.144],crest,[0,-.3,0],0xf54c27,5)
+  h.tri(ear,crest,[s*.059,-.19,.023],[0,-.3,0],0xa91c3c,5)
+  h.tri(ear,eye,[s*.07,-.29,.109],[0,-.37,0],0xffe270,1)
+  const foot=[s*.19,.39,-.06+.084*bend]
+  const shoulder=[s*.064,-.215,.024]
+  const arm=[s*(.406-.055*furl),-.26+.104*furl,.267*bend]
+  const wrist=[s*(.75-.09*furl),-.123+.154*furl,.31*bend+.18*tip]
+  const claw=[s*(1.056-.114*furl),.142+.29*furl,.35*bend+.393*tip]
+  const point=[s*.555,.30+.14*furl,.241*bend+.21*tip-.035]
+  const tendon=shifted(lerp(wrist,claw,.55),0,.232,.021)
+  const bones=[[shoulder,foot],[arm,point],[wrist,tendon],[claw,claw]]
+  // Crease at each finger, billow between them. The trailing edge pulls in
+  // on the upstroke. Fold a narrow incandescent band into the leading edge.
+  const stops=near?[0,.09,.19,.59,.88,1]:[0,.175,1]
+  const colors=near?[0xff8a30,0xed512e,0xc4323a,0x85153b,0x461432]:[0xff7d27,0xa31c3b]
+  const slices=near?4:2
+  for(let i=1;i<bones.length;i++){
+   let prev
+   for(let p=0;p<=slices;p++){
+    const u=p/slices,wave=sin(PI*u),a=lerp(bones[i-1][0],bones[i][0],u)
+    const b=lerp(bones[i-1][1],bones[i][1],u)
+    b[1]-=wave*(.091+.03*furl)
+    const band=stops.map(v=>{
+     const x=lerp(a,b,v)
+     x[2]+=(.087+.038*wave-.026*bend)*sin(PI*v)*(i===3?1-u:1)
+     return x
+    })
+    if(p===0&&i===1){
+     for(let k=1;k<band.length;k++)face(band[k-1],rib,band[k],0xbe3532)
+    }
+    if(near&&p===0&&i>1){
+     // Lay each finger on the very same curve as the membrane, tapering
+     // from a dark leading joint to a thin golden hook at the trailing edge.
+     const edge=band.map((q,k)=>shifted(q,s*(.015-.0018*k),0,.008))
+     for(let k=1;k<band.length;k++){
+      const c=k<3?0x572138:0xff9f31
+      const u=shifted(band[k-1],0,0,.005),v=shifted(band[k],0,0,.005)
+      face(u,v,edge[k-1],c)
+      face(v,edge[k],edge[k-1],c)
+     }
+    }
+    if(prev)for(let k=1;k<band.length;k++){
+     const c=k===1&&i===1?0xff9a32:colors[k-1]
+     const m=k===1?1:5
+     face(prev[k-1],prev[k],band[k-1],c,m)
+     face(prev[k],band[k],band[k-1],c,m)
+    }
+    prev=band
+   }
+  }
+  face(rib,foot,[0,.352,sway*.4],0x711136)
+  const fan=[s*.099,.627,-.012+sway]
+  face([0,.374,sway*.47],fan,[0,.654,-.065+sway],0xfc5427,1)
+  if(near){
+   // Bone forks and curved, two-part talons, carried along by each pose.
+   for(const [a,b,r] of [[shoulder,arm,.033],[arm,wrist,.026],[wrist,claw,.018]]){
+    rod(h,a,b,r,r*.49,0x6e1d29,5,4)
+   }
+   const hook=shifted(arm,.059*s,-.073,-.03)
+   rod(h,arm,hook,.025,.004,0xffd989,5,4)
+   rod(h,shifted(rib,0,.14,-.066),foot,.041,.016,0x5c1639,5,4)
+   rod(h,foot,shifted(foot,.013*s,.071,-.047),.023,.004,0xf6a039,5,4)
+   rod(h,[s*.019,-.37,.154],crest,.016,.008,0xff7425,1,3)
+   rod(h,eye,shifted(eye,.019*s,.023,-.013),.024,.018,0xffe16f,1,5)
+   rod(h,ear,shifted(ear,.023*s,-.018,.005),.033,.02,0x330d21,5,5)
+   face([0,.381,sway*.48],fan,[s*.049,.707,-.043+sway],0x852340)
+  }
  }
 }
 
@@ -317,6 +406,37 @@ function wreck(h){
  }
 }
 
+function burntStation(h){
+ wreck(h)
+ h.rot=0
+ // Three split heat exchangers and lengths of conduit protrude through the roof.
+ for(let i of [-1,1]){
+  const p=[.355*i,-.37,.149],q=[.481*i,-.43,.862+.182*i]
+  for(let j=1;j<6;j++){
+   const k=j/6
+   rod(h,lerp(p,q,k),lerp(p,q,k+.044),.16,.163,j===4?copper:steel,0,12)
+  }
+  for(let j=0;j<8;j++){
+   const a=j*PI/4
+   const x=q[0]+.029*i+.101*cos(a),y=q[1]+.101*sin(a)
+   rod(h,[x,y,q[2]+.074],[x+.037*cos(a),y+.04*sin(a),q[2]+.17+.083*cos(a*3)],.028,.017,j%2?rust:gunmetal)
+  }
+  rod(h,shifted(q,.029*i,0,.09),shifted(q,.029*i,0,.095),.072,.071,0xf65918,1,10)
+  rod(h,shifted(q,.029*i,0,.094),shifted(q,.029*i,0,.098),.053,.052,0x391015,0,9)
+  for(let j=0;j<3;j++){
+   const a=[.62*i,.33,.32+j*.039],b=[(.45+.03*j)*i,.035,.56+j*.03],c=[q[0],q[1],q[2]*.74+j*.05]
+   rod(h,a,b,.018,.019,j?steel:copper)
+   rod(h,b,c,.018,.019,j?steel:copper)
+  }
+ }
+ for(let j=0;j<13;j++){
+  h.rot=2.31*j
+  const size=.14+.06*sin(j)
+  h.box(.924,.12,.04,.32,size,.033,j%3?steel:rust,0,.78)
+  if(j%3)h.box(.86,.12,.073,.046,size,.01,obsidian)
+ }
+ h.rot=0
+}
 function barricade(h){
  h.box(0,0,-.038,1.877,.846,.216,obsidian,0,.88)
  h.box(0,0,.169,1.581,.637,.693,steel,0,.886)
@@ -334,9 +454,9 @@ function barricade(h){
  }
 }
 
-const assets={walker,raptor,dock,cradle,gantry,citadel,cell,vault,mast,wreck,box:barricade}
-export function buildAsset(h,type,id){
+const assets={walker,raptor,dock,cradle,gantry,citadel,cell,vault,mast,wreck:burntStation,box:barricade}
+export function buildAsset(h,type,id,near=0){
  if(!Object.hasOwn(assets,type))return null
- assets[type](h,type==='cradle'&&!Number.isFinite(id)?3:(id||0)&7)
+ assets[type](h,type==='cradle'&&!Number.isFinite(id)?3:(id||0)&7,near)
  return h.data
 }

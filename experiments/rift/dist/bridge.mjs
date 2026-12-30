@@ -1,6 +1,6 @@
 import {workshop,available} from './refit.mjs'
 import {aimPoint,profile} from './salvo.mjs'
-import {create,estuary,breach,rangeFlight,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
+import {create,estuary,breach,rangeFlight,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
 import {busy as inMemory,scene,nano,anchor,omen,sceneText,withdraw,iva} from './wings.mjs'
 import {DeltaView,loaded,chart} from './delta-view.mjs'
 import {start,checkpoint} from './flight.mjs'
@@ -9,16 +9,28 @@ const $=id=>document.getElementById(id)
 const store=(k,v)=>{try{localStorage.setItem('survivor.rift.v1.'+k,v);return true}catch{return false}}
 const get=k=>{try{return localStorage.getItem('survivor.rift.v1.'+k)}catch{return null}}
 const flight=new URLSearchParams(globalThis.location?.search||'').get('flight')
-const range=flight==='salvo',clash=flight==='breach',trial=flight==='estuary'
-const orbitSlot=range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
-const slot=range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
+const storm=flight==='wildfire',range=flight==='salvo',clash=flight==='breach',trial=flight==='estuary'
+const orbitSlot=storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
+const slot=storm?'storm09':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
 const text=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t}
+const quality=['Авто','Высокая','Экономная']
+function setQuality(q){
+ const eco=q===2||q===0&&!!v.render.cpu
+ v.quality=q;v.slowFrames=0
+ if(!!v.eco!==eco){v.eco=eco;v.resize()}
+}
+setQuality(Math.max(0,quality.indexOf(get('surfaceQuality'))))
 function header(){
  $('deck').classList.toggle('swap',swap)
  $('new').hidden=!saved
+ if(storm){
+  $('stormLink').href='./';text('stormLink','Основная кампания')
+  text('story','Дождь стихает. На обоих берегах горят обломки, над переправой заходит в атаку дозор. Выберите «Комету» и ударьте по скоплению врагов.')
+  text('go','К переправе')
+ }
  if(range){
   const link=$('trialLink');link.href='./';text('trialLink','Основная кампания')
   text('story','Перед гротом вас ждёт дозор. «Ракеты» дают залп. Для удара по площади нажмите «Комета», затем укажите точку. Опоры и ловушки уже на борту.')
@@ -43,7 +55,7 @@ function header(){
 header()
 function record(){
  if(s.mode==='lost'||s.ending&&s.mode!=='won')return
- if(saved&&slot!=='salvo08'&&!get(slot+'.pre08')){
+ if(saved&&slot!=='salvo08'&&!storm&&!get(slot+'.pre08')){
   try{if(JSON.parse(saved).insight==null&&!store(slot+'.pre08',saved)){lastId=s.saveId;tell('Не удалось сохранить копию. Освободите место для новой версии.');return}}catch{}
  }
  saved=snapshot(s);lastId=s.saveId
@@ -71,10 +83,10 @@ function resume(){
  opened='';$('shade').hidden=true;$('hud').inert=false;reset();clock=performance.now()
  if(s)startSound(sound,music)
 }
-function orbit(){location.href='classic.html#'+(range||clash||trial?orbitSlot:'orbit')}
+function orbit(){location.href='classic.html#'+(storm||range||clash||trial?orbitSlot:'orbit')}
 function enter(data){
  s=data;lastId=s.saveId;$('menu').hidden=true;$('hud').hidden=false
- v.reset();v.zoom=1.09;v.lens.state=null
+ v.reset();v.zoom=storm?1.31:1.09;v.lens.state=null
  resume();orientation();v.draw(s,0);hud()
 }
 async function launch(fresh=false){
@@ -83,7 +95,7 @@ async function launch(fresh=false){
  const btn=$('go');btn.disabled=true;text('go','Загрузка…')
  try{
   if(!await loaded)throw Error('art')
-  const data=!fresh&&saved?restore(saved):range?rangeFlight():clash?breach():trial?estuary():create()
+  const data=!fresh&&saved?restore(saved):storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
   if(data.mode==='won'){orbit();return}
   enter(data)
   if(fresh||!saved)record()
@@ -107,7 +119,7 @@ function button(root,t,fn,cls=''){
 function row(){const a=document.createElement('div');a.className='row';panel.append(a);return a}
 $('new').onclick=()=>{
  const el=dialog('fresh','Начать заново?','Дельта')
- el('p',range?'Начать заново только испытание у грота?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
+ el('p',storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только испытание у грота?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
  const g=row();button(g,'Начать',()=>{resume();launch(true)},'main');button(g,'Отмена',resume)
 }
 function guide(){
@@ -129,14 +141,20 @@ function pause(){
  const el=dialog('pause','Пауза','Дельта  /  '+count(s)+' из 3')
  el('p',task(s,touch)+'. Цель — '+target(s).label+' · '+Math.round(dist(s.p,target(s)))+' м.')
  const g=row()
- if(range)button(g,'Повторить испытание',()=>$('new').onclick())
+ if(storm||range)button(g,'Повторить испытание',()=>$('new').onclick())
  if(clash)button(g,'Повторить перехват',()=>$('new').onclick())
  button(g,'Продолжить',resume,'main');button(g,'Управление',guide)
  if(['flight','lesson'].includes(s.hive.stage))button(g,'Вернуться в Дельту',()=>{withdraw(s);record();resume()})
  button(g,swap?'Оружие справа':'Оружие слева',()=>{swap=!swap;store('leftTools',String(!swap));header();pause()})
  button(g,sound?'Звук включён':'Звук выключен',()=>{sound=!sound;store('sound',String(sound));startSound(sound,music);pause()})
  button(g,music?'Музыка включена':'Музыка выключена',()=>{music=!music;store('deltaMusic',music?'1':'0');pause()})
+ button(g,'Графика · '+quality[v.quality],()=>{
+  setQuality((v.quality+1)%3);store('surfaceQuality',quality[v.quality])
+  v.draw(s,0);pause()
+ })
  button(g,'В меню',()=>{s=null;resume();$('menu').hidden=false;$('hud').hidden=true;header()})
+ if(v.render.cpu)el('p','Браузер включил программную графику. Объёмные модели сохранены, отражения упрощены.')
+ else if(v.quality===0&&v.eco)el('p','Графика упрощена для плавного полёта. Нажмите «Графика», чтобы вернуть высокую детализацию.')
  el('p','Игра запоминает ремонт, получение снаряжения, покупки и выполнение задач. В меню сохраняется последняя контрольная точка.')
 }
 $('pause').onclick=pause
@@ -236,7 +254,7 @@ const cmd={KeyG:'siege',KeyV:'swarm',KeyE:'use',KeyQ:'pulse',KeyR:'height',KeyT:
 const panelKey={KeyM:map,KeyU:upgrade,KeyC:()=>camera(),Escape:pause,Equal:()=>zoom(1.2),Minus:()=>zoom(1/1.2)}
 function toggleUse(){if(s){s.latch=!s.latch;if(!context(s))s.latch=false}}
 function camera(){v.chase=!v.chase;text('camera',v.chase?'Сверху':'За кормой');reset();tell(v.chase?'Вперёд — тяга. В стороны — поворот.':'Свободный курс')}
-function zoom(k){v.zoom=Math.max(.65,Math.min(2.15,v.zoom*k))}
+function zoom(k){v.zoom=Math.max(.65,Math.min(3.55,v.zoom*k))}
 $('camera').onclick=camera;$('plus').onclick=()=>zoom(1.22);$('minus').onclick=()=>zoom(1/1.22)
 addEventListener('keydown',e=>{
  if(e.code==='Escape'&&opened&&!['lost','won'].includes(opened)){resume();return}
@@ -309,7 +327,7 @@ $('flight').onpointerdown=e=>{
 }
 addEventListener('pointermove',e=>{
  if(placing&&(placing.id===e.pointerId||placing.id==null&&e.pointerType==='mouse'))setPoint(e)
- if(pinch&&joy&&pinch.id===e.pointerId)v.zoom=Math.max(.65,Math.min(2.15,pinch.z*Math.hypot(e.clientX-joy.x,e.clientY-joy.y)/Math.max(30,pinch.d)))
+ if(pinch&&joy&&pinch.id===e.pointerId)v.zoom=Math.max(.65,Math.min(3.55,pinch.z*Math.hypot(e.clientX-joy.x,e.clientY-joy.y)/Math.max(30,pinch.d)))
  if(aim?.id===e.pointerId){
   if(aim.world){aim.x=e.clientX;aim.y=e.clientY}
   else {aim.dx=e.clientX-aim.x;aim.dy=e.clientY-aim.y}
