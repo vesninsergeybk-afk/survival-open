@@ -1,4 +1,5 @@
-import {profileSlot,validOrbitSave} from './orbit-profile.mjs'
+import {isShipyard,chapterIndex} from './chapter.mjs'
+import {profileSlot,chapterSlot,validOrbitSave} from './orbit-profile.mjs'
 import {equipmentNote} from './ascent.mjs'
 import {branches,exclusive,learn,launchData,riverFlight} from './front.mjs'
 import {start,scene,step,checkpoint,objectiveText,roam,CORES,KIT,clamp,names} from './flight.mjs'
@@ -32,12 +33,14 @@ const paths={
 const icon=n=>'<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[n]+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.icon))
 const id='survivor.rift.v1.',get=(k,def=null)=>{try{return JSON.parse(localStorage.getItem(id+k))??def}catch{return def}}
-function put(k,d){try{if(d===null)localStorage.removeItem(id+k);else localStorage.setItem(id+k,JSON.stringify(d))}catch{}}
+function put(k,d){try{if(d===null)localStorage.removeItem(id+k);else localStorage.setItem(id+k,JSON.stringify(d));return true}catch{return false}}
 const deltaOrbit=globalThis.location?.hash==='#orbit'
-const unifiedOrbit=globalThis.location?.hash==='#unifiedOrbit'
-const slotName=unifiedOrbit?profileSlot:globalThis.location?.hash==='#radarOrbit'?'radarOrbit':globalThis.location?.hash==='#grottoOrbit'?'grottoOrbit':globalThis.location?.hash==='#interceptOrbit'?'interceptOrbit':globalThis.location?.hash==='#stormOrbit'?'stormOrbit':globalThis.location?.hash==='#salvoOrbit'?'salvoOrbit':globalThis.location?.hash==='#breachOrbit'?'breachOrbit':globalThis.location?.hash==='#estuaryOrbit'?'estuaryOrbit':deltaOrbit?'deltaOrbit':'skyline'
+const chapterOrbit=globalThis.location?.hash==='#chapterOrbit'
+const unifiedOrbit=chapterOrbit||globalThis.location?.hash==='#unifiedOrbit'
+const validScoped=s=>validOrbitSave(s)&&!!s.chapter===chapterOrbit
+const slotName=chapterOrbit?chapterSlot:unifiedOrbit?profileSlot:globalThis.location?.hash==='#radarOrbit'?'radarOrbit':globalThis.location?.hash==='#grottoOrbit'?'grottoOrbit':globalThis.location?.hash==='#interceptOrbit'?'interceptOrbit':globalThis.location?.hash==='#stormOrbit'?'stormOrbit':globalThis.location?.hash==='#salvoOrbit'?'salvoOrbit':globalThis.location?.hash==='#breachOrbit'?'breachOrbit':globalThis.location?.hash==='#estuaryOrbit'?'estuaryOrbit':deltaOrbit?'deltaOrbit':'skyline'
 let hard=get('hard',false),sound=get('sound',true),save=get(slotName),log=get('log',[]),s=null,overlay='',locked=false
-if(unifiedOrbit&&!validOrbitSave(save))save=null
+if(unifiedOrbit&&!validScoped(save))save=null
 let oldSave=get('launch')
 const slot=()=>s?.campaign?(unifiedOrbit&&!s.profile?'skyline':slotName):'launch'
 let view=new View($('space')),keys=new Set(),joystick=null,mouse=null,boost=false,pulse=false,lastT=0,lag=0,flashEnd=0
@@ -45,7 +48,7 @@ let pinch=null,orbit=null,fingers=new Map(),unlocked=get('echo',false)
 let height=false,turret=false,cutTap=false,swarmInput=false
 let trigger=null,drilling=null,tap=null,aimAt=null
 let touch=matchMedia('(pointer:coarse)').matches
-const phase=i=>i.roam?'Свободный полёт':i.stage===-1?'Долина':['Внешний пояс',i?.route==='ghost'?'Чужая частота':i?.route==='jam'?'Радиотень':'Сигнал бедствия','Кольцо'][i.stage]
+const phase=i=>isShipyard(i)?'Тёмная верфь':i.roam?'Свободный полёт':i.stage===-1?'Долина':['Внешний пояс',i?.route==='ghost'?'Чужая частота':i?.route==='jam'?'Радиотень':'Сигнал бедствия','Кольцо'][i.stage]
 const routeName=r=>r==='ghost'?'Подмена':r==='jam'?'Диверсия':r==='rescue'?'Спасение':'Внешний пояс'
 const clock=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
 let left=get('leftTools',true),latched=null,pressAt=0
@@ -68,7 +71,7 @@ function header(){
  $('mode').title='Сложность';$('mode').setAttribute('aria-label','Сложность. '+(hard?'Ветеран':'Пилот'))
  $('launchText').textContent=save?'Продолжить':'Начать вылет'
  if(save?.transfer&&!riverLink)$('launchText').textContent='Продолжить · '+phase(save)
- $('launch').hidden=unifiedOrbit&&!validOrbitSave(save)
+ $('launch').hidden=unifiedOrbit&&!validScoped(save)
  if(unifiedOrbit&&!save)$('launchText').textContent='Сначала завершите Дельту'
  if(riverLink)$('launchText').textContent='Лететь над рекой'
  $('menu').classList.toggle('overRiver',riverLink)
@@ -80,7 +83,7 @@ function header(){
  $('river').textContent=riverLink?'К кампании':'Над рекой'
  $('fresh').hidden=unifiedOrbit||!save||riverLink
  $('legacy').hidden=unifiedOrbit||!oldSave
- if(unifiedOrbit&&!validOrbitSave(save))$('prologue').textContent='Этот вылет появится после нового перехода из Дельты. Прежняя Орбита сохранена.'
+ if(unifiedOrbit&&!validScoped(save))$('prologue').textContent='Этот вылет появится после нового перехода из Дельты. Прежняя Орбита сохранена.'
  $('mode').hidden=unifiedOrbit||!!save||riverLink
  if(!document.fullscreenEnabled)$('full').hidden=true
 }
@@ -118,7 +121,7 @@ function close(){
  lastT=performance.now();lag=0;resetInput()
 }
 function menu(){
- close();s=null;save=get(slotName);if(unifiedOrbit&&!validOrbitSave(save))save=null;oldSave=get('launch');rotate();view.reset();$('stage').classList.remove('scenic','roaming');$('clean').hidden=true;$('menu').hidden=false;$('hud').hidden=true;$('pause').hidden=true;header()
+ close();s=null;save=get(slotName);if(unifiedOrbit&&!validScoped(save))save=null;oldSave=get('launch');rotate();view.reset();$('stage').classList.remove('scenic','roaming');$('clean').hidden=true;$('menu').hidden=false;$('hud').hidden=true;$('pause').hidden=true;header()
 }
 function dialog(kind,tag,title,body,buttons=[],opts=[]){
  resetInput();overlay=kind;$('shade').hidden=false
@@ -195,18 +198,19 @@ function flash(t,col,seconds=2){
  $('flash').textContent=t;$('flash').style.color=col;flashEnd=s.t+seconds
 }
 function begin(data){
- if(unifiedOrbit&&!validOrbitSave(data)){save=null;menu();return}
- close();if(!data.roam){save=data;put(data.campaign?(data.profile&&unifiedOrbit?profileSlot:unifiedOrbit?'skyline':slotName):'launch',data)}
+ if(unifiedOrbit&&!validScoped(data)){save=null;menu();return}
+ close();let failed=false;if(!data.roam){save=data;failed=!put(data.campaign?(data.profile&&unifiedOrbit?slotName:unifiedOrbit?'skyline':slotName):'launch',data)}
  s=scene(data);view.reset();rotate();$('stage').classList.toggle('roaming',!!s.roam);$('stage').classList.remove('scenic')
  $('clean').hidden=!s.roam
  $('clean').setAttribute('aria-label','Скрыть интерфейс')
  $('hud').hidden=false;$('menu').hidden=true;$('pause').hidden=false
- $('phase').textContent=s.roam?'Свободный полёт':'0'+(s.stage+(s.campaign?2:1))+(s.campaign?' / 04  ·  ':' / 03  ·  ')+phase(s)
+ $('phase').textContent=s.chapter?'0'+chapterIndex(s)+' / 04 · '+phase(s):s.roam?'Свободный полёт':'0'+(s.stage+(s.campaign?2:1))+(s.campaign?' / 04  ·  ':' / 03  ·  ')+phase(s)
  $('flash').textContent='';flashEnd=0;view.draw(s,0);hud();sfx('start')
+ if(chapterOrbit&&failed)dialog('saveWarning',phase(s),'Контрольная точка не записана','<p>Полет можно продолжить. Если закрыть или перезагрузить игру, откроется последняя сохранённая контрольная точка. Освободите место в памяти браузера перед следующим переходом.</p>',[['Продолжить полёт',close,true]])
 }
 function fresh(request=true){if(request&&touch&&!document.fullscreenElement)void wide();begin(launchData(start(Math.floor(Math.random()*2147483646)+1,hard)))}
 async function launch(quiet=false){
- if(locked||unifiedOrbit&&!quiet&&!riverLink&&!validOrbitSave(save))return
+ if(locked||unifiedOrbit&&!quiet&&!riverLink&&!validScoped(save))return
  if(touch)void wide()
  unlock();locked=true;$('launch').disabled=true
  const delay=setTimeout(()=>$('launchText').textContent='Загрузка…',180)
@@ -266,22 +270,26 @@ function workshop(){
  ]))
 }
 function route(){
- dialog('route',s.campaign?'02 / 04   ·   Пояс пройден':'01 / 03   ·   Пояс пройден',secret(s)?'Чужой позывной':'Два сигнала',secret(s)?'<p>Ника • Код подошёл. Сможете выдать «Искру» за крейсер. Сначала придётся пробиться через глушители.</p>':'<p>У «Искры» отказал двигатель. На борту 42 человека. Без обеих частей кода успеем сделать только одно.</p>',[],[
+ dialog('route',s.chapter?'01 / 04 · Пояс пройден':s.campaign?'02 / 04   ·   Пояс пройден':'01 / 03   ·   Пояс пройден',secret(s)?'Чужой позывной':'Два сигнала',secret(s)?'<p>Ника • Код подошёл. Сможете выдать «Искру» за крейсер. Сначала придётся пробиться через глушители.</p>':'<p>У «Искры» отказал двигатель. На борту 42 человека. Без обеих частей кода успеем сделать только одно.</p>',[],[
  ...(secret(s)?[['pulse','Подменить сигнал','Сбейте глушители и передайте код с борта «Искры». Получите помощь экипажа и сорвите вызов подкрепления.',()=>begin(checkpoint(s,'ghost'))]]:[]),
  ['rescue','Спасти «Искру»','Прикройте ремонт под огнём. Экипаж поможет чинить ваш корабль в финальном бою.',()=>begin(checkpoint(s,'rescue'))],
  ['jam','Оборвать связь','Разрушьте ретрансляторы. «Страж» потеряет часть брони и не сможет вызвать подкрепление.',()=>begin(checkpoint(s,'jam'))]
  ])
 }
+function shipyardTransit(){
+ dialog('shipyardTransit','03 / 04 · Тёмная верфь',s.route==='rescue'?'Ника · Впереди ремонтная станция':s.route==='jam'?'Радиоприёмник · Эфир стих':'Служебный канал · Позывной принят',s.route==='rescue'?'<p>«Искра» может подтянуть заклинившие ворота. У ремонтной стрелы сбросьте ход, мы подойдём вместе.</p>':s.route==='jam'?'<p>Передатчики молчат. Боковой проход перекрыт старой распоркой. Подойдите к ней на нижнем слое и включите резак.</p>':'<p>Позывной принят. Служебный шлюз увидит наш код, пройдите в светящийся промежуток между створками.</p>',[['К верфи',()=>begin(checkpoint(s)),true]])
+}
 function kit(){
- dialog('kit',s.route==='ghost'?'«Искра» под позывным «Стража»':s.route==='jam'?'Связь оборвана':'«Искра» снова в строю','Выберите модуль','<p>Впереди крейсер «Страж». Перед прыжком можно изменить оснащение.</p>',[],KIT.map(([t,d],i)=>[['gun','wing','bolt'][i],t,d,()=>begin(checkpoint(s,s.route,i))]))
+ dialog('kit',s.chapter?'03 / 04 · Док открыт':s.route==='ghost'?'«Искра» под позывным «Стража»':s.route==='jam'?'Связь оборвана':'«Искра» снова в строю','Выберите модуль','<p>Впереди крейсер «Страж». Перед прыжком можно изменить оснащение.</p>',[],KIT.map(([t,d],i)=>[['gun','wing','bolt'][i],t,d,()=>begin(checkpoint(s,s.route,i))]))
 }
 function finish(){
  const won=s.mode==='won'
  const record={won,campaign:s.campaign,stage:s.stage,route:s.route,hard:s.hard,pts:s.points,time:s.time}
  log=[record,...log].slice(0,12);put('log',log)
- if(won){put(slot(),null);save=null;unlocked=true;put('echo',true)}
+ let wonSaveError=false
+ if(won){wonSaveError=!put(slot(),null);save=null;unlocked=true;put('echo',true)}
  const hint=s.hitReason==='Захват Пожирателя'?'Нажмите резак сразу после захвата. Достаточно одного касания.':s.land?'Зенитки стреляют низко. Поднимитесь над огнём и снизьте высоту у батареи.':s.hitReason.includes('Луч')?'Как только появится красная полоса, летите поперёк неё.':s.ark?'Двигайтесь по кругу рядом с транспортом. Ремонт не сбрасывается, если вы отлетите.':s.kit===2?'Тараньте цель рывком, чтобы восстановить щит.':'Заходите сбоку. Рывок отражает огонь, а импульс расчищает путь.'
- const msg=won?epilogue(s):'Последний удар — '+s.hitReason.toLowerCase()+'. '+hint
+ const msg=won?epilogue(s)+(chapterOrbit&&wonSaveError?' Запись о завершении не сохранена: после перезапуска откроется последняя контрольная точка.':''):'Последний удар — '+s.hitReason.toLowerCase()+'. '+hint
  dialog('result',won?'Эпизод завершён':phase(s),won?'Прорыв удался':'Связь потеряна','<p>'+msg+'</p>'+(won?'<div class="hint">В новых вылетах доступно ядро «Эхо».</div>':'')+details([['Время',clock(s.time)],['Маршрут',routeName(s.route)],['Добыто резаком',s.mined],['Уничтожено',s.kills],['Счёт',s.points+' очк.'],['Повторы',s.retries]]),
  [won?(unifiedOrbit?['В Дельту',()=>location.href='index.html',true]:['Новый вылет',fresh,true]):['Повторить сектор',()=>begin({...save,retries:save.retries+1}),true],['В меню',menu]])
 }
@@ -376,7 +384,7 @@ function escape(){
  if(!overlay){if(view.clean)$('clean').click();else if(s)pause();return}
  if(overlay==='credits')journal()
  else if(['reset','help'].includes(overlay)&&s)pause()
- else if(['tree','pause','help','log','difficulty','fresh'].includes(overlay))close()
+ else if(['tree','pause','help','log','difficulty','fresh','saveWarning'].includes(overlay))close()
 }
 window.addEventListener('keydown',e=>{
  if(e.code==='Escape'||e.code==='KeyP'){if(!e.repeat)escape();return}
@@ -594,6 +602,7 @@ function update(now){
  if(s.mode!=='play'){
    if(s.mode==='ascent')dialog('ascent','01 / 04 · Долина','Выход на орбиту','<p>Ника • Нашли ваш сигнал! Во Внешнем поясе ищите два фрагмента кода в золотых жилах. Осторожно, надвигается метеоритный фронт.</p><div class="hint">Комета и турели остаются с вами. Наберите высоту над потоком, снизьте её для добычи.</div>',[['На орбиту',()=>begin(checkpoint(s)),true]])
    else if(s.mode==='route')route()
+   else if(s.mode==='shipyardTransit')shipyardTransit()
    else if(s.mode==='kit')kit()
    else finish()
  }

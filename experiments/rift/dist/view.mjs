@@ -1,3 +1,4 @@
+import {isShipyard,serviceGap} from './chapter.mjs'
 import {murmuration} from './murmuration.mjs'
 import {weather,spray} from './squall.mjs'
 import {landscape,combat} from './horizon.mjs'
@@ -114,7 +115,7 @@ export class View{
  background(s){
   const c=this.sky,l=this.lens,w=this.w,h=this.h,sh=min(w,h),z=l.scale
   if(s.land)return
-  const world=s.roam?Math.floor(s.discoveries%3):s.stage===1&&s.route==='rescue'?2:s.stage
+  const world=s.chapter?.skin??(s.roam?Math.floor(s.discoveries%3):s.stage===1&&s.route==='rescue'?2:s.stage)
   if(this.bakeId!==world)this.bake(world)
   c.setTransform(this.dpr,0,0,this.dpr,0,0);c.drawImage(this.bg,0,0,w,h)
   const x=l.x*l.u-l.y*l.v,y=l.y*l.u+l.x*l.v
@@ -339,6 +340,26 @@ export class View{
    }
    this.fx=this.fx.filter(o=>o.life>0);c.globalAlpha=1
  }
+ dock(s){
+   const y=s.yard,c=this.c,R=this.render,progress=y.open?1:y.progress,t=s.t
+   for(const side of [-1,1]){
+     const x=side*240,edge=side*(88+132*progress)
+     R.object('node',x,-550,46,side*.4+.08*Math.sin(t*.4),0,0,0)
+     line(c,x,-550,edge,-550,'#628baf',17);line(c,x,-550,edge,-550,'#b3d6e0',3)
+     R.object('gun',edge,-550,.66,Math.PI*.5*side,0,0)
+     light(this.sky,edge,-550,38,y.open?'#52ffae':'#e1ab52',.8)
+   }
+   if(y.entry==='tow'){
+     const a=y.tow
+     R.object('ark',a.x+progress*150,a.y-progress*150,1.35,.2,.08)
+     line(c,a.x+progress*150,a.y-progress*150,-220,-545,'#9ccddabe',3)
+     ring(c,a.x,a.y,115,'#83ffbd',2.2,progress)
+   }else if(y.entry==='service'&&!y.open){
+     const q=serviceGap(s)
+     line(c,-350,q.y,q.x-65,q.y,'#cfb26b',12);line(c,q.x+65,q.y,350,q.y,'#cfb26b',12)
+     light(this.sky,q.x,q.y,95,'#74efff',.55);ring(c,q.x,q.y,65,'#74efff',2.5,progress)
+   }
+ }
  draw(s,dt){
    if(!this.eco&&dt>0){
      this.slowFrames=dt>.044?(this.slowFrames||0)+1:max(0,(this.slowFrames||0)-1)
@@ -354,6 +375,7 @@ export class View{
    const visible=(o,extra=120)=>{let [x,y]=l.screen(o.x,o.y);const b=extra*z;return x>-b&&x<w+b&&y>-b&&y<h+b}
    if(s.land){landscape(this,s,art,visible,line,light);spray(this,s)}
    if(s.campaign)combat(this,s,visible,line,ring,light)
+   if(isShipyard(s))this.dock(s)
    c.setLineDash([6,14]);c.strokeStyle='#ffac6377';c.lineWidth=2/z;c.strokeRect(-s.wx-10,-s.wy-10,s.wx*2+20,s.wy*2+20);c.setLineDash([])
    if(visible(s.home,240))this.gate(s.home.x,s.home.y,s.stage===2?160:110,s.exit||s.roam,s.t,s.land?14+91*s.lift:0)
    if(s.roam&&!s.river){
@@ -371,6 +393,7 @@ export class View{
        continue
      }
      if(o.gold){
+       if(o.codeFragment){ring(c,o.x,o.y,o.r+13,'#74efff',2);label(c,o.x,o.y-o.r-15,'КОД '+o.codeFragment,'#74efff',11)}
        light(this.sky,o.x,o.y,o.r*2.08,gold,.61)
        if(!this.clean&&z<2.1&&distance(p,o)<(l.zoom<.58?420:620)){
          const h=o.y-o.r-13/z
@@ -431,10 +454,10 @@ export class View{
    if(!this.clean){
      for(const o of objectives(s))this.marker(s,o)
      if(!s.roam&&s.stage===0&&s.seams<2&&l.zoom<=1.65){
-       const best=s.rocks.filter(r=>r.gold&&!r.dead).sort((a,b)=>distance(a,p)-distance(b,p))[0]
+       const best=s.rocks.filter(r=>!r.dead&&(s.chapter?.sector==='belt'?r.codeFragment:r.gold)).sort((a,b)=>distance(a,p)-distance(b,p))[0]
        if(best){
          const [x,y]=l.screen(best.x,best.y)
-         if(x<40||x>w-40||y<46||y>h-46)this.marker(s,{...best,label:'Жила',color:gold})
+         if(x<40||x>w-40||y<46||y>h-46)this.marker(s,{...best,label:best.codeFragment?'КОД '+best.codeFragment:'Жила',color:best.codeFragment?ice:gold})
          else if(!s.hive?.left&&!s.drill&&distance(best,p)<300)label(c,x,y+best.r*z+19,'РЕЗАК',gold,11)
        }
      }

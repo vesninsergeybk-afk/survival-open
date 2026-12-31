@@ -1,4 +1,4 @@
-import {newOrbitSave} from './orbit-profile.mjs'
+import {newOrbitSave,newChapterSave} from './orbit-profile.mjs'
 import {start,checkpoint} from './flight.mjs'
 // The orbital campaign has three independent trees and a single tier-III
 // slot. Carry the other systems as passive modifiers through sector saves.
@@ -17,6 +17,7 @@ export function orbitSave(s){
  return checkpoint(a)
 }
 export function unifiedOrbitSave(s){return newOrbitSave(s,orbitSave(s))}
+export function chapterOrbitSave(s){return newChapterSave(s,orbitSave(s))}
 export function equipmentNote(a){
  const m=a?.transfer
  if(!m)return ''

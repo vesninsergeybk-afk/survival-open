@@ -1,3 +1,4 @@
+import {isShipyard,releaseBrace} from './chapter.mjs'
 import {prism} from './front.mjs'
 import {ridges} from './valley.mjs'
 // Combat decisions in world coordinates. No browser input, rendering or audio.
@@ -18,8 +19,9 @@ export function prepare(s){
  Object.assign(s,{noise:0,alert:0,cool:0,trace:null,patrols:0,volts:0,railCd:0,scope:null,drill:null,cutter:null,reply:0,react:0,side:1})
  // Rich rocks at both ends of a sector make the optional transmission achievable even on poor seeds.
  const targets=s.roam?[[133,111],[-170,22]]:s.stage===0?[[165,447],[-319,393],[-164,-478],[675,62]]:s.stage===1?[[131,401],[-148,-311]]:[[127,403]]
- for(const [x,y] of targets){
+ for(const [index,[x,y]] of targets.entries()){
    const rock={x,y,r:36,a:1,idx:3,spin:.19,gold:true,vein:true}
+   if(s.chapter?.sector==='belt'&&index<2)rock.codeFragment=index===0?'A':'B'
    s.rocks=s.rocks.filter(r=>r.vx||dist(rock,r)>r.r+52)
    s.rocks.push(rock)
  }
@@ -33,12 +35,13 @@ export function mineral(s){
    if(r.dead)continue
    const d=dist(r,p)-r.r
    if(d>247+extra)continue
-   const score=d-(r.gold?305:0)-(r.vein?208:0)
+   const score=d-(r.gold?305:0)-(r.vein?208:0)-(r.codeFragment?110:0)
    if(score<best){best=score;mark=r}
  }
  return mark
 }
 export function abundance(s,r,api){
+ if(isShipyard(s)&&r.kind==='shipyardBrace'){releaseBrace(s,r);s.cutter=null;return}
  r.dead=true
  if(r.parasite){
    s.cutter=null;prism(s,api);api.pay(s,3)
@@ -49,15 +52,19 @@ export function abundance(s,r,api){
  const n=r.gold?4:2
  s.mined+=n
  if(s.campaign)prism(s,api)
- if(r.gold)s.seams++
+ if(s.chapter){
+   if(s.chapter.sector==='belt'&&r.codeFragment&&!s.chapter.fragments.includes(r.codeFragment)){
+    s.chapter={...s.chapter,fragments:[...s.chapter.fragments,r.codeFragment]};s.seams=s.chapter.fragments.length
+   }
+ }else if(r.gold)s.seams++
  api.pay(s,n)
  s.events.push({type:'rupture',x:r.x,y:r.y,col:amber,count:s.mod===2?39:19})
  if(s.mod===2){
    for(const a of s.ships.slice())if(a.hp>0&&dist(r,a)<245+a.r)api.hit(s,a,155)
    s.events.push({type:'nova',x:r.x,y:r.y,col:'#ff8741',count:14})
  }
- if(s.stage===0&&!s.roam&&r.gold&&s.seams===1)note(s,'Ника • Это код «Искры»! Вторая часть в другой жиле.',teal)
- else if(s.stage===0&&!s.roam&&r.gold&&s.seams===2)note(s,'Код собран • Во вратах доступна подмена сигнала',teal)
+ if(s.stage===0&&!s.roam&&(s.chapter?r.codeFragment:r.gold)&&s.seams===1)note(s,'Ника • Это код «Искры»! Вторая часть в другой жиле.',teal)
+ else if(s.stage===0&&!s.roam&&(s.chapter?r.codeFragment:r.gold)&&s.seams===2)note(s,'Код собран • Во вратах доступна подмена сигнала',teal)
  else note(s,'Добыто +'+n+'  ·  Сплав '+s.ore)
  s.cutter=null
 }

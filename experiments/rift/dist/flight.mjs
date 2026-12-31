@@ -1,3 +1,4 @@
+import {isShipyard,setupShipyard,shipyardTarget,shipyardTask,tickShipyard,routeExit,nextChapter} from './chapter.mjs'
 import {initOrbitSwarm,carriedProfile,updateOrbitSwarm} from './orbit-swarm.mjs'
 import {nano} from './swarm.mjs'
 import {available,initFront,frontGoals,briefing,before,after,intercept,strike} from './front.mjs'
@@ -36,6 +37,7 @@ export function scene(save){
  s.p.shield=s.maxShield
  s.dashMax=(s.kit===2?1.2:2.4)/(s.transfer?.dash?1.15:1)
  s.home=point(0,-550)
+ if(isShipyard(s)){prepare(s);initFront(s,tools);setupShipyard(s);restoreWing(s);initOrbitSwarm(s);return s}
  if(s.campaign&&s.stage===-1){prepare(s);initFront(s,tools);return s}
  if(s.roam){
    s.wx=2250;s.wy=1680;s.p.y=200;s.home={x:780,y:-680}
@@ -70,8 +72,7 @@ export function scene(save){
    if(rescue(s)){s.ally={x:-140,y:525,r:35,heal:2.5,reload:.4};spawn(s,'dart',-195,90);spawn(s,'dart',195,90)}
    s.timer=9
  }
- for(let j=0;j<s.captures;j++)wing(s)
- if(s.kit===1)for(let i of [1,-1])s.friends.push({x:i*60,y:s.p.y,r:9,i,reload:i*.12+.3,dir:0})
+ restoreWing(s)
  for(let i=0;i<450&&s.rocks.length<(s.roam?94:s.stage===2?14:22);i++){
    const r={x:(s.rand()-.5)*(s.roam?4450:1860),y:(s.rand()-.5)*(s.roam?3300:1550),r:23+s.rand()*33,gold:i%4===0,a:s.rand()*6,spin:(s.rand()-.5)*.8,idx:Math.floor(s.rand()*30)}
    if([s.p,s.home,...(s.beacons||[]),...s.ships,...s.rocks,...(s.ark?[s.ark]:[])].some(a=>distance(a,r)<(a.r||70)+r.r+96))continue
@@ -91,15 +92,20 @@ export function scene(save){
  initOrbitSwarm(s)
  return s
 }
+function restoreWing(s){
+ for(let j=0;j<s.captures;j++)wing(s)
+ if(s.kit===1)for(let i of [1,-1])s.friends.push({x:i*60,y:s.p.y,r:9,i,reload:i*.12+.3,dir:0})
+}
 function wing(s){
  const j=s.friends.filter(a=>a.captured).length
  s.friends.push({x:s.p.x,y:s.p.y,r:12,i:j?2:0,reload:.26,dir:0,captured:true})
 }
 export function roam(seed){return {...start(seed),roam:true}}
 export function checkpoint(s,route,kit){
- return {...carriedProfile(s),...(s.campaign?{campaign:true,xp:Math.min(s.xp+1,available(s)),ranks:[...s.ranks],comet:s.comet,seedPod:s.seedPod,entryOre:s.mined,transfer:s.transfer}:{}),stage:s.stage+1,mined:s.mined,seams:s.land?0:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(s.transfer?.hull||100,s.p.hp+35),time:s.time,retries:s.retries}
+ return {...carriedProfile(s),...(s.campaign?{campaign:true,xp:Math.min(s.xp+1,available(s)),ranks:[...s.ranks],comet:s.comet,seedPod:s.seedPod,entryOre:s.mined,transfer:s.transfer}:{}),stage:s.stage+1,mined:s.mined,seams:s.land?0:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(s.transfer?.hull||100,s.p.hp+(isShipyard(s)?0:35)),time:s.time,retries:s.retries,...nextChapter(s,route??s.route)}
 }
 export function objectives(s){
+ if(isShipyard(s))return [shipyardTarget(s)]
  if(s.river)return []
  if(s.land)return frontGoals(s)
  if(s.roam)return s.beacons.filter(o=>!o.found).map(o=>({...o,color:color.mint,r:83}))
@@ -110,6 +116,7 @@ export function objectives(s){
  return s.ships.filter(a=>a.hp>0&&['node','relay','boss'].includes(a.type)).map(a=>({...a,label:names[a.type],color:a.type==='boss'?color.fire:color.gold}))
 }
 export function objectiveText(s){
+ if(isShipyard(s))return shipyardTask(s)
  if(s.river)return 'Долина · '+['Смена погоды','Ливень','Ясно'][s.skyMode]
  if(s.land||s.grab)return briefing(s)
  if(s.roam)return s.discoveries<3?'Найдите маяки · '+s.discoveries+'/3':'Все маяки найдены'
@@ -398,6 +405,7 @@ function ballistics(s,dt){
    if(s.beast&&strike(s,b))continue
    let wall=b.high?null:s.rocks.find(r=>!r.dead&&distance(b,r)<r.r)
    if(wall){
+     if(wall.kind==='shipyardBrace'){b.life=0;effect(s,'spark',b,color.gold,2);continue}
      if((wall===s.cutter&&wall.cut>0)||(wall.vein&&s.stage===0&&s.t<8)){b.life=0;effect(s,'spark',b,color.gold,2);continue}
      wall.wear=(wall.wear||0)+b.damage
      if(wall.wear>(wall.gold?28:70)) {if(wall.gold)crack(s,wall);else{wall.dead=true;effect(s,'boom',wall,'#bcaddd',10)}}
@@ -464,6 +472,7 @@ export function step(s,input={},dt=1/60){
  }
  if(!s.p.hp){s.mode='lost';effect(s,'boom',s.p,color.fire,32);return}
  if(s.land)return
+ if(isShipyard(s)){tickShipyard(s,dt,{effect});return}
  if(s.ark){
    if(distance(s.ark,s.p)<182&&!s.ships.some(a=>a.decoder)){
      s.ark.repair=Math.min(1,s.ark.repair+dt/(s.route==='ghost'?9:17))
@@ -481,7 +490,7 @@ export function step(s,input={},dt=1/60){
  if(s.exit){
    if(!s.grab&&distance(s.p,s.exit)<80){
      s.points+=400
-     s.mode=['route','kit','won'][s.stage]
+     s.mode=routeExit(s)||['route','kit','won'][s.stage]
      effect(s,'gate',s.exit,color.ice,20)
    }
  }else{
