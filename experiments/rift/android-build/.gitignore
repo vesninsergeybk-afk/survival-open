@@ -1,0 +1,10 @@
+*
+!.gitignore
+!README.md
+!AndroidManifest.xml
+!build.sh
+!prepare.py
+!src/
+!src/GameActivity.java
+!res/
+!res/**

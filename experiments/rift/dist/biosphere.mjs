@@ -136,10 +136,10 @@ export function firefront(s,shore,hurt,trees,damage){
    const score=d*(1-.5*cos(atan2(dy,dx)-wind))
    if(score<best){best=score;next=j}
   })
-  if(next<0||wet>.61||s.rain>.38||age<1.6||a.nextSpread>s.t||(a.depth||0)>=3||(a.children||0)>=(a.burn===2?3:1))continue
+  if(next<0||wet>.71||s.rain>.56||age<1.13||a.nextSpread>s.t||(a.depth||0)>=3||(a.children||0)>=(a.burn===2?3:1))continue
   if(pending.length>=3)continue
   const b=trees[next]
-  a.nextSpread=s.t+2.25-speed*.012
+  a.nextSpread=s.t+1.86-speed*.012
   if(shore(b.x,b.y)<8||[.25,.5,.75].some(f=>shore(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f)<=0))continue
   if(s.scars.some(o=>o.burn&&hypot(o.x-b.x,o.y-b.y)<31)||pending.some(o=>hypot(o.x-b.x,o.y-b.y)<31))continue
   a.children=(a.children||0)+1

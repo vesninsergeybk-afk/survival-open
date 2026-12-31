@@ -23,7 +23,7 @@ h1,h2{font-family:Os,Arial,sans-serif;text-transform:uppercase;font-weight:400;m
 h1{font-size:min(8.6vw,13.7vh);line-height:1.04;transform:skewX(-7deg);letter-spacing:-.03em;margin:2.9vh 0 3vh;color:#fffbed}
 p{font-size:clamp(15px,1.3vw,20px);line-height:1.48;color:#dae9f4;max-width:460px;margin:12px 0 25px}
 nav,.row,#top,#middle,#zoom{display:flex;align-items:center;gap:9px}
-nav{position:absolute;bottom:4%;left:8%;width:84%;gap:3vw}
+nav{position:absolute;bottom:4%;left:8%;width:84%;flex-wrap:wrap;gap:2vw}
 nav button,nav a{font-size:14px;font-weight:400;color:#d9ebf6;background:none;border:0;padding:0}
 nav a:hover,nav button:hover{color:var(--gold);background:none}
 nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
@@ -287,11 +287,12 @@ nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
 #flares.wait{color:#bacad5}
 
 /* Defence travels with the weapons. The other thumb keeps the ship moving. */
-.thumbs #arms #pulse{left:105px;right:auto;bottom:120px;color:#a6fff4;border-color:#76dfd8}
+.thumbs #arms #pulse{left:105px;right:auto;bottom:119px;width:108px;height:49px;color:#a6fff4;border-color:#76dfd8}
 .thumbs #arms #boost{left:4px;right:auto;bottom:171px}
 .thumbs #move #rig{left:auto;right:2px;bottom:116px}
 .thumbs #move #tower{left:auto;right:102px;bottom:116px}
 .thumbs #move #rig.on{background:#96f4e4;color:#08212c}
+#deck #controls #pulse.armed{color:#241906;background:#ffd477;border-color:#fff1c4;box-shadow:0 0 15px #fdbe5682}
 #deck #controls #pulse.answer{color:#042326;background:#87ffed;border-color:#efffff;box-shadow:0 0 15px #56ffdb91}
 #cast.urgent{border-left-color:#ff7c4c;color:#fff4db;background:#471e17ed}
 #focus{position:absolute;bottom:calc(var(--foot) + 108px);left:50%;transform:translateX(-50%);background:#031a2be8;color:#adfaff;font-size:11px;letter-spacing:.14em;text-align:center;padding:5px 10px;width:114px;text-transform:uppercase}
@@ -299,7 +300,7 @@ nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
 #flares:not(:empty){letter-spacing:.04em}
 #meter{top:calc(var(--top) + 85px)}
 @media(max-height:560px),(max-width:850px){
- .thumbs #arms #pulse{left:80px;bottom:86px;width:77px;padding:0 2px}
+ .thumbs #arms #pulse{left:80px;bottom:85px;width:93px;height:44px;padding:0 2px}
  .thumbs #arms #boost{left:0;bottom:134px;width:75px}
  .thumbs #move #tower{right:80px;bottom:87px}
  .thumbs #move #rig{right:0;bottom:87px}
@@ -315,4 +316,17 @@ nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
  .thumbs.swap #meter{left:calc(var(--pad) + 86px)}
  .thumbs #arms #boost,.thumbs #arms #cloud{bottom:131px}
  #focus{bottom:calc(var(--foot) + 82px)}
+}
+
+@media(orientation:landscape) and (max-width:1020px){
+ nav{left:4%;width:92%;gap:0;justify-content:space-between;bottom:.6%}
+ nav a,nav button{display:grid;align-items:center;text-align:center;min-height:42px}
+ nav span{display:none}
+}
+@media(orientation:landscape) and (max-width:679px){
+ nav{display:grid;grid-template-columns:repeat(4,1fr);background:#03121fc9;border-radius:8px}
+ nav a,nav button{font-size:11px;min-height:30px}
+ .begin{top:40%;width:57vw}
+ .begin p{font-size:12px;line-height:1.28;margin:5px 0 8px}
+ h1{font-size:min(7vw,12vh)}
 }

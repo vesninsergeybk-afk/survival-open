@@ -2,7 +2,7 @@ import {uplink,axes,tilt,steer,repairCost,patchHull} from './pilot.mjs'
 import {workshop,available} from './refit.mjs'
 import {flightTime,alertState,cause,defences} from './combat-ui.mjs'
 import {aimPoint,profile} from './salvo.mjs'
-import {create,estuary,breach,rangeFlight,intercept,atRiver,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
+import {create,radar,grotto,estuary,breach,rangeFlight,intercept,atRiver,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
 import {busy as inMemory,scene,nano,anchor,omen,sceneText,withdraw,iva} from './wings.mjs'
 import {DeltaView,loaded,chart} from './delta-view.mjs'
 import {start,checkpoint} from './flight.mjs'
@@ -11,9 +11,10 @@ const $=id=>document.getElementById(id)
 const store=(k,v)=>{try{localStorage.setItem('survivor.rift.v1.'+k,v);return true}catch{return false}}
 const get=k=>{try{return localStorage.getItem('survivor.rift.v1.'+k)}catch{return null}}
 const flight=new URLSearchParams(globalThis.location?.search||'').get('flight')
+const radarTest=flight==='radar',grottoTest=flight==='grotto'
 const drill=flight==='intercept',storm=flight==='wildfire',range=flight==='salvo'||drill,clash=flight==='breach',trial=flight==='estuary'
-const orbitSlot=drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
-const slot=drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
+const orbitSlot=radarTest?'radarOrbit':grottoTest?'grottoOrbit':drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
+const slot=radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
@@ -34,26 +35,33 @@ setQuality(Math.max(0,quality.indexOf(get('surfaceQuality'))))
 function header(){
  $('deck').classList.toggle('swap',swap)
  $('new').hidden=!saved
+ if(radarTest||grottoTest){
+  const key=radarTest?'radarLink':'grottoLink'
+  $(key).href='index.html';text(key,'В кампанию')
+  text('story',radarTest?'Два аккумулятора на месте. Летите на север к радару. Этот вылет сохраняется отдельно.':'У грота три стаи. Птицы расходятся при пуске ракет. Подловите их на пикировании. Вылет сохраняется отдельно.')
+  text('go',radarTest?'К радару':'К гроту')
+ }
  if(storm){
-  $('stormLink').href='./';text('stormLink','Основная кампания')
+  $('stormLink').href='./';text('stormLink','В кампанию')
   text('story','Слева падает подбитый корабль. Проследите за ним с реки. До атаки дозора у вас есть несколько секунд.')
   text('go','К переправе')
  }
  if(range){
-  const link=$('trialLink');link.href='./';text('trialLink','Основная кампания')
+  const link=$('trialLink');link.href='./';text('trialLink','В кампанию')
   text('story','Перед гротом вас ждёт дозор. «Ракеты» дают залп. Для удара по площади нажмите «Комета», затем укажите точку. Опоры и ловушки уже на борту.')
   text('go','Испытать оружие')
  }
  if(drill){
-  text('story','Уничтожьте четыре цели у переправы. Ударьте «Кометой» по шагоходу слева. Когда ракета приблизится, импульс вернёт её отправителю.')
+  text('story','У переправы четыре цели. При захвате нажмите «Отразить». Импульс сработает при сближении.')
   text('go','В бой')
  }
  if(trial){
-  $('ivaLink').href='./';text('ivaLink','Основная кампания')
+  $('ivaLink').href='./';text('ivaLink','В кампанию')
   text('story','На восточном берегу пульсирует странный свет. Летите к нему и нажмите «Слушать». У этого вылета своё сохранение.')
   text('go','Лететь в залив')
  }
  if(clash){
+  $('beastLink').href='index.html';text('beastLink','В кампанию')
   text('story','Пожиратель схватил разведчика. Решите, спасать ли его. Затем включите «Рой» и ведите стаю прямо на чудовище. У вылета своё сохранение.')
   text('go','На перехват')
  }
@@ -99,7 +107,7 @@ function resume(){
  opened='';$('shade').hidden=true;$('hud').inert=false;reset();clock=performance.now()
  if(s)startSound(sound,music)
 }
-function orbit(){location.href='classic.html#'+(storm||range||clash||trial?orbitSlot:'orbit')}
+function orbit(){location.href='classic.html#'+(radarTest||grottoTest||storm||range||clash||trial?orbitSlot:'orbit')}
 function enter(data){
  s=data;lastId=s.saveId;$('menu').hidden=true;$('hud').hidden=false
  v.reset();v.zoom=storm?1.31:1.09;v.lens.state=null
@@ -111,7 +119,7 @@ async function launch(fresh=false){
  const btn=$('go');btn.disabled=true;text('go','Загрузка…')
  try{
   if(!await loaded)throw Error('art')
-  const data=!fresh&&saved?restore(saved):drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
+  const data=!fresh&&saved?restore(saved):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
   if(data.mode==='won'){orbit();return}
   enter(data)
   if(fresh||!saved)record()
@@ -140,6 +148,7 @@ $('new').onclick=()=>{
 }
 function guide(){
  const el=dialog('guide','Управление','Бортовой справочник')
+ el('p','Увидели «Отразить» — нажмите один раз. Защита дождётся ракеты и вернёт её противнику. Повторным нажатием можно выпустить импульс сразу. Если враг отменил пуск, заряд сохранится.')
  el('p',touch?'Ведите пальцем по полю, чтобы лететь. Другим пальцем удерживайте кнопку оружия. Потяните её в сторону цели, чтобы выбрать направление. Без отклонения орудие само наводится.':'WASD или стрелки — полёт. Удерживайте левую кнопку мыши или пробел для стрельбы. Курсор задаёт направление. Клавиша F включает прицел «Кометы». Рывок — Shift, импульс — Q, турель — T.')
  el('p','У дока нажмите «Запуск», над рудой — «Добыча». Обе команды выполняет E. Автоматика подведёт корабль к причалу. Если вас схватили, удерживайте резак.')
  el('p','После ремонта летите к арсеналу. На карте выберите маршрут. Стрелка у ангара означает, что хватает ресурсов на улучшение. В ангаре установите рельсу или ракеты. Улучшения требуют очков развития и сплава. Красный круг предупреждает о залпе. Можно уйти из круга, сменить высоту или сбить наводку импульсом.')
@@ -148,7 +157,7 @@ function guide(){
  el('p','При выборе точки время замедляется на 1,1 секунды. Полный запас восстанавливается за 4,4 секунды без прицела. Взрыв «Кометы» сбивает пролетающие через него управляемые ракеты.')
  el('p','Когда кнопка импульса подсветится бирюзовым, нажмите её, чтобы вернуть ближайшую ракету тому, кто её выпустил. Если нажать раньше, импульс просто собьёт ракеты в зоне действия.')
  el('p','Добудьте руду для опор. Над сушей нажмите «Осада» или G. Выберите «Залп», затем точку. Чтобы взлететь, снова нажмите кнопку посадки или отклоните джойстик. После удара по базе ждите перехватчиков.')
- el('p','После ремонта система сбрасывает по две ловушки, с улучшением — по пять. На месте сброс невозможен. Летите от ракет, чтобы сбросить их. Импульс сбивает ракеты в течение 0,72 с. Пока противник целится, жёлтая дуга показывает его направление. Красная указывает на летящую ракету. ПВО турели перехватывает управляемые ракеты. Из круга обстрела и сектора клешней уходите рывком. У шагохода крепкая лобовая броня. «Комета» пробивает её с любой стороны.')
+ el('p','После ремонта система сбрасывает по две ловушки, с улучшением — по пять. На месте сброс невозможен. Летите от ракет, чтобы сбросить их. Во время захвата нажмите «Отразить» или проведите пальцем с кнопки огня на «Отразить». Пока противник целится, жёлтая дуга показывает его направление. Красная указывает на летящую ракету. ПВО турели перехватывает управляемые ракеты. Из круга обстрела и сектора клешней уходите рывком. У шагохода крепкая лобовая броня. «Комета» пробивает её с любой стороны.')
  if(s?.hive?.gift)el('p','«Рой» или V — рассыпаться на части. Ведите стаю прямо на цель, держите огонь для плотной атаки. Ещё одно нажатие собирает корабль. Собранная масса усиливает Рой до конца превращения.')
  el('p','В паузе выберите «Кабина». Влево и вправо — поворот на месте или в движении. Вперёд и назад — тяга. На телефоне выберите «Кабина с наклоном» и держите экран под удобным углом. Наклоните верхний край от себя для разгона. Джойстик имеет приоритет.')
  el('p','Через 6 секунд без урона откройте паузу для полевого ремонта. Единица сплава восстанавливает до 10 единиц корпуса. За раз можно потратить до трёх. В доке ремонт бесплатный.')
@@ -402,6 +411,12 @@ addEventListener('pointermove',e=>{
  if(placing&&(placing.id===e.pointerId||placing.id==null&&e.pointerType==='mouse'))setPoint(e)
  if(pinch&&joy&&pinch.id===e.pointerId)v.zoom=Math.max(.65,Math.min(3.55,pinch.z*Math.hypot(e.clientX-joy.x,e.clientY-joy.y)/Math.max(30,pinch.d)))
  if(aim?.id===e.pointerId){
+  if(!aim.world&&e.pointerType==='touch'&&$('pulse').classList.contains('answer')){
+   const r=$('pulse').getBoundingClientRect()
+   if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){
+    aim=null;one.fire=false;one.pulse=true;holds.set(e.pointerId,'pulse');return
+   }
+  }
   if(aim.world){aim.x=e.clientX;aim.y=e.clientY}
   else {aim.dx=e.clientX-aim.x;aim.dy=e.clientY-aim.y}
  }
@@ -506,10 +521,11 @@ function hud(){
  const cool=(p.flareAt||0)-t
  text('flares',!s.fixed||swarm||other||film?'':h.rig?'Ловушки отключены':cool>0?'Ловушки · '+Math.ceil(cool)+' с':'Ловушки × '+(s.mods[7].includes(0)?5:2)+(v.cockpit?' · '+Math.round(Math.hypot(p.vx,p.vy))+' м/с':' за сброс'))
  $('flares').classList.toggle('wait',cool>0||!!h.rig)
- const {cue,feedback,reverse,urgent}=alertState(s)
+ const {cue,feedback,reverse,queued,urgent}=alertState(s)
  $('pulse').classList.toggle('answer',reverse)
  $('cast').classList.toggle('urgent',urgent)
- if(reverse)text('pulse','Отразить')
+ $('pulse').classList.toggle('armed',queued)
+ if(reverse||queued)text('pulse',queued?'Взведён':'Отразить')
  const guideShot=cue||(s.orbital?'Орбитальный удар · '+Math.max(0,s.orbital.until-t).toFixed(1)+' с':'')||(s.coat>0?'Кислота · Низко над водой!':s.acid&&t<s.acid.land?'Кислота · Уйдите из круга':'')||(!s.strike&&s.capacitorAt>t-1?'Ловушки подзарядили щит':'')
  text('cast',film?'':s.evac?(s.evac.help?'07 · Этот на мне!':'Спасено транспортов · '+(s.survivors||0)+'/3'):s.entryScene?(s.rescued?'07 · Я прикрою!':s.entryScene<6.4?'07 · Кто-нибудь, снимите эту тварь!':''):urgent&&cue?cue:s.strike?'Залп через '+Math.max(0,s.strike.until-t).toFixed(1)+' с · '+(s.delivered[2]&&s.pulseAt<=t?'Импульс вернёт удар':'Смените высоту или курс'):guideShot?guideShot:s.capacitorAt>t-1?'Ловушки подзарядили щит':s.luredAt>t-1?'Ловушки увели ракету':omen(s)||(s.transmit>t?s.radio:s.suppressed>t?'Помехи · Щит не заряжается':''))
  const b=v.bombSight,log=s.hitLog
@@ -526,7 +542,8 @@ function loop(now){
  let dt=Math.min(.13,(now-clock)/1000);clock=now
  if(opened||!s||!$('rotate').hidden||dt<0)return
  const dilation=v.bombSight?.ready&&!inMemory(s.hive)&&!s.entryScene&&!s.ending
- lag+=flightTime(s,dilation,dt)
+ const reaction=touch&&!dilation&&$('pulse').classList.contains('answer')
+ lag+=flightTime(s,dilation,dt*(reaction?.76:1))
  while(lag>=1/60&&s.mode==='play'){
   const planner=!s.armed,wasFilm=scene(s.hive)
   step(s,input());lag-=1/60

@@ -105,7 +105,7 @@ export function canopy(h,id){
    }
    if(!burnt){
     const base=tint(green,1.12-d*.98)
-    crown(h,o,r,far?4:near?10:7,base,rng,near)
+    crown(h,o,r,far?6:near?10:8,base,rng,near)
     if(!near&&!far)crown(h,around(o,a+.27,r*.87,r*.05),r*.48,5,base,rng,false)
    }
   }
@@ -121,8 +121,10 @@ export function canopy(h,id){
     }else if(far){
      if(t%2)continue
      const root=around(base,a,0,-k*.68),arm=around(base,a,r,-k)
-     h.tri(arm,around(base,a+tau/6,r,-k*.91),base,root,tint(green,.74+.42*f+.15*rng()),6)
-     h.tri(arm,around(base,a+tau/6,r,-k*.91),root,base,tint(green,.53),6)
+     const left=around(base,a-.37,r*.61,-k*.55),right=around(base,a+.37,r*.61,-k*.55)
+     h.tri(arm,left,base,root,tint(green,.74+.42*f+.15*rng()),6)
+     h.tri(arm,base,right,root,tint(green,.61+.43*f),6)
+     h.tri(arm,left,right,base,tint(green,.5),6)
     }else{
      frond(h,base,a,r,k,tint(green,.64+f*.52),near,rng)
     }
@@ -169,6 +171,10 @@ export function disturbance(s,x,y,grass=false){
    const push=sat(1-abs(d/r-age*3)*1.5)*(1-age/.74)*1.6/(d+3)
    px+=dx*push;py+=dy*push
   }
+ }
+ if(grass&&s.grass)for(const a of s.grass){
+  const d=(x-a.x)**2+(y-a.y)**2
+  if(d<a.r*a.r)burn=max(burn,sat((39-s.t+a.t)/6))
  }
  thrust.x=px;thrust.y=py;thrust.burn=burn
  return thrust

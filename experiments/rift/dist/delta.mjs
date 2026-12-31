@@ -1,11 +1,13 @@
+import {approach as attackRun,lead,burst,fireBursts,evadeFlock} from './flight-ai.mjs'
 import {bodies} from './motion.mjs'
 import {localTrees,thicken,weatherStep,fall as fellTree,sweep} from './biosphere.mjs'
 import {corrosion,designate,firefront} from './pilot.mjs'
-import {salvo,comet,fireRack,purge,advance,reverseOne} from './salvo.mjs'
+import {salvo,comet,fireRack,purge,advance,reverseOne,pulseInput} from './salvo.mjs'
 import {bomb,fall,iva as ivaPoint,branches,need,addWings,anchor,nano,approach,busy,scene,meet,sideTarget,sideGoal,wings,sequence} from './wings.mjs'
 import {peaks,shore} from './atlas.mjs'
 import {microRadioPublish as send,microRadioAdvance as receive} from './network.mjs'
 import {randomFor} from './flight.mjs'
+import {advanceFire,spill,flashover} from './wildland.mjs'
 import {disturb,ripple} from './water.mjs'
 const {cos,sin,PI,hypot,min,max,abs,atan2}=Math
 const TAU=2*PI,clamp=(x,l=0,h=1)=>max(l,min(h,x))
@@ -153,6 +155,24 @@ export function estuary(){
 }
 // A playable fork for comparing the encounter without replaying the cove.
 // With two batteries installed, the Bastion and the usual finale remain live.
+export function radar(){
+ const s=estuary()
+ Object.assign(s,{way:2,seen:true,t:42,delivered:[true,true,false],birdKills:40,weapon:'missile',rack:true,ore:16,insight:4})
+ Object.assign(s.p,{x:168,y:-134,hp:97,shield:30,dir:-1.45})
+ s.hive.marked=false;s.mods[7]=[0];s.mods[2]=[0,1]
+ s.cells[0].free=s.cells[1].free=true
+ s.ships=s.ships.filter(a=>a.type!=='core'&&!a.relay&&a.sector!==0&&a.type!=='bird')
+ weatherStep(s,0)
+ return s
+}
+export function grotto(){
+ const s=estuary()
+ Object.assign(s,{way:1,weapon:'missile',rack:true,t:49,ore:13,insight:3})
+ Object.assign(s.p,{x:2280,y:595,dir:-.16})
+ s.mods[7]=[0];s.mods[2]=[0,1];s.hive.marked=false
+ weatherStep(s,0)
+ return s
+}
 export function rangeFlight(){
  const s=estuary()
  Object.assign(s.p,{x:1770,y:500,dir:-.15,inv:0})
@@ -419,6 +439,7 @@ function settle(s,dt){
  const trees=woodland(s),old=s.wrecks||[]
  s.wrecks=[]
  const splash=(o,big)=>{
+  spill(s,o,big)
   disturb(s,o.x,o.y,big?4.6:3.5,'wreck')
   fx(s,'spark',{...o,z:1},cyan,7)
   fx(s,'ripple',{...o,z:1},cyan,0,{wetImpact:true})
@@ -461,6 +482,10 @@ function settle(s,dt){
  })
 }
 function blast(s,o,big=false){
+ if((o.z??0)<75&&shore(o.x,o.y)<=0){
+  if(o.type&&o.type!=='bird'&&o.z<=35)spill(s,o,big)
+  flashover(s,o,big?128:58)
+ }
  fx(s,'boom',o,red,big?45:12,{r:o.r||0,unit:o.type,ground:!o.z||o.z<35})
  const air=o.type&&o.z>35&&o.type!=='bird'
  if(air)crash(s,o,big)
@@ -609,11 +634,15 @@ function flock(s,a,birds,dt){
   let dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy
   if(d>176*176)continue
   n++;x+=dx;y+=dy;vx+=b.vx;vy+=b.vy
-  if(d<48*48){rx-=dx/(d+12);ry-=dy/(d+12)}
+  if(d<93*93&&abs(a.z-b.z)<49){rx-=dx*2.2/(d+12);ry-=dy*2.2/(d+12)}
  }
- const wave=sin(t*1.83+a.id%4*1.57),swoop=attack&&wave>.05
- const ang=t*.81+a.phase*.23,r=attack?238:185+a.flock*112
+ if(!flee&&evadeFlock(s,a,dt))return
+ const wave=sin(t*1.67+a.id*2.39),swoop=attack&&wave>.54
+ const ceiling=swoop?p.z:(a.id%3===1?138:49)+13*sin(t*2+a.phase)
+ a.z+=clamp(ceiling-a.z,-191*dt,191*dt)
+ const ang=t*.81*(a.flock===1?-1:1)+a.id*2.4,r=attack?223+51*(a.id%5):185+a.flock*112
  let tx=attack?p.x:o.x,ty=attack?p.y:o.y
+ if(swoop){tx+=(p.vx||0)*.26;ty+=(p.vy||0)*.26}
  if(!swoop){tx+=cos(ang)*r;ty+=sin(ang)*r}
  if(flee){tx=2*a.x-o.x;ty=2*a.y-o.y}
  let m=hypot(tx-a.x,ty-a.y)||1
@@ -627,12 +656,15 @@ function flock(s,a,birds,dt){
 function hostiles(s,dt){
  if(s.echo?.until<=s.t)s.echo=null
  const p=s.echo||s.p,t=s.t,net=s.net,carrier=s.ships.find(a=>a.type==='carrier'&&a.hp>0)
- if(dist(s.p,zones[1])<805&&s.flockAt==null){s.flockAt=t;say(s,'Поднимается стая. Цельтесь в плотные группы.')}
+ if(!s.cells[1].free&&dist(s.p,zones[1])<805&&s.flockAt==null){s.flockAt=t;say(s,'Стая разойдётся при пуске. Бейте по птицам, когда они пикируют.')}
  if(s.flockAt!=null){
   // The broods fly out of three galleries. The player can watch them form.
   for(const a of s.ships)if(a.roost&&t-s.flockAt>=a.flock*6.4+(a.id%9)*.22){
-   a.roost=false;a.x=zones[1].x+(a.flock-1)*93;a.y=zones[1].y+43
-   a.vx=sin(a.phase)*275;a.vy=cos(a.phase)*250
+   // Each brood breaks out along three ridges, at different elevations.
+   const lane=(a.id%9/3|0)-1,angle=lane*1.74+.44*a.flock+.28*sin(a.phase)
+   a.roost=false;a.x=zones[1].x+(a.flock-1)*68+111*cos(angle)
+   a.y=zones[1].y+136*sin(angle);a.z=lane===0?132:49+16*sin(a.phase)
+   a.vx=cos(angle)*275;a.vy=sin(angle)*250
    if(a.id%9<3)fx(s,'spark',a,pink)
   }
  }
@@ -664,7 +696,8 @@ function hostiles(s,dt){
   }
   const d=dist(a,p),type=a.type,walker=type==='walker',gun=type==='gun',aa=type==='interceptor'&&!a.breacher||gun&&a.aa
   if(a.evade>t){
-   steer(a,a.x+310*cos(a.away),a.y+310*sin(a.away),253,dt,10);constrain(a);a.lock=null;continue
+   const u=a.away+(a.breakTurn||0)*min(.98,max(0,t-(a.breakStart??t)-.13)*2.65)
+   steer(a,a.x+310*cos(u),a.y+310*sin(u),318,dt,10);constrain(a);a.lock=null;continue
   }
   if(type==='core')continue
   if(type==='bird'&&(a.sacrifice||a.scatterUntil>t)){
@@ -674,6 +707,10 @@ function hostiles(s,dt){
   if(type==='carrier'){
    if(t>=s.convStopped)steer(a,470-880*cos(s.routeTime*.19),-2610+335*sin(s.routeTime*.19),178,dt)
    else a.vx=a.vy=0
+   if(d<625&&a.fire<t&&visible(a,p)&&s.fixed&&!nano(s.hive)){
+    if(!a.lock)a.lock={...lead(a,p,.65),end:t+.65}
+    else if(t>=a.lock.end){burst(s,a,a.lock,fx);a.lock=null}
+   }else a.lock=null
    continue
   }
   if(!a.raid&&!a.escort&&d>1110)continue
@@ -711,12 +748,10 @@ function hostiles(s,dt){
    let x=target.x,y=target.y
    if(aim||memory){
     if(!walker){
-     const an=dir(target,a)+(a.side||1)*(type==='flank'?1.18:.45)
-     const r=type==='jammer'?320:type==='flank'?196:type==='guard'&&a.lock?.rocket?420:245
-     x+=r*cos(an);y+=r*sin(an)
-     if(type==='flank'){x+=(target.vx||0)*.62;y+=(target.vy||0)*.62}
+     const path=attackRun(s,a,target,dist(a,target))
+     x=path.x;y=path.y;speed=path.speed
     }
-    speed=heavy?71:walker?92:type==='flank'?240:184
+    if(walker)speed=heavy?71:92
    }
    if(!walker||aim||memory){
     // Pilots hear their own strike call. Stun or redirect the strike to trap them.
@@ -735,7 +770,7 @@ function hostiles(s,dt){
   }
   if(a.breacher&&!s.hive.rig)aim=null
   if(aim&&!a.lock?.claw)a.dir=dir(a,aim)
-  if(aim===p&&((walker||gun&&!aa)&&high||aa&&!high))aim=null
+  if(aim===p&&((walker||gun&&!aa)&&high||gun&&aa&&!high))aim=null
   if(aim&&type==='jammer'&&d<325)s.suppressed=max(s.suppressed||0,t+.8)
   if(heavy){
    if(aim===s.p&&d<125&&!a.lock&&!(a.jawAt>t)&&!nano(s.hive)){
@@ -757,6 +792,7 @@ function hostiles(s,dt){
     }
     Object.assign(a.lock,{x:p.x,y:p.y,z:p.z})
    }
+   if(a.lock.volley&&a.lock.end-t>.18&&aim)Object.assign(a.lock,lead(a,aim,a.lock.end-t))
    if(t<a.lock.end)continue
    const b=a.lock;a.lock=null;a.recoil=t
    if(b.suppress!=null){
@@ -777,26 +813,32 @@ function hostiles(s,dt){
    if(b.rocket){
     const tracks=p===s.p&&d<850&&visible(a,p)&&(aa?high:!(walker||gun)||!high)
     if(tracks&&(!nano(s.hive)||b.rocket==='hammer'))salvo(s,a,b.rocket,b.fixedPoint?{...b,vx:0,vy:0}:s.p)
-    a.fire=t+3.95+rand(s)*.86;a.firedRack=t;continue
+    a.fire=t+(gun||walker?2.54:1.02)+rand(s)*.37;a.firedRack=t;continue
    }
+   if(b.volley){burst(s,a,b,fx);continue}
    const u=dir(a,b),v=a.breacher?451:gun?412:walker?229:333
    s.shots.push({x:a.x,y:a.y,z:b.z,vx:v*cos(u),vy:v*sin(u),life:2.5,hurt:a.breacher?31:gun?26:walker?12:18,aa,src:a.id,cause:aa?'aa':walker?'walker':gun?'gun':'pilot'})
    a.fire=t+(walker?1.95:gun?1.42:1.55)+rand(s)*.58
    if(d<715)fx(s,'enemy',a)
   }else if(aim&&t>a.fire&&dist(a,aim)<(a.breacher?660:gun?700:heavy?650:walker?230:aa?710:600)){
-   const lead=walker?.61:gun?1.27:1.04
+   const offsetTime=walker?.61:gun?1.27:1.04
    const siege=heavy&&s.still>1.3&&d>142
    const rocket=aim===s.p&&s.fixed&&(!nano(s.hive)||gun&&!aa)&&!(s.nextLock>t)&&!(a.firedRack>t-(heavy?5.8:7))&&
-    (aa?'spire':gun||siege?'hammer':heavy?'hive':type==='guard'||type==='flank'||a.breacher?'dart':null)
-   if(rocket)s.nextLock=t+1.67
+    (aa?(high?'spire':null):gun||siege?'hammer':heavy?'hive':type==='guard'||type==='flank'||a.breacher?'dart':null)
+   if(rocket)s.nextLock=t+2.18
    if(heavy&&!rocket&&d>320){a.fire=t+.2;continue}
    if(rocket&&!(s.warningAt>t)){s.warningAt=t+1.6;s.threat=rocket;fx(s,'alert',p)}
    if(type==='flank'&&aim===pod&&pod.exposedUntil>t){
     a.lock={x:pod.x,y:pod.y,z:pod.z,end:t+.81,suppress:pod.born}
     continue
    }
-   const drift=rocket==='hammer'?(siege?0:min(1.05,d/587)*.72):rocket?0:lead
-   a.lock={rocket,fixedPoint:rocket==='hammer',x:aim.x+(aim.vx||0)*drift,y:aim.y+(aim.vy||0)*drift,z:aim.z,end:t+(rocket?(siege?1.18:.98):walker?.74:gun?.72:.50)}
+   if(!rocket&&!gun&&!walker&&!a.breacher){
+    const delay=.41+(a.id%3)*.07
+    a.lock={...lead(a,aim,delay),volley:true,end:t+delay}
+    continue
+   }
+   const drift=rocket==='hammer'?(siege?0:min(1.05,d/587)*.72):rocket?0:offsetTime
+   a.lock={rocket,fixedPoint:rocket==='hammer',x:aim.x+(aim.vx||0)*drift,y:aim.y+(aim.vy||0)*drift,z:aim.z,end:t+(rocket?(siege?1.18:rocket==='hammer'?.98:1.32):walker?.74:gun?.72:.50)}
   }
  }
 }
@@ -833,12 +875,22 @@ function shoot(s,i){
  fx(s,'rail',p,cyan,8,{q:s.fixed?.85:.22,dir:theta,x2:end.x,y2:end.y})
 }
 function detonate(s,o,r,n,by){
+ if((o.z??0)<85)flashover(s,o,r)
  fx(s,'nova',o,cyan,14)
  if(by==='comet'&&(o.z??0)<85)groundHit(s,o,min(91,r*.64),has(s,0,2)?0:1)
- for(const a of s.ships)if(dist(a,o)<r+a.r&&abs(a.z-o.z)<115)damage(s,a,n,by,o)
+ for(const a of s.ships){
+  if(a.hp<=0||a.roost)continue
+  const d=dist(a,o),dz=abs(a.z-o.z)
+  if(d>=r+a.r||dz>=115)continue
+  if(a.type==='bird'&&by==='comet'){
+   const f=hypot(d,dz*1.51)/(r+a.r)
+   if(f<1)damage(s,a,Math.ceil(n*min(1,(1-f)*1.14)),by,o)
+  }else damage(s,a,n,by,o)
+ }
  for(const a of s.blocks)if(a.hp>0&&dist(o,a)<r+16)demolish(s,a)
 }
 function ballistics(s,dt){
+ fireBursts(s,fx)
  for(const b of s.shots){
   b.life-=dt
   if(b.life+dt<=0)continue
@@ -854,6 +906,7 @@ function ballistics(s,dt){
     detonate(s,b,b.reflected?76:has(s,0)?136:96,b.reflected?64:83,b.reflected?'return':'comet');fx(s,'cannon',b);b.life=0
    }
   }else if(b.hurt){
+   if(b.endZ!=null)b.z+=clamp(b.endZ-b.z,-277*dt,277*dt)
    for(const a of [s.p,...s.pods]){
     if(dist(a,b)<a.r+7&&abs(a.z-b.z)<38){
      if(a===s.p)hurt(s,b.hurt,b);else a.hp-=b.hurt
@@ -1029,8 +1082,8 @@ function pilot(s,i,dt){
   if(!s.high||s.carrying>=0||i.fire)s.trails.push({x:p.x,y:p.y,t})
   if(s.trails.length>38)s.trails.shift()
  }
- if(i.pulse&&s.fixed&&t>s.pulseAt){
-  s.pulseAt=t+9;s.pulseUntil=t+.72
+ if(pulseInput(s,i.pulse)&&s.fixed&&t>=s.pulseAt){
+  s.pulseAt=t+9;s.pulseUntil=t+.93
   reverseOne(s,wingAPI)
   fx(s,'pulse',p)
   if(s.strike&&(dist(p,s.strike)<292||s.delivered[2])){
@@ -1217,6 +1270,7 @@ export function step(s,i={},dt=1/60){
   s.ambush=false;s.nextWave=s.t+31;beginWave(s,pad,4+count(s),2)
  }
  s.still=hypot(s.p.vx,s.p.vy)<55?(s.still||0)+dt:0
+ if(s.scars?.length||s.slicks?.length||s.grass?.length)advanceFire(s,woodland(s),hurt,damage)
  if(s.scars?.length)firefront(s,shore,hurt,woodland(s),damage)
  if(s.mode!=='play')return
  if(s.hive.stage==='battle'||s.acid||s.coat)corrosion(s,dt,shore,hurt,fx)

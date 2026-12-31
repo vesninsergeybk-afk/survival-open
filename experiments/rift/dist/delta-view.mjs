@@ -1,5 +1,6 @@
 import {localTrees,intensity} from './biosphere.mjs'
 import {daylight,shadows,gravel,caldera,localLights,strata,shafts,wreckage,flush} from './daylight.mjs'
+import {charcoal,fieldArt} from './wildland-art.mjs'
 import {fires,fireReady,spindrift} from './combustion.mjs'
 import {leviathan} from './abyss.mjs'
 import {decorate,drawTree} from './biomes.mjs'
@@ -163,7 +164,7 @@ export class DeltaView extends View{
    gravel(g,lake.banks,l)
    R.water(lake)
   }
-  shadows(this);decorate(this,s,obj,inView)
+  shadows(this);decorate(this,s,obj,inView);charcoal(g,s,inView)
   for(const a of s.scars)if(inView(a)){
    scar(g,a,t)
    if(a.hulk)stranded(g,obj,{...a,...a.hulk},t)
@@ -244,7 +245,7 @@ export class DeltaView extends View{
   g.restore()
   guardian(this,s,obj,point,beam)
   if(e<23&&!scene(hq)){
-   spray(this,s);spindrift(this,s);wreckage(this,s,obj,point);fires(this,s,obj,point,dt);flush(this,s,point)
+   spray(this,s);spindrift(this,s);wreckage(this,s,obj,point);fieldArt(this,s,point,inView);fires(this,s,obj,point,dt);flush(this,s,point)
   }
   for(const a of [...s.ships,...s.friends])if(!a.roost&&inView(a)){
    const {body,turn,roll,pitch,flash:F}=reaction(this,s,a,point),kind=a.type

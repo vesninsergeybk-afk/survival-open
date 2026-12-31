@@ -1,3 +1,4 @@
+import {remains} from './wildland-art.mjs'
 import {landing} from './bastion-art.mjs'
 import {iva,flip,rings,gate,perch,busy,nano,scene,anchor} from './wings.mjs'
 import {light,ring,disk,line,art} from './view.mjs'
@@ -304,21 +305,7 @@ export function phenomenon(v,s,obj,point,beam,dt){
   const [x,y]=point({x:mix(a.x,p.x,a.ate?m:0),y:mix(a.y,p.y,a.ate?m:0)},a.z+44*sin(PI*m))
   light(c,x,y,39*(1-m)+1,a.ate?mint:gold,.96-m*.91)
  }
- if(h.carcass){
-  const b=h.carcass,age=t-b.t,m=min(1,age*.92)
-  for(let j=0;j<(v.eco?18:37);j++){
-   const u=seed(j),a=j*2.399,r=(54+u*192)*m
-   const o={x:b.x+cos(a)*r,y:b.y+sin(a)*r}
-   const height=max(1,55+age*(245*u-age*316)),spin=min(age,(245*u+hypot(245*u,264))/632)
-   const size=(5+u*15)*sat((4.5-age)*.55)
-   obj('husk',o,size,height,a+spin*9,spin*11+a,spin*7)
-   if(height<2||age>.76)continue
-   const [x,y]=point(o,height)
-   const q=point({x:b.x+(o.x-b.x)*.78,y:b.y+(o.y-b.y)*.78},height+age*33)
-   line(c,x,y,...q,'#a6163b98',size*.46)
-   for(let i=1;i<4;i++)disk(c,x+(q[0]-x)*i*.54,y+(q[1]-y)*i*.54,size*.28/i,'#75072ce0')
-  }
- }
+ if(h.carcass)remains(v,s,obj,point)
  landing(v,s,obj,point,beam)
  murmuration(v,s,obj,point,dt)
 }

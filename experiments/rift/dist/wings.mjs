@@ -437,7 +437,7 @@ function cloud(s,i,dt,api){
 export function wings(s,input,dt,api){
  const h=s.hive,i={...input},p=s.p
  h.sparks=h.sparks.filter(a=>s.t-a.t<.8)
- if(h.carcass&&s.t-h.carcass.t>4.5)h.carcass=null
+ if(h.carcass&&s.t-h.carcass.t>45)h.carcass=null
  whisper(s,i,api)
  if(h.stage==='battle'&&D(p,iva)<1020&&!h.manualRoute)h.marked=true
  if(busy(h)){

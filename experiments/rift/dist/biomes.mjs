@@ -1,5 +1,6 @@
 // Ecological dressing for the Delta. All coordinates, scatter and silhouettes
 // are stable across respawns. Elevation and shoreline come from the flight map.
+import {canopyTile} from './foliage.mjs'
 import {canopy,meadow,disturbance} from './grove.mjs'
 import {peaks,shore} from './atlas.mjs'
 const {cos,sin,PI,floor,min,max,sqrt,hypot}=Math,T=2*PI
@@ -202,11 +203,10 @@ export function drawTree(v,s,obj,a,j,f=0,fallAngle=a.a){
  const far=pixels<(low?38:19),near=pixels>(low?94:47)
  const age=s.t-(s.charred?.[j]??Infinity),burnt=age>1.7
  const scorch=Math.min(1,Math.max(0,age/1.7))
- if(pixels<10&&!f&&!burnt){
-  shade(g,a.x+5,a.y+5,r*.86,r*.72,.52)
-  g.fillStyle=area===3?'#685738':broad?'#3e642f':'#224736'
-  g.beginPath();g.arc(a.x,a.y,r*.57,0,Math.PI*2);g.fill()
-  g.fillStyle=broad?'#718d42':'#40684a';g.beginPath();g.arc(a.x-r*.18,a.y-r*.18,r*.36,0,Math.PI*2);g.fill()
+ if(!f&&!scorch&&v.lens.pitch<.98&&pixels<85){
+  shade(g,a.x+r*.29,a.y+r*.41,r*1.11,r*.93,.81)
+  shade(g,a.x,a.y,r*.73,r*.61,.74)
+  canopyTile(v,s,g,a,j,leaf,r)
   return
  }
  // Bank followed by pitch rotates the vertical stem onto the fall vector,

@@ -12,7 +12,7 @@ export function initOrdnance(s){
  s.weapon=s.rack?'missile':'rail'
 }
 export function purge(s){
- s.fronts=[];s.missiles=[];s.salvos=[];s.decoys=[];s.comets=[];s.plumes=[];s.barrages=[]
+ s.bursts=[];s.catchId=null;s.fronts=[];s.missiles=[];s.salvos=[];s.decoys=[];s.comets=[];s.plumes=[];s.barrages=[]
  for(const a of s.ships)a.sacrifice=0
 }
 export function profile(s,q){
@@ -126,16 +126,21 @@ function trace(s,b){
 function counter(s,a,m,api){
  const u=A(m,a),d=D(a,m),player=m.enemy
  if(d>500||d<39||m.mark||m.bait||m.miss)return
- if(player?!s.fixed||s.hive.stand||s.grip:!['guard','interceptor','flank'].includes(a.type))return
+ if(player?!s.fixed||s.hive.stand||s.grip||s.catchId!=null:!['guard','interceptor','flank','scout','jammer'].includes(a.type))return
  if(!player&&(a.stun>s.t||a.caught))return
- if(!player&&!(a.flareAt>s.t)){
-  a.evade=s.t+.41;a.away=u+m.side*.29
+ if(!player&&a.evaded!==m.serial&&!(a.evadeReady>s.t)&&d>105){
+  // Break across the line of fire. A second attack before recovery catches the pilot.
+  const side=sin(a.dir-u)<0?-1:1
+  a.evade=s.t+.58;a.evaded=m.serial;a.evadeReady=s.t+3.45
+  a.away=u+side*(d<230?1.32:.58)
+  a.breakTurn=side;a.breakStart=s.t
  }
- if(a.flareAt>s.t||cos(a.dir-u)<.65||hypot(a.vx,a.vy)<55)return
+ if(a.flareAt>s.t||player&&(cos(a.dir-u)<.65||hypot(a.vx,a.vy)<55)||!player&&d<105)return
  const basic=player&&!has(s,7,0)
- a.flareAt=s.t+(player?(basic?11:6.6):10)
- for(let j=basic?-.5:-2;j<=(basic?.5:2);j++){
-  const v=a.dir+PI+j*.39
+ a.flareAt=s.t+(player?(basic?11:6.6):8.8)
+ const limit=player?(basic?.5:2):1
+ for(let j=-limit;j<=limit;j++){
+  const v=(player?a.dir:u)+PI+j*.39
   s.decoys.push({id:++s.projectileId,enemy:!player,x:a.x-17*cos(a.dir),y:a.y-17*sin(a.dir),z:a.z,
    vx:234*cos(v)+a.vx*.12,vy:234*sin(v)+a.vy*.12,vz:64-42*abs(j),born:s.t,life:1.07,trail:[]})
  }
@@ -168,7 +173,7 @@ function divert(s,m,a){
 // Only one sentinel at a time rushes each missile. Its death burns out
 // the incoming warhead before the area pulse can reach the rest of the flock.
 function screen(s,m,target,api,dt){
- if(m.enemy||m.miss||!target||!(m.fly||target.type==='bird'))return false
+ if(m.enemy||m.miss||!target||!m.fly)return false
  const list=m.fly?s.hive.fly:s.ships
  const close=a=>a.hp>0&&!a.roost&&(m.fly||a.type==='bird'&&a.flock===target.flock)
  let a=list.find(o=>o.sacrifice===m.id&&close(o))
@@ -212,19 +217,51 @@ function impact(s,m,f,api){
  }
  for(const a of s.blocks)if(a.hp>0&&D(m,a)<f.r&&m.z<79)api.demolish(s,a)
 }
-// Timing matters: an earlier pulse is safe but cannot send an arriving
-// missile back. Bind to the original source by ID. Never retarget a dead one.
-export function returnTarget(s){
+// An early tap arms the emitter. The actual rebound still requires a live
+// launcher, an approaching guided missile and a close pass in three dimensions.
+export function returnTarget(s,only){
  if(s.hive.left>0||s.grip)return
- let best,range=226
+ let best,range=385
  for(const m of s.missiles){
-  if(!m.enemy||m.mark||m.miss||m.bait||!(m.vx*(s.p.x-m.x)+m.vy*(s.p.y-m.y)>0))continue
+  if(only!=null&&only!==m.src||!m.enemy||m.mark||m.miss||m.bait)continue
+  if(m.age>.02&&m.vx*(s.p.x-m.x)+m.vy*(s.p.y-m.y)<=0)continue
   const d=hypot(D(m,s.p),m.z-s.p.z)
   if(d>range)continue
   const source=s.ships.find(a=>a.id===m.src&&a.hp>0&&!a.caught)
   if(source){best={m,source};range=d}
  }
  return best
+}
+export function approachWarning(s,only){
+ if(!s.fixed||s.hive.left>0||s.grip||s.t<s.pulseAt)return
+ const near=returnTarget(s,only)
+ if(near)return {id:near.source.id,time:0}
+ let best
+ const push=(id,time)=>{
+  if((only==null||only===id)&&(!best||time<best.time))best={id,time}
+ }
+ for(const m of s.missiles){
+  if(m.enemy&&!m.mark&&!m.miss&&!m.bait&&s.ships.some(a=>a.id===m.src&&a.hp>0&&!a.caught))
+   push(m.src,D(s.p,m)/series[m.kind].speed)
+ }
+ for(const q of s.salvos)if(q.enemy&&!q.mark&&q.kind!=='hammer'&&s.ships.some(a=>a.id===q.src&&a.hp>0&&a.stun<=s.t))push(q.src,q.at-s.t+.35)
+ for(const a of s.ships)if(a.hp>0&&!a.caught&&a.lock?.rocket&&a.lock.rocket!=='hammer'&&a.stun<=s.t)
+  push(a.id,a.lock.end-s.t+D(s.p,a)/series[a.lock.rocket].speed)
+ return best
+}
+export function pulseInput(s,tap){
+ if(s.catchId!=null){
+  if(s.t>s.catchUntil||!approachWarning(s,s.catchId)){
+   s.catchId=null
+  }else if(tap||returnTarget(s,s.catchId)||returnTarget(s)){
+   s.catchId=null;return true
+  }else return false
+ }
+ if(!tap)return false
+ const warn=approachWarning(s)
+ if(!warn||returnTarget(s)||s.strike&&s.strike.until-s.t<1.1)return true
+ s.catchId=warn.id;s.catchUntil=s.t+2.85
+ return false
 }
 export function reverseOne(s,api){
  const q=returnTarget(s)
@@ -263,6 +300,7 @@ function flight(s,m,dt,api){
   if(m.bait)a=seek(s,m)
   else if(screen(s,m,a,api,dt))return false
  }
+ if(a?.type==='bird'&&abs(a.z-m.z)>64&&D(a,m)<91&&m.age>.15)m.miss=true
  if(a){m.tx=a.x;m.ty=a.y;m.tz=a.z}
  const goal={x:m.tx,y:m.ty,z:m.tz},d=D(m,goal),err=turn(A(m,goal)-m.dir)
  if(m.age>.14&&abs(err)>1.65&&d>36)m.miss=true

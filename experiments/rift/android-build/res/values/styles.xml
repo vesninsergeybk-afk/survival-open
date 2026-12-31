@@ -1,0 +1,12 @@
+<resources>
+  <style name="Flight" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">#06141E</item>
+    <item name="android:colorAccent">#7DF7EE</item>
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:windowFullscreen">true</item>
+    <item name="android:windowActionModeOverlay">true</item>
+    <item name="android:statusBarColor">#06141E</item>
+    <item name="android:navigationBarColor">#06141E</item>
+    <item name="android:forceDarkAllowed">false</item>
+  </style>
+</resources>
