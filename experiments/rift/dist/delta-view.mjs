@@ -113,10 +113,42 @@ function meteor(c,[x,y],[u,v],t,r){
  }
  c.restore()
 }
+// A display locked to 30 Hz is not automatically overloaded. Enlarge the water
+// grid first; preserve pixel density and every simulation setting until that fails.
+export function sampleDetail(v,dt){
+ // The renderer replaces its canvas if the WebGL context is lost mid-flight.
+ // The replacement inherits the old pixel dimensions, even in manual Economy.
+ if(v.render.cpu){
+  if(v.quality!==1&&(v.detailCanvas!==v.render.canvas||v.quality===0&&!v.eco)){
+   v.detail=null;v.eco=true;v.resize()
+  }
+  return
+ }
+ if(v.quality!==0||!(dt>0)||!Number.isFinite(dt))return
+ const a=v.detail||(v.detail={level:v.eco?2:0,bad:0,good:0,cool:0,recover:9})
+ const elapsed=min(dt,.13), ms=v.drawMs||0
+ a.cool=max(0,a.cool-elapsed)
+ const bad=dt>.038||(dt>.022&&ms>16)
+ // An inexpensive, stable ~30 Hz frame can also earn a cautious quality probe.
+ const headroom=dt<.021&&ms<14?1:dt>=.029&&dt<.036&&ms<9?.35:-4
+ a.bad=max(0,a.bad+(bad?elapsed:-2*elapsed))
+ a.good=max(0,a.good+headroom*elapsed)
+ let next=a.level
+ if(!a.cool&&a.level<2&&a.bad>.75)next++
+ else if(!a.cool&&a.level>0&&a.good>a.recover)next--
+ if(next===a.level)return
+ if(next>a.level&&a.promoted){
+  // If a quality probe could not hold, wait longer before attempting another.
+  a.recover=min(60,a.recover*2);a.promoted=false
+ }else if(next<a.level)a.promoted=true
+ a.level=next;a.bad=a.good=0;a.cool=next===2?3:1.5
+ if(!!v.eco!==(next===2)){v.eco=next===2;v.resize()}
+}
 export class DeltaView extends View{
  constructor(c){
   super(c);this.zoom=1.04;this.chase=false;this.basin=new Basin()
  }
+ resize(){super.resize();this.detailCanvas=this.render.canvas}
  reset(){super.reset();this.pyro=new Pyro();this.cloud=null}
  add(e){
   if(this.pyro.add(e,this))return
@@ -124,11 +156,8 @@ export class DeltaView extends View{
   super.add(e)
  }
  draw(s,dt){
-  if(this.quality!==1&&this.render.cpu&&!this.eco&&this.slowFrames>3){this.eco=true;this.resize()}
-  if(this.quality!==1&&!this.eco&&dt>0){
-   this.slowFrames=dt>.047?(this.slowFrames||0)+1:max(0,(this.slowFrames||0)-1)
-   if(this.slowFrames>13){this.eco=true;this.resize()}
-  }
+  sampleDetail(this,dt)
+  const drawStart=performance.now()
   camera(this,s,dt)
   const l=this.lens,c=this.c,g=this.sky,w=this.w,h=this.h,p=s.p,t=s.t,R=this.render,z=l.scale,H=p.z,e=s.ending||0
   const lod=!this.eco&&!R.cpu&&z>.78?':1':''
@@ -145,7 +174,7 @@ export class DeltaView extends View{
    const a=s.rocks.reduce((a,b)=>dist(p,b)<dist(p,a)?b:a)
    if(inView(a))obj('siegekit',{x:a.x+36,y:a.y+17},24,0,.4)
   }
-  if(e>25.4){this.escape(s);return}
+  if(e>25.4){this.escape(s);this.drawMs=performance.now()-drawStart;return}
   this.plane(c);this.plane(g)
   const hq=s.hive,mirrored=hq.stage==='flight'||hq.stage==='lesson'
   if(mirrored)otherSide(this,s,obj,point,beam)
@@ -160,7 +189,7 @@ export class DeltaView extends View{
   strata(this,s)
   this.pyro.lights(s,this)
   if(e<23){
-   const lake=this.basin.mesh(s,l,this.eco)
+   const lake=this.basin.mesh(s,l,this.eco||this.quality===0&&this.detail?.level===1)
    gravel(g,lake.banks,l)
    R.water(lake)
   }
@@ -422,6 +451,7 @@ export class DeltaView extends View{
    if(!s.fireDemo||t>=17)this.marker(s,{...o,x,y,metres:dist(p,o),color:gold,r:o.r||55})
    if(context(s)&&!s.grip){let b=context(s);const v=l.screen(b.o.x,b.o.y,-H);ring(c,v[0],v[1],34,ice,1.6,.68,t)}
   }
+  this.drawMs=performance.now()-drawStart
  }
  platform(s,obj,point,beam){
   const c=this.c,l=this.lens,e=s.ending||0,t=s.t,z=l.scale

@@ -44,7 +44,21 @@ function buildTile(x,y,step,bank){
   if(max(xy[a*3+2],xy[b*3+2],xy[c*3+2],xy[d*3+2])<=0)continue
   faces.push(a,b,c,c,b,d)
  }
- return faces.length?{xy,faces:new Uint16Array(faces),x,y}:null
+ if(!faces.length)return null
+ if(faces.length===n*n*6)return {xy,faces:new Uint16Array(faces),x,y,gridCount:N*N}
+ // Dry vertices not referenced by any triangle need no wave, normal or colour.
+ // Use the original grid weight for the LOD cap so no scene gains detail by accident.
+ const map=new Uint16Array(N*N)
+ for(const i of faces)map[i]=1
+ let count=0
+ for(let i=0;i<map.length;i++)if(map[i])map[i]=++count
+ const points=new Float32Array(count*3)
+ for(let i=0;i<map.length;i++)if(map[i]){
+  const j=(map[i]-1)*3;points[j]=xy[i*3];points[j+1]=xy[i*3+1];points[j+2]=xy[i*3+2]
+ }
+ const index=new Uint16Array(faces.length)
+ for(let i=0;i<index.length;i++)index[i]=map[faces[i]]-1
+ return {xy:points,faces:index,x,y,gridCount:N*N}
 }
 export class Basin{
  constructor(){
@@ -81,7 +95,7 @@ export class Basin{
    }
    const tile=this.cache.get(key)
    if(tile){
-    cells+=tile.xy.length/3
+    cells+=tile.gridCount
     if(cells>65000)return this.tiles(l,alt,min(96,step*2),delta)
     tiles.push(tile)
    }
@@ -95,6 +109,7 @@ export class Basin{
   const out=this.vertices,indices=this.faces
   const u=l.u,v=l.v,q=l.d/l.c,t=s.t,k=s.rain,force=.54+.73*k
   const wind=hypot(s.windX||0,s.windY||0)||1,wx=(s.windX||0)/wind,wy=(s.windY||0)/wind
+  const A=(.62*k+.09)*abs(wx),B=(.62*k+.09)*abs(wy),st=sin(t),ct=cos(t)
   const src=s.waves.map(o=>{
    const dt=t-o.t,trail=o.kind==='wake',r=dt*(trail?58:86)
    return {x:o.x,y:o.y,r,trail,outer:(r+21)**2,inner:max(0,r-37)**2,amp:o.power*max(0,1-dt/(trail?1.48:2.28))}
@@ -128,13 +143,12 @@ export class Basin{
    for(let j=0;j<count;j++){
     const x=xy[j*3],y=xy[j*3+1],depth=xy[j*3+2],n=(used++)*10
     const a=x*.031+y*.127-t*2.35+sin(x*.037+y*.021+t*.42)*1.3,b=x*-.079+y*.063-t*1.67+cos(x*.028-t*.72),c=x*.057+y*.247+t*3.1+sin(y*.071+x*.05-t)
-    const ca=cos(a),cb=.49*cos(b),cc=.21*cos(c)
-    let h=force*(sin(a)+.49*sin(b)+.21*sin(c))
+    const sa=sin(a),sb=sin(b),bc=cos(b),ca=cos(a),cb=.49*bc,cc=.21*cos(c)
+    let h=force*(sa+.49*sb+.21*sin(c))
     let gx=force*(.045*ca-.107*cb+.087*cc),gy=force*(.131*ca+.063*cb+.255*cc),foam=0
     if(s.delta){
      // Stationary wave vectors. Turning wind changes amplitude, never world position.
      const a0=x*.196-y*.048+t*3.9+.54*sin(.066*y),b0=y*.204+x*.058-t*3.41
-     const A=(.62*k+.09)*abs(wx),B=(.62*k+.09)*abs(wy)
      h+=A*sin(a0)+B*sin(b0);gx+=.196*A*cos(a0)+.058*B*cos(b0);gy+=.204*B*cos(b0)-.048*A*cos(a0)
      if(!eco&&k>.12){
       const ripple=sin(x*.413+t*13)*cos(y*.319-t*11)*k*.055
@@ -151,7 +165,7 @@ export class Basin{
      const deriv=-sin(phi)*envelope*.47/d
      gx+=dx*deriv;gy+=dy*deriv;foam+=max(0,wave)*(trail?.33:.47)
     }
-    const edge=clip(depth*.21),bankFoam=clip(1-abs(depth-2.55-sin(a-t)*1.27)*.29)
+    const edge=clip(depth*.21),bankFoam=depth>7.5||depth< -2.5?0:clip(1-abs(depth-2.55-(sa*ct-ca*st)*1.27)*.29)
     const drift=cos(.149*y+.031*x-t*.65)*2.34+sin(.179*x+.067*y+t*.8)*1.76
     const fx=sin(.159*x+.29*y+t*3.3+drift)*.061,fy=sin(y*.37-.071*x-t*2.7+drift)*.064
     gx+=fx;gy+=fy
@@ -160,9 +174,10 @@ export class Basin{
     const up=1/sqrt(1+gx*gx+gy*gy)
     const facing=clip((l.c+ny*l.d)*up),fresnel=(1-facing)**3
     const sunPath=max(0,1-abs((x+385)*u-(y-590)*v+45+sin(y*.057)*18)/122)
-    const glint=max(0,1-7*((nx+.084)**2+(ny-.181)**2))**7*(.05+sunPath*sunPath*.95)
+    const shine=max(0,1-7*((nx+.084)**2+(ny-.181)**2)),sq=shine*shine
+    const glint=(sq*sq)*(sq*shine)*(.05+sunPath*sunPath*.95)
     const shallow=1/(1+max(0,depth)*.051)
-    const surf=clip(foam*.6+bankFoam*(.16+.14*k+sin(b*3+t)*.1))
+    const surf=clip(foam*.6+(bankFoam?bankFoam*(.16+.14*k+sin(b*3+t)*.1):0))
     const scattering=glint*(l.day?.reflect ? .08 : .44-.31*k)+surf*(s.delta?.43:.79)
     let r=.023+.104*shallow+.21*fresnel,g=.139+.485*shallow+.38*fresnel,bv=.246+.32*shallow+.57*fresnel
     if(s.delta){
