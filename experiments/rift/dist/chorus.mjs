@@ -1,5 +1,5 @@
 import {landing} from './bastion-art.mjs'
-import {iva,flip,rings,perch,busy,nano,scene,anchor} from './wings.mjs'
+import {iva,flip,rings,gate,perch,busy,nano,scene,anchor} from './wings.mjs'
 import {light,ring,disk,line,art} from './view.mjs'
 import {murmuration,host} from './murmuration.mjs'
 const {cos,sin,PI,abs,max,min,hypot,floor,atan2,pow}=Math,T=2*PI
@@ -76,12 +76,19 @@ export function otherSide(v,s,obj,point,beam){
   obj('hero:-1:1:azure',q,.74,q.z,PI*1.5-p.dir,.35*sin(t),0,.19,[1.6,.64,1.6])
   beam(p,q,'#e1faff42',1.5)
   light(c,...point(q),69,'#ab78ff',.68)
-  for(const [j,g] of rings.entries())for(const b of [g,flip(g)]){
+  for(const j of rings.keys())for(const b of [gate(s,j),flip(gate(s,j))]){
+   const g=rings[j]
    const active=h.rings===j,r=active?97:67
    if(h.rings>j)continue
    c.save();if(!active)c.globalAlpha=.28
    for(const y of g.z?[b.z]:[43,134]){
     const [x0,y0]=point(b,y),col=y===43?low:high
+    if(active){
+     for(let k=1;k<=5;k++){
+      const radius=r+5*k+4*sin(t*3-k)
+      ring(c,x0,y0,radius,col,1/z,.17,t*.7+k*1.25)
+     }
+    }
     ring(c,x0,y0,r,col,3/z)
     ring(c,x0,y0,r-10,col,1.5/z,.63,t*1.4)
     for(let k=0;k<8;k++){
@@ -217,3 +224,4 @@ export function phenomenon(v,s,obj,point,beam,dt){
  landing(v,s,obj,point,beam)
  murmuration(v,s,obj,point,dt)
 }
+

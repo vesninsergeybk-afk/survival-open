@@ -1,3 +1,4 @@
+import {uplink,axes,tilt,steer,repairCost,patchHull} from './pilot.mjs'
 import {workshop,available} from './refit.mjs'
 import {flightTime,alertState,cause,defences} from './combat-ui.mjs'
 import {aimPoint,profile} from './salvo.mjs'
@@ -146,8 +147,13 @@ function guide(){
  el('p','При выборе точки время замедляется на 1,1 секунды. Полный запас восстанавливается за 4,4 секунды без прицела. Взрыв «Кометы» сбивает пролетающие через него управляемые ракеты.')
  el('p','Когда кнопка импульса подсветится бирюзовым, нажмите её, чтобы вернуть ближайшую ракету тому, кто её выпустил. Если нажать раньше, импульс просто собьёт ракеты в зоне действия.')
  el('p','Добудьте руду для опор. Над сушей нажмите «Осада» или G. Выберите «Залп», затем точку. Чтобы взлететь, снова нажмите кнопку посадки или отклоните джойстик. После удара по базе ждите перехватчиков.')
- el('p','После ремонта вы получаете две ловушки. Летите от ракет, чтобы сбросить их. Импульс сбивает ракеты в течение 0,72 с. Пока противник целится, жёлтая дуга показывает его направление. Красная указывает на летящую ракету. ПВО турели перехватывает управляемые ракеты. Из круга обстрела и сектора клешней уходите рывком. У шагохода крепкая лобовая броня. «Комета» пробивает её с любой стороны.')
+ el('p','После ремонта система сбрасывает по две ловушки, с улучшением — по пять. На месте сброс невозможен. Летите от ракет, чтобы сбросить их. Импульс сбивает ракеты в течение 0,72 с. Пока противник целится, жёлтая дуга показывает его направление. Красная указывает на летящую ракету. ПВО турели перехватывает управляемые ракеты. Из круга обстрела и сектора клешней уходите рывком. У шагохода крепкая лобовая броня. «Комета» пробивает её с любой стороны.')
  if(s?.hive?.gift)el('p','«Рой» или V — рассыпаться на части. Ведите стаю прямо на цель, держите огонь для плотной атаки. Ещё одно нажатие собирает корабль. Собранная масса усиливает Рой до конца превращения.')
+ el('p','В паузе выберите «Кабина». Влево и вправо — поворот на месте или в движении. Вперёд и назад — тяга. На телефоне выберите «Кабина с наклоном» и держите экран под удобным углом. Наклоните верхний край от себя для разгона. Джойстик имеет приоритет.')
+ el('p','Через 6 секунд без урона откройте паузу для полевого ремонта. Единица сплава восстанавливает до 10 единиц корпуса. За раз можно потратить до трёх. В доке ремонт бесплатный.')
+ el('p','Найдите обсерваторию. В паузе выберите «Орбитальный удар» и укажите точку в пределах 1100 м. После выбора цели расходуются 4 единицы сплава. За 2,6 секунды выйдите из голубого круга или наберите высоту. Повторный удар доступен через 55 секунд.')
+ el('p','Над горящими обломками поднимитесь выше. В сухую погоду огонь может перекинуться на соседний участок. Ливень гасит пожар.')
+ el('p','Зелёный круг у гнезда предупреждает о кислоте. Поднимитесь выше или покиньте круг. Если кислота попала на корпус, пролетите низко над водой.')
  el('p','Камера за кормой поворачивает вслед за носом. Вперёд — тяга, в стороны — поворот. C меняет вид, R — высоту. Карта — M, ангар — U.')
  button(row(),'Понятно',resume,'main')
 }
@@ -158,6 +164,16 @@ function pause(){
  if(s.fixed)el('p',defences(s))
  el('p',task(s,touch)+'. Цель — '+target(s).label+' · '+Math.round(dist(s.p,target(s)))+' м.')
  const g=row()
+ if(uplink(s))button(g,'Орбитальный удар · 4 сплава',()=>{resume();choosePoint();if(placing){placing.orbital=true;preview()}})
+ const cost=repairCost(s)
+ if(cost)button(g,'Ремонт +'+Math.min(10*cost,Math.ceil(s.maxHp-s.p.hp))+' · сплав −'+cost,()=>{if(patchHull(s)){record();resume();tell('Корпус отремонтирован')}})
+ if(!anchor(s.hive)&&!inMemory(s.hive)){
+  button(g,v.cockpit?'Вид сверху':'Кабина',()=>{view(v.cockpit?0:2);resume()})
+  if(touch){
+   button(g,sensor?'Отключить наклон':'Кабина с наклоном',sensors)
+   if(sensor)button(g,'Задать нейтральное положение',()=>{view(2);resume()})
+  }
+ }
  if(storm||range)button(g,'Повторить испытание',()=>$('new').onclick())
  if(clash)button(g,'Повторить перехват',()=>$('new').onclick())
  button(g,'Продолжить',resume,'main');button(g,'Управление',guide)
@@ -252,6 +268,7 @@ function preview(){
  const u=h.rig?h.angle:p.dir,d=h.rig?442:225
  const world=placing.x==null?{x:p.x+d*Math.cos(u),y:p.y+d*Math.sin(u)}:aimPoint(s,v.lens,placing.x,placing.y)
  v.bombSight={...profile(s,world),locked:placing.id!=null}
+ if(placing.orbital)Object.assign(v.bombSight,{r:188,range:1100,time:2.6,ready:uplink(s),inRange:dist(p,world)<=1100,second:false})
 }
 function setPoint(e){
  if(Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)){
@@ -267,13 +284,41 @@ function sendPoint(e){
  if(!b.inRange||!b.ready&&!(b.rig&&s.hive.stand<1&&s.t>=s.hive.volley)){
   placing.id=null;return
  }
- cancelPoint();one.point={x:b.x,y:b.y}
+ const slot=placing.orbital?'orbital':'point'
+ cancelPoint();one[slot]={x:b.x,y:b.y}
 }
 $('flight').oncontextmenu=e=>e.preventDefault()
 const cmd={KeyG:'siege',KeyV:'swarm',KeyE:'use',KeyQ:'pulse',KeyR:'height',KeyT:'tower',ShiftLeft:'dash',ShiftRight:'dash'}
 const panelKey={KeyM:map,KeyU:upgrade,KeyC:()=>camera(),Escape:pause,Equal:()=>zoom(1.2),Minus:()=>zoom(1/1.2)}
 function toggleUse(){if(s){s.latch=!s.latch;if(!context(s))s.latch=false}}
-function camera(){v.chase=!v.chase;text('camera',v.chase?'Сверху':'За кормой');reset();tell(v.chase?'Вперёд — тяга. В стороны — поворот.':'Свободный курс')}
+let sensor=false,zero=null,axis=[0,0],sampleAt=-Infinity,rotation
+function sample(e){
+ if(!sensor||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return
+ const angle=screen.orientation?.angle??window.orientation??0
+ const q=axes(e.beta,e.gamma,angle)
+ if(!zero||angle!==rotation){zero=q;rotation=angle;axis=[0,0]}
+ const a=tilt(q,zero)
+ axis=axis.map((x,j)=>x*.68+a[j]*.32);sampleAt=performance.now()
+}
+function view(mode){
+ v.cockpit=mode===2;v.chase=mode!==0;zero=null;sampleAt=-Infinity
+ text('camera',['За кормой','Кабина','Сверху'][mode]);reset()
+}
+function camera(){
+ view(v.cockpit?0:v.chase?2:1)
+ tell(v.cockpit?'Кабина · Вперёд и назад — тяга, в стороны — поворот':v.chase?'Вперёд — тяга. В стороны — поворот.':'Свободный курс')
+}
+async function sensors(){
+ if(sensor){sensor=false;removeEventListener('deviceorientation',sample);pause();return}
+ try{
+  const D=window.DeviceOrientationEvent
+  if(!D||D.requestPermission&&await D.requestPermission()!=='granted')throw Error()
+  if(opened!=='pause')return
+  sensor=true;view(2);addEventListener('deviceorientation',sample);resume()
+  tell('Держите телефон удобно. Это нейтральное положение.')
+  setTimeout(()=>{if(sensor&&performance.now()-sampleAt>800&&!opened)tell('Нет данных датчика. Используйте джойстик.')},1800)
+ }catch{if(opened==='pause')panel.append('Датчик недоступен. Джойстик работает.') }
+}
 function zoom(k){v.zoom=Math.max(.65,Math.min(3.55,v.zoom*k))}
 $('camera').onclick=camera;$('plus').onclick=()=>zoom(1.22);$('minus').onclick=()=>zoom(1/1.22)
 addEventListener('keydown',e=>{
@@ -389,16 +434,20 @@ function input(){
  let x=joy?.dx??down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')
  let y=joy?.dy??down('KeyS','ArrowDown')-down('KeyW','ArrowUp')
  const chase=v.chase&&!anchor(s.hive)&&!inMemory(s.hive)
- const reverse=chase&&y>.48
- if(chase){
+ const sim=chase&&v.cockpit&&!nano(s.hive)
+ if(sim&&sensor&&!joy&&!x&&!y&&performance.now()-sampleAt<500)[x,y]=axis
+ const controls=sim?steer(s.p,x,y):null
+ const reverse=sim?controls.reverse:chase&&y>.48
+ if(sim){x=controls.x;y=controls.y}
+ else if(chase){
   const u=s.p.dir+x*.313,k=Math.min(1,Math.hypot(x,y))*(y>.48?-1:1)
   if(y>.48){x=k*Math.cos(s.p.dir);y=k*Math.sin(s.p.dir)}
   else{x=k*Math.cos(u);y=k*Math.sin(u)}
  }
- const angle=aimAngle()??one.releaseAngle
+ const angle=aimAngle()??one.releaseAngle??(sim?s.p.dir:undefined)
  v.aim=angle
  preview()
- const i={x,y,reverse,preview:v.bombSight,...one,fire:!placing&&!!(aim||one.fire||down('Space')),aim:angle,use:!!(down('KeyE')||[...holds.values()].includes('use'))}
+ const i={x,y,turn:controls?.turn,reverse,preview:v.bombSight,...one,fire:!placing&&!!(aim||one.fire||down('Space')),aim:angle,use:!!(down('KeyE')||[...holds.values()].includes('use'))}
  for(const k of Object.keys(one))delete one[k]
  return i
 }
@@ -438,7 +487,7 @@ function hud(){
  text('hp',Math.ceil(Math.max(0,p.hp))+' / '+s.maxHp+'  ◇ '+Math.ceil(p.shield))
  $('power').classList.toggle('critical',p.hp<=s.maxHp*.32)
  $('power').classList.toggle('hit',s.hitLog?.at>t-.28)
- text('level',h.rig?'Опоры':s.high?'134 м':'43 м')
+ text('level',h.rig?'Опоры':v.cockpit&&!other?Math.round(p.z)+' м':s.high?'134 м':'43 м')
  $('hpBar').style.width=100*Math.max(0,p.hp)/s.maxHp+'%';$('shBar').style.width=100*p.shield/s.maxShield+'%'
  const countReady=available(s),wait=s.rack?s.nextRack:s.nextFire
  text('tree',countReady?'Ангар ↑':'Ангар')
@@ -454,13 +503,13 @@ function hud(){
  $('rescue').hidden=!s.evac?.open&&!(s.entryScene>1.3&&s.entryScene<6.4&&!s.rescued)
  if(!$('rescue').hidden)text('rescue',s.ending?((touch?'':'Пробел · ')+'«Комета» · Прикрыть  '+(3.42-s.evac.age).toFixed(1)+' с'):(touch?'':'E · ')+'Спасти пилота · отдать щит на 17 с')
  const cool=(p.flareAt||0)-t
- text('flares',!s.fixed||swarm||other||film?'':h.rig?'Ловушки отключены':cool>0?'Ловушки · '+Math.ceil(cool)+' с':'Ловушки × '+(s.mods[7].includes(0)?5:2)+' · авто')
+ text('flares',!s.fixed||swarm||other||film?'':h.rig?'Ловушки отключены':cool>0?'Ловушки · '+Math.ceil(cool)+' с':'Ловушки × '+(s.mods[7].includes(0)?5:2)+(v.cockpit?' · '+Math.round(Math.hypot(p.vx,p.vy))+' м/с':' за сброс'))
  $('flares').classList.toggle('wait',cool>0||!!h.rig)
  const {cue,feedback,reverse,urgent}=alertState(s)
  $('pulse').classList.toggle('answer',reverse)
  $('cast').classList.toggle('urgent',urgent)
  if(reverse)text('pulse','Отразить')
- const guideShot=cue||(!s.strike&&s.capacitorAt>t-1?'Ловушки подзарядили щит':'')
+ const guideShot=cue||(s.orbital?'Орбитальный удар · '+Math.max(0,s.orbital.until-t).toFixed(1)+' с':'')||(s.coat>0?'Кислота · Низко над водой!':s.acid&&t<s.acid.land?'Кислота · Уйдите из круга':'')||(!s.strike&&s.capacitorAt>t-1?'Ловушки подзарядили щит':'')
  text('cast',film?'':s.evac?(s.evac.help?'07 · Этот на мне!':'Спасено транспортов · '+(s.survivors||0)+'/3'):s.entryScene?(s.rescued?'07 · Я прикрою!':s.entryScene<6.4?'07 · Кто-нибудь, снимите эту тварь!':''):urgent&&cue?cue:s.strike?'Залп через '+Math.max(0,s.strike.until-t).toFixed(1)+' с · '+(s.delivered[2]&&s.pulseAt<=t?'Импульс вернёт удар':'Смените высоту или курс'):guideShot?guideShot:s.capacitorAt>t-1?'Ловушки подзарядили щит':s.luredAt>t-1?'Ловушки увели ракету':omen(s)||(s.transmit>t?s.radio:s.suppressed>t?'Помехи · Щит не заряжается':''))
  const b=v.bombSight,log=s.hitLog
  const focus=b?.ready&&s.focus>0&&!inMemory(h)
@@ -492,3 +541,4 @@ addEventListener('resize',()=>{orientation();v.resize();if(s)v.draw(s,0)})
 addEventListener('blur',()=>{if(s&&!opened)pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&s&&!opened)pause()})
 requestAnimationFrame(loop)
+

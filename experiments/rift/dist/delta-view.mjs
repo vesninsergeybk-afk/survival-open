@@ -24,6 +24,7 @@ function camera(v,s,dt){
  const l=v.lens,p=s.p,e=s.ending||0,cut=s.entryScene
  const h=s.hive,film=scene(h),memory=h.stage==='flight'||h.stage==='lesson'
  const chase=v.chase&&!e&&!cut&&!film&&!memory&&!anchor(h)
+ v.inside=chase&&v.cockpit&&!nano(h)
  if(l.state!==s){l.state=s;l.x=p.x;l.y=p.y;l.zoom=v.zoom;l.yaw=chase?-PI/2-p.dir:0}
  const k=1-Math.exp(-dt*8),wide=min(v.w/1000,v.h/630,1.66)
  let X=p.x,Y=p.y,yaw=0,z=v.zoom,pitch=.67
@@ -38,6 +39,7 @@ function camera(v,s,dt){
  }else if(chase){
   yaw=-PI/2-p.dir;pitch=1.13-.14*s.lift
   z=min(2.15,v.zoom*1.35)
+  if(v.inside){pitch=1.27;z=min(2.4,v.zoom*1.56);l.yaw=yaw;l.x=X;l.y=Y}
  }else if(cut){
   const approach=sat(1-cut/2)
   const close=sat((cut-1.6)/3.1)*(s.rescued?0:1)
@@ -56,7 +58,7 @@ function camera(v,s,dt){
  l.w=v.w;l.h=v.h;l.scale=max(anchor(h)?.155:.29,wide*l.zoom*(1-s.lift*.12))
  l.hull=.59+.19*sat(l.zoom-1)+(chase?.13:0)
  const shake=v.reduce?0:min(v.shake,5)
- l.ox=v.w*.5+shake*sin(s.t*77);l.oy=v.h*(chase?.692:.52)+shake*cos(s.t*81)
+ l.ox=v.w*.5+shake*sin(s.t*77);l.oy=v.h*(v.inside?.86:chase?.692:.52)+shake*cos(s.t*81)
  if(e>23)l.oy-=(s.p.z-43)*l.d*l.scale*.71
  s.viewRange=hypot(v.w*.56,v.h*(chase?.77:.59)/l.c)/l.scale+130
 }
@@ -291,6 +293,11 @@ export class DeltaView extends View{
    ring(c,...point(b),29,ice,2/z,.7)
    if(s.entryScene)beam(p,b,'#96fcfd91',4)
   }
+  if(s.orbital){
+   const b=s.orbital,[x,y]=point(b)
+   disk(c,x,y,188,'#31cfff27');ring(c,x,y,188,ice,3/z)
+   ring(c,x,y,188*sat((b.until-t)/2.6),gold,2/z)
+  }
   if(s.strike){
    const b=s.strike,u=sat((b.until-t)/2.18),[x,y]=point(b)
    disk(c,x,y,153,b.back?'#45ffbc4c':'#ff401526');ring(c,x,y,153,red,2/z);ring(c,x,y,153*u,gold,2/z)
@@ -324,7 +331,7 @@ export class DeltaView extends View{
   }
   
   }
-  if(!nano(hq)&&(!hq.fold||t-hq.fold>.55))this.player(s,dt)
+  if(!this.inside&&!nano(hq)&&(!hq.fold||t-hq.fold>.55))this.player(s,dt)
   if(!e&&!s.entryScene)phenomenon(this,s,obj,point,beam,dt)
   if(!e&&!s.entryScene&&!scene(hq))salvoArt(this,s,obj,point,dt)
   this.pyro.solids(s,this,obj,dt)
@@ -333,10 +340,26 @@ export class DeltaView extends View{
   this.pyro.paint(s,this)
   this.impact.field(s,this);this.effects(dt)
   if(s.progress)ring(c,p.x,p.y,49/z,ice,4/z,s.progress)
+  if(s.acid){
+   const a=s.acid
+   c.save();c.globalAlpha=a.water?.18:.38
+   disk(c,a.x,a.y,105,a.hit?'#9bff32':'#6aa322');c.restore()
+   ring(c,a.x,a.y,105,'#cdff52',3/z,a.hit?1:sat(1-(a.land-t)/2.2))
+  }
   screen();if(!mirrored&&!scene(hq))weather(this,s)
   if(!mirrored){if(!scene(hq))shafts(this,s);grade(this,s)}
   if(this.red>0){c.fillStyle='rgba(240,48,21,'+this.red*.57+')';c.fillRect(0,0,w,h)}
   if(!e&&!s.entryScene&&!scene(hq)&&!this.clean){
+   if(this.inside&&!this.bombSight){
+    c.save();c.strokeStyle='#89faff';c.lineWidth=1.5
+    c.beginPath()
+    for(const sign of [-1,1]){
+     c.moveTo(w/2+sign*9,h*.46);c.lineTo(w/2+sign*29,h*.46)
+     c.moveTo(w/2+sign*9,h*.46);c.lineTo(w/2+sign*5,h*.47)
+     c.moveTo(w*.5+sign*w*.13,h);c.lineTo(w*.5+sign*w*.21,h*.89);c.lineTo(w*.5+sign*w*.41,h*.86)
+    }
+    c.stroke();c.restore()
+   }
    const a=!this.bombSight&&!mirrored&&!anchor(hq)&&!nano(hq)&&(s.rack?rackTarget(s,{aim:this.aim}):lock(s,{aim:this.aim}))
    if(a){
     const [x,y]=l.screen(a.x,a.y,a.z-H)
@@ -487,3 +510,4 @@ export function chart(c,s){
  const [x,y]=pos(s.p);c.save();c.translate(x,y);c.rotate(s.p.dir)
  c.fillStyle='#fff';c.beginPath();c.moveTo(15,0);c.lineTo(-8,-9);c.lineTo(-5,0);c.lineTo(-8,9);c.fill();c.restore()
 }
+

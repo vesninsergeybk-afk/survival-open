@@ -12,6 +12,9 @@ export function flightTime(s,aiming,seconds){
 const causes={
  claw:['Клешни шагохода','При появлении оранжевого сектора сделайте рывок поперёк него или наберите высоту.'],
  hive:['Ракеты шагохода','Наберите высоту до пуска или ударьте «Кометой» по шагоходу, пока он целится.'],
+ orbital:['Свой орбитальный удар','Покиньте голубой круг или наберите высоту до удара.'],
+ fire:['Горящие обломки','Наберите высоту или облетите очаг пожара.'],
+ acid:['Кислота','Уходите из зелёного круга. Пролетите низко над водой, чтобы смыть кислоту.'],
  hammer:['Осадный удар','Смотрите на красный круг. Покиньте его рывком. Ловушки и турель этот снаряд не остановят.'],
  spire:['Ракеты ПВО','Снижайтесь, пока ПВО целится. Если ракеты уже в воздухе, используйте импульс.'],
  dart:['Ракеты дозора','Летите от ракет для сброса ловушек. Если они перезаряжаются, включите импульс.'],
@@ -49,10 +52,11 @@ export function alertState(s){
  const n=serial==null?series[kind]?.n:active.concat(waiting).filter(m=>m.serial===serial).length
  const reverse=s.pulseAt<=t&&!!returnTarget(s)
  const danger=kind==='spire'?'ПВО':kind==='hive'?'Шагоход':'Ракеты'
- const flee=!(p.flareAt>t)&&!s.hive.stand&&!s.grip
- const response=s.pulseUntil>t?'Импульс активен':reverse?'Отразите импульсом':flee?'Летите от ракет':s.pulseAt<=t?'Импульс':s.dashAt<=t?'Рывок':'За укрытие'
+ const flee=s.fixed&&!(p.flareAt>t)&&!s.hive.stand&&!s.grip
+ const response=s.pulseUntil>t?'Импульс активен':reverse?'Отразите импульсом':flee?(Math.hypot(p.vx,p.vy)<55?'Разгонитесь от ракет':'Держите ракеты за кормой'):s.pulseAt<=t?'Импульс':s.dashAt<=t?'Рывок':'За укрытие'
  const cue=claw?'Клешни · Рывок в сторону':kind==='hammer'?'Обстрел · Выйдите из круга':
    !kind?'':s.hive.rig?'Захват · Снимайтесь с опор':serial==null?'Захват · '+danger+' × '+n:danger+' × '+n+' · '+response
  const feedback=s.returnAt>t-.97?'Ракета отражена':s.stoppedAt>t-.72?s.stoppedBy+' · Перехват':s.luredAt>t-.72?'Ракета ушла на ловушку':s.plateAt>t-1?'Броня · Зайдите сбоку':''
  return {cue,feedback,reverse,urgent:!!(claw||nearest)}
 }
+

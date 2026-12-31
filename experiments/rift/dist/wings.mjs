@@ -10,6 +10,12 @@ export const flip=o=>({...o,x:2*iva.x-o.x,z:177-o.z})
 export const rings=[
  [-205,548,43],[-479,85,134],[-325,-412,43],[-132,-784,0]
 ].map(([x,y,z],i)=>({x:x+iva.x,y:y+iva.y,z,r:77,label:i===3?'Выберите высоту':z===43?'Нижняя нота':'Верхняя нота'}))
+export function gate(s,j){
+ const g=rings[j]
+ if(j!==1&&j!==2)return g
+ const phase=(s.t-s.hive.since)*.88+j*2
+ return {...g,x:g.x+sin(phase)*143,y:g.y+cos(phase)*63}
+}
 export const perch={x:2410,y:-1900,z:30,r:96,label:'Чаша'}
 const extra=[
  ['Осада','Длинный ствол','Дальность 1540 м вместо 1220 м.','Шрапнель','Радиус удара 290 м вместо 208 м.','Затвор','Следующий залп через 1,25 с вместо 2,1 с.','Прорыв','При снятии с опор ударная волна отбрасывает врагов.'],
@@ -31,7 +37,7 @@ export function addWings(s){
 export function sideTarget(s){
  const h=s.hive
  if(!h)return
- if(h.stage==='flight'){let g=rings[h.rings];return {...g,z:g.z||s.p.z}}
+ if(h.stage==='flight'){let g=gate(s,h.rings);return {...g,z:g.z||s.p.z}}
  if(h.stage==='lesson'){
   if(!h.rig)return perch
   return h.mark?{...h.mark,label:'Скопление'}:perch
@@ -52,7 +58,7 @@ export function sideGoal(s){
  if(h.stage==='meet')return 'Память дельты'
  if(h.stage==='gift')return 'Последняя волна'
  if(h.stage==='flight'){
-  const g=rings[h.rings]
+  const g=gate(s,h.rings)
   if(!g.z)return 'Низко — укрытие · Высоко — охота'
   return 'Пройдите кольцо на '+g.z+' м · '+(h.rings+1)+'/4'
  }
@@ -69,7 +75,7 @@ export function omen(s){
  const h=s.hive
  if(!h||s.ending||s.entryScene)return ''
  if(h.stage==='flight'&&h.rings===3)return 'Низко — питание щита · Высоко — быстрый рост стаи'
- if(h.stage==='flight')return s.high===(rings[h.rings].z>90)?'Ива отражает ваши движения':'Смените высоту'
+ if(h.stage==='flight')return 'Справа — сплав за проход на другой высоте'
  if(h.stage==='lesson')return h.rig?'Нажмите «Залп», затем укажите точку':'Опоры раскроются на чаше'
  if(h.ghost&&h.ghost.age<1.6)return nano(h)?'Перехватите двойника на красной линии':'Двойник повторяет ваш полёт · Уходите с линии'
  if(h.stage==='battle'&&h.marked&&h.nest&&h.nest.open){
@@ -146,11 +152,12 @@ export function sequence(s,i,dt,api){
   return true
  }
  if(h.stage==='flight'){
-  const g=rings[h.rings]
+  const g=gate(s,h.rings)
   if(!h.route.length||D(h.route.at(-1),p)>19){
    h.route.push({x:p.x,y:p.y,z:p.z});if(h.route.length>230)h.route.shift()
   }
-  if(D(p,g)<101&&(!g.z||abs(g.z-p.z)<26)){
+  if((D(p,g)<101||D(p,flip(g))<101)&&(!g.z||D(p,g)<101&&abs(g.z-p.z)<26||D(p,flip(g))<101&&abs(flip(g).z-p.z)<26)){
+   if(D(p,g)>=101&&g.z&&!((h.mirrorPaid||0)&(1<<h.rings))){h.mirrorPaid=(h.mirrorPaid||0)|(1<<h.rings);s.ore++;api.say(s,'Зеркальный проход · Сплав +1',2)}
    api.fx(s,'shield',p);h.rings++
    if(h.rings===4){
     h.memory=p.z>88?'hunt':'shelter'
@@ -432,3 +439,4 @@ export function wings(s,input,dt,api){
  waves(s,dt,api)
  return i
 }
+

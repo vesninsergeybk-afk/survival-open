@@ -1,3 +1,4 @@
+import {corrosion,designate,firefront} from './pilot.mjs'
 import {salvo,comet,fireRack,purge,advance,reverseOne} from './salvo.mjs'
 import {bomb,fall,iva as ivaPoint,branches,need,addWings,anchor,nano,approach,busy,scene,meet,sideTarget,sideGoal,wings,sequence} from './wings.mjs'
 import {peaks,shore} from './atlas.mjs'
@@ -302,7 +303,7 @@ function use(s,a){
    s.carrying=o.i;s.way=o.i;reward(s,1);s.insight++;s.nextWave=s.t+2;s.ambush=true
    say(s,'Груз закреплён. Скорость снижена. Возвращайтесь к столу.');break
   case 'pad':
-   if(s.carrying<0){s.strike=null;s.ending=.001;purge(s);s.shots=[];s.beast=null;s.p.x=pad.x;s.p.y=pad.y;s.p.vx=s.p.vy=0;fx(s,'lift',pad);return}
+   if(s.carrying<0){s.strike=null;s.orbital=null;s.ending=.001;purge(s);s.shots=[];s.beast=null;s.p.x=pad.x;s.p.y=pad.y;s.p.vx=s.p.vy=0;fx(s,'lift',pad);return}
    s.newPower=s.carrying;s.delivered[s.carrying]=true;s.carrying=-1;s.ambush=false;repair(s,27);s.p.shield=s.maxShield;s.insight+=2;s.siegeUnlocked=true
    reward(s,2);selectNext(s);say(s,count(s)<3?powers[s.newPower]:'Стол заряжен. Можно взлетать или продолжить разведку.',6)
    if(count(s)===2&&!s.seen){s.entryScene=.001;purge(s);s.strike=null;s.shots=[]}
@@ -927,7 +928,8 @@ function pilot(s,i,dt){
   p.vx*=.79;p.vy*=.79
  }
  const d=hypot(x,y)
- if(d>.07&&!p.dash&&!i.reverse)p.dir+=turn(atan2(y,x)-p.dir)*min(1,dt*11)
+ if(i.turn!=null&&!mooring&&!p.dash&&!anchor(s.hive)&&!busy(s.hive))p.dir+=clamp(i.turn,-1,1)*3.19*dt
+ else if(d>.07&&!p.dash&&!i.reverse)p.dir+=turn(atan2(y,x)-p.dir)*min(1,dt*11)
  if(i.dash&&s.fixed&&t>=s.dashAt){
   if(s.delivered[1]){
    s.echo={x:p.x,y:p.y,z:p.z,vx:0,vy:0,dir:p.dir,until:t+3}
@@ -1133,6 +1135,20 @@ export function step(s,i={},dt=1/60){
   s.ambush=false;s.nextWave=s.t+31;beginWave(s,pad,4+count(s),2)
  }
  s.still=hypot(s.p.vx,s.p.vy)<55?(s.still||0)+dt:0
+ if(s.scars?.length)firefront(s,shore,hurt)
+ if(s.mode!=='play')return
+ if(s.hive.stage==='battle'||s.acid||s.coat)corrosion(s,dt,shore,hurt,fx)
+ if(s.mode!=='play')return
+ if(i.orbital)designate(s,i.orbital)
+ if(s.orbital&&s.t>=s.orbital.until){
+  const q=s.orbital;s.orbital=null;s.lastStrike={...q,t:s.t}
+  blast(s,q,true);fx(s,'cannon',q)
+  if(shore(q.x,q.y)<0)disturb(s,q.x,q.y,2,'impact')
+  for(const a of [...s.ships])if(a.hp>0&&!a.roost&&a.z<97&&dist(a,q)<188)damage(s,a,205,'strike',q)
+  for(const b of s.blocks)if(b.hp>0&&dist(b,q)<188)demolish(s,b)
+  if(s.p.z<97&&dist(s.p,q)<188)hurt(s,58,{cause:'orbital'})
+  if(s.mode!=='play')return
+ }
  predator(s,dt);hostiles(s,dt);ballistics(s,dt)
  if(s.strike&&s.t>=s.strike.until){
   const b=s.strike;s.strike=null;s.lastStrike={...b,t:s.t}
@@ -1150,3 +1166,4 @@ export function step(s,i={},dt=1/60){
  })
  ripple(s,dt,start)
 }
+
