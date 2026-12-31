@@ -360,3 +360,9 @@ nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
  .hangar .exit{width:32px}
  .career .model{font-size:15px}
 }
+
+/* The optional report is displayed only in the paused panel, never over the flight HUD. */
+.frame-report{margin:12px 0;color:#d9ebf6;font-size:13px}
+.frame-report summary{cursor:pointer;min-height:40px;padding:10px 0;touch-action:manipulation}
+.frame-report textarea{display:block;width:100%;height:min(240px,45dvh);min-height:88px;margin-bottom:8px;padding:9px;color:#dcf6ff;background:#03131f;border:1px solid var(--b);border-radius:8px;font:12px/1.45 monospace;user-select:text;-webkit-user-select:text;touch-action:pan-y;resize:vertical}
+.frame-report small{display:block;padding:7px 0;color:#b9d1e4;font-size:11px;letter-spacing:normal;text-transform:none;font-weight:400}

@@ -7,6 +7,7 @@ import {busy as inMemory,scene,nano,anchor,omen,sceneText,withdraw,iva} from './
 import {DeltaView,loaded,chart} from './delta-view.mjs'
 import {orbitSave,equipmentNote} from './ascent.mjs'
 import {startSound,event,mix,hush} from './soundscape.mjs'
+import {FrameProbe} from './frame-probe.mjs'
 const $=id=>document.getElementById(id)
 const store=(k,v)=>{try{localStorage.setItem('survivor.rift.v1.'+k,v);return true}catch{return false}}
 const get=k=>{try{return localStorage.getItem('survivor.rift.v1.'+k)}catch{return null}}
@@ -17,6 +18,7 @@ const orbitSlot=radarTest?'radarOrbit':grottoTest?'grottoOrbit':drill?'intercept
 const slot=radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
+let frameProbe=null
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
 // Keep defence on the thumb that can release the gun, in either layout.
 if(touch){
@@ -96,7 +98,7 @@ function reset(){
 function orientation(){
  const need=!!s&&innerHeight>innerWidth&&(touch||innerWidth<740)
  $('rotate').hidden=!need
- if(need){reset();hush()}
+ if(need){if(frameProbe)frameProbe.cut();reset();hush()}
 }
 async function landscape(){
  if(!touch)return
@@ -104,11 +106,13 @@ async function landscape(){
  try{await screen.orientation.lock('landscape')}catch{}
 }
 function resume(){
+ if(frameProbe)frameProbe.cut()
  opened='';$('shade').hidden=true;$('hud').inert=false;reset();clock=performance.now()
  if(s)startSound(sound,music)
 }
 function orbit(){location.href='classic.html#'+(radarTest||grottoTest||storm||range||clash||trial?orbitSlot:'orbit')}
 function enter(data){
+ if(frameProbe)frameProbe.reset()
  s=data;lastId=s.saveId;$('menu').hidden=true;$('hud').hidden=false
  v.reset();v.zoom=storm?1.31:1.09;v.lens.state=null
  resume();orientation();v.draw(s,0);hud()
@@ -129,6 +133,7 @@ async function launch(fresh=false){
 }
 $('go').onclick=()=>launch()
 function dialog(kind,title,sub,wide=false){
+ if(frameProbe)frameProbe.cut()
  reset();hush();opened=kind;$('shade').hidden=false;$('hud').inert=true;panel.classList.toggle('wide',wide);panel.classList.toggle('hangar',false);panel.setAttribute('aria-label',title)
  panel.replaceChildren()
  const el=(tag,t)=>{const a=document.createElement(tag);a.textContent=t;panel.append(a);return a}
@@ -169,7 +174,24 @@ function guide(){
  button(row(),'Понятно',resume,'main')
 }
 $('guide').onclick=guide
-function pause(){
+function frameReport(el){
+ const probe=frameProbe
+ if(!probe)return
+ const d=el('details','');d.className='frame-report'
+ const h=document.createElement('summary');h.textContent='Результаты диагностики кадров';d.append(h)
+ d.addEventListener('toggle',()=>{
+  if(!d.open||!d.isConnected||d.children.length>1)return
+  const a=document.createElement('textarea')
+  a.readOnly=true;a.setAttribute('aria-label','Отчёт диагностики кадров')
+  a.value=probe.report();d.append(a)
+  button(d,'Копировать отчёт',async()=>{
+   try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(a.value);note.textContent='Скопировано.'}
+   catch{a.focus();a.select();note.textContent='Текст выделен. Скопируйте его из меню телефона или Ctrl+C.'}
+  })
+  const note=document.createElement('small');note.textContent='Отчёт остаётся здесь. Игра его никуда не отправляет.';d.append(note)
+ })
+}
+function pause(focusDiagnostic=false){
  if(!s||s.mode!=='play')return
  const el=dialog('pause','Пауза','Дельта  /  '+count(s)+' из 3')
  if(s.fixed)el('p',defences(s))
@@ -196,10 +218,16 @@ function pause(){
   setQuality((v.quality+1)%3);store('surfaceQuality',quality[v.quality])
   v.draw(s,0);pause()
  })
+ const diag=button(g,'Диагностика кадров · '+(frameProbe?'вкл.':'выкл.'),()=>{
+  frameProbe=frameProbe?null:new FrameProbe(flight,$('menu').querySelector('nav span')?.textContent?.trim());pause(true)
+ })
+ diag.setAttribute('aria-pressed',String(!!frameProbe))
+ frameReport(el)
  button(g,'В меню',()=>{if(!s.entryScene&&!scene(s.hive))record();s=null;resume();$('menu').hidden=false;$('hud').hidden=true;header()})
  if(v.render.cpu)el('p','Браузер включил программную графику. Объёмные модели сохранены, отражения упрощены.')
  else if(v.quality===0&&v.eco)el('p','Графика упрощена для плавного полёта. Нажмите «Графика», чтобы вернуть высокую детализацию.')
  el('p','Игра запоминает ремонт, получение снаряжения, покупки и выполнение задач. При выходе в меню во время полёта игра сохраняет текущую позицию.')
+ if(focusDiagnostic===true)diag.focus()
 }
 $('pause').onclick=pause
 function map(){
@@ -251,7 +279,7 @@ function finish(){
   if(s.fixed)el('p',defences(s))
   el('p','После повтора у вас будет 2,8 с защиты'+(s.fixed?' и готовый рывок.':'.'))
   const g=row();button(g,'От контрольной точки',()=>enter(retry(saved)),'main')
-  button(g,'В меню',()=>location.reload())
+  button(g,'В меню',()=>location.reload());frameReport(el)
   return
  }
  const a=orbitSave(s)
@@ -263,7 +291,7 @@ function finish(){
  el('p','На орбите · '+equipmentNote(a))
  if(!savedOrbit)el('p','Не удалось записать вылет. Освободите место и повторите сохранение.')
  if(s.rescued)el('p','07 · Я шёл за тобой от самого дока. Спасибо, что вытащил.')
- button(row(),savedOrbit?'Во Внешний пояс':'Повторить сохранение',savedOrbit?orbit:finish,'main');button(row(),'В меню',()=>location.reload())
+ button(row(),savedOrbit?'Во Внешний пояс':'Повторить сохранение',savedOrbit?orbit:finish,'main');button(row(),'В меню',()=>location.reload());frameReport(el)
 }
 function cancelPoint(){
  placing=null;v.bombSight=null;delete one.point
@@ -546,7 +574,10 @@ function hud(){
 function loop(now){
  requestAnimationFrame(loop)
  let dt=Math.min(.13,(now-clock)/1000);clock=now
- if(opened||!s||!$('rotate').hidden||dt<0)return
+ if(opened||!s||!$('rotate').hidden||dt<0){if(frameProbe)frameProbe.cut();return}
+ const probe=frameProbe
+ if(probe)probe.begin(now,s,v)
+ const t0=probe?performance.now():0
  const dilation=v.bombSight?.ready&&!inMemory(s.hive)&&!s.entryScene&&!s.ending
  const reaction=touch&&!dilation&&$('pulse').classList.contains('answer')
  lag+=flightTime(s,dilation,dt*(reaction?.76:1))
@@ -557,11 +588,17 @@ function loop(now){
   if(s.saveId!==lastId&&s.mode==='play')record()
   if(planner&&s.armed&&s.mode==='play'){map();break}
  }
+ const t1=probe?performance.now():0
  for(const e of s.events){event(e,s,v.lens);if(!['thunder','servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)}
- s.events.length=0;if(!opened)mix(s);v.draw(s,dt);hud()
+ s.events.length=0;if(!opened)mix(s)
+ const t2=probe?performance.now():0
+ v.draw(s,dt)
+ const t3=probe?performance.now():0
+ hud()
+ if(probe){if(opened||s.mode!=='play')probe.cut();else probe.add(s,v,t0,t1,t2,t3,performance.now())}
  if(s.mode!=='play')finish()
 }
-addEventListener('resize',()=>{orientation();v.resize();if(s)v.draw(s,0)})
+addEventListener('resize',()=>{if(frameProbe)frameProbe.cut();orientation();v.resize();if(s)v.draw(s,0)})
 addEventListener('blur',()=>{if(s&&!opened)pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&s&&!opened)pause()})
 requestAnimationFrame(loop)
