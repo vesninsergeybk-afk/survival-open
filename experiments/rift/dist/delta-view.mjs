@@ -1,3 +1,4 @@
+import {localTrees,intensity} from './biosphere.mjs'
 import {daylight,shadows,gravel,caldera,localLights,strata,shafts,wreckage,flush} from './daylight.mjs'
 import {fires,fireReady,spindrift} from './combustion.mjs'
 import {leviathan} from './abyss.mjs'
@@ -25,12 +26,13 @@ function camera(v,s,dt){
  const h=s.hive,film=scene(h),memory=h.stage==='flight'||h.stage==='lesson'
  const chase=v.chase&&!e&&!cut&&!film&&!memory&&!anchor(h)
  v.inside=chase&&v.cockpit&&!nano(h)
- if(l.state!==s){l.state=s;l.x=p.x;l.y=p.y;l.zoom=v.zoom;l.yaw=chase?-PI/2-p.dir:0}
+ const fresh=l.state!==s
+ if(fresh){l.state=s;l.x=p.x;l.y=p.y;l.zoom=v.zoom;l.yaw=chase?-PI/2-p.dir:0}
  const k=1-Math.exp(-dt*8),wide=min(v.w/1000,v.h/630,1.66)
  let X=p.x,Y=p.y,yaw=0,z=v.zoom,pitch=.67
  if(film){
   const age=s.t-h.since
-  X=iva.x;Y=iva.y-17;z=1.81+.22*sin(age*.63);pitch=.8+.23*cos(age*.61);yaw=.28*age
+  X=iva.x;Y=iva.y;z=1.55+.104*sin(age*.63);pitch=.81+.12*cos(age*.61);yaw=.16*age
  }else if(anchor(h)){
   X=p.x;Y=p.y;z=.62*v.zoom;pitch=.47
   if(v.bombSight)z=min(z,.33*v.zoom)
@@ -50,8 +52,14 @@ function camera(v,s,dt){
   if(e>22){X=0;Y=300;z=1.28;pitch=1.03}
  }else{
   X+=p.vx*.48;Y+=p.vy*.48;pitch+=.13*max(0,z-1)
+  if(s.fireDemo&&s.t<9&&!v.reduce){
+   const f=sat((9-s.t)/4)*sat(1-hypot(p.x-1870,p.y-559)/260)
+   X-=(77+116*sat((4.8-s.t)/1.9))*f;Y-=141*f
+   if(fresh){l.x=X;l.y=Y}
+  }
  }
  if(v.bombSight&&!anchor(h)&&!chase)z=min(z,.77*v.zoom)
+ if(fresh&&(film||memory)){l.x=X;l.y=Y;l.yaw=yaw;l.zoom=z}
  l.yaw+=atan2(sin(yaw-l.yaw),cos(yaw-l.yaw))*min(1,dt*10)
  l.x+=(X-l.x)*k;l.y+=(Y-l.y)*k
  l.zoom+=(z-l.zoom)*k;l.pitch=pitch;l.c=cos(pitch);l.d=sin(pitch);l.u=cos(l.yaw);l.v=sin(l.yaw)
@@ -59,11 +67,22 @@ function camera(v,s,dt){
  l.hull=.59+.19*sat(l.zoom-1)+(chase?.13:0)
  const shake=v.reduce?0:min(v.shake,5)
  l.ox=v.w*.5+shake*sin(s.t*77);l.oy=v.h*(v.inside?.86:chase?.692:.52)+shake*cos(s.t*81)
+ if(film)l.oy=v.h*(.454+sat((s.t-h.since-2.2)*.31)*(h.stage==='gift'?.14:0))
  if(e>23)l.oy-=(s.p.z-43)*l.d*l.scale*.71
  s.viewRange=hypot(v.w*.56,v.h*(chase?.77:.59)/l.c)/l.scale+130
 }
 function oval(c,x,y,w,h,col){
  c.fillStyle=col;c.beginPath();c.ellipse(x,y,w,h,.44,0,rad);c.fill()
+}
+function stranded(g,obj,a,t){
+ const k=a.big?1.4:1
+ g.save();g.lineCap='round'
+ for(const side of [-1,0,1]){
+  const off=side*12*k
+  line(g,a.startX,a.startY+off,a.x,a.y+off,side?'#2917089c':'#100f11c4',k*(side?5:12))
+ }
+ g.restore()
+ obj(a.big?'ark':'corsair:'+(a.type==='interceptor'?1:a.type==='jammer'?2:a.type==='guard'?3:a.type==='flank'?4:0),a,a.big?1.26:.78,4*k,a.dir+PI/2,2.88,.18,0,[.39,.33,.31])
 }
 function meteor(c,[x,y],[u,v],t,r){
  const length=hypot(u-x,v-y)
@@ -147,6 +166,7 @@ export class DeltaView extends View{
   shadows(this);decorate(this,s,obj,inView)
   for(const a of s.scars)if(inView(a)){
    scar(g,a,t)
+   if(a.hulk)stranded(g,obj,{...a,...a.hulk},t)
    if(a.beam){
     const glow=sat(1-(t-a.t)/7)
     for(let i=0;i<8;i++){
@@ -167,8 +187,7 @@ export class DeltaView extends View{
     }
    }
    if(a.burn){
-    const life=a.burn===2?17:9
-    light(g,a.x,a.y,a.r*1.12,'#ff540c',sat((life-t+a.t)/3)*(.72+.08*sin(t*16)))
+    light(g,a.x,a.y,a.r*1.12,'#ff540c',intensity(a,t)*(.72+.08*sin(t*16)))
    }
   }
   for(const [j,[x,y,r,height]] of peaks.entries()){
@@ -180,12 +199,13 @@ export class DeltaView extends View{
    obj('bluff:'+j,{x,y},r,0,0,0,0,0,y<-1500?[1.09,.73,.68]:[1,1,1])
   }
   this.forest=woodland(s)
-  for(const [j,a] of this.forest.entries()){
-   if(!inView(a,90)||this.eco&&j%3===0)continue
+  localTrees(this.forest,l.x,l.y,s.viewRange+100,(a,j)=>{
    const fallen=s.felled?.[j]
-   const age=t-(fallen?.t??Infinity),f=sat(age*1.62)
-   drawTree(this,s,obj,a,j,f*f*(2-f),fallen?.dir??a.a)
-  }
+   const age=t-(fallen?.t??Infinity),f=sat(age/(fallen?.duration||.64))
+   const bend=f<1?f*f*(1.17-.17*f):1-.07*Math.exp(-12*(age-(fallen?.duration||.64)))*abs(sin(21*(age-(fallen?.duration||.64))))
+   drawTree(this,s,obj,a,j,bend,fallen?.dir??a.a)
+  })
+  for(const a of s.skids||[])stranded(g,obj,a,t)
   if(s.beast&&inView(s.beast,245))shadow(g,{...s.beast,z:55},86)
   for(const a of [p,...s.ships]){
    if(a.roost||!inView(a)||shore(a.x,a.y)<0)continue
@@ -230,7 +250,7 @@ export class DeltaView extends View{
    const {body,turn,roll,pitch,flash:F}=reaction(this,s,a,point),kind=a.type
    const tint=a.stun>t?[.46,1.4,1.9]:a.escort?[1.38,.8,.58]:undefined
    if(kind==='walker'){
-    obj('walker:'+(hypot(a.vx,a.vy)>9?floor(t*10+a.id)%8:0)+lod,body,a.heavy?44:35,0,turn,roll*.37,pitch*.68,F,tint)
+    obj('walker:'+floor((a.stride||0)*8)%8+lod,body,a.heavy?44:35,0,turn,roll*.37+(a.bank||0),pitch*.68,F,tint)
     if(a.heavy){
      const dt=t-(a.snapAt??-1),charge=a.lock?.claw?1-sat((a.lock.end-t)/.53):0
      const extension=dt<.42?sat((.42-dt)/.31):.27*charge+.73*sat((charge-.77)/.23)
@@ -239,18 +259,31 @@ export class DeltaView extends View{
    }
    else if(kind==='core')obj('citadel',a,111,0,0,0,0,F)
    else if(kind==='gun')obj('emplacement:2'+lod,body,a.relay?48:36,21,turn,0,pitch*.26,F,a.relay?[.69,1.5,2]:tint)
-   else if(kind==='bird'||a.bird)obj('raptor:'+floor(t*17+(a.id||0))%8+lod,body,a.bird?28:23,a.z+8*sin(t*3+(a.id||0)),turn,roll+.33*sin(t*3+(a.id||0)),pitch,F,a.bird?[.35,2.4,2]:tint)
+   else if(kind==='bird'||a.bird)obj('raptor:'+floor(a.beat??(t*17+(a.id||0)))%8+lod,body,a.bird?28:23,a.z+4*sin(t*3+(a.id||0)),turn,roll+(a.bank||0),pitch-.14*(a.thrust||0),F,a.bird?[.35,2.4,2]:tint)
    else{
-    const carrier=kind==='carrier',key=kind==='interceptor'?1:kind==='jammer'?2:kind==='guard'?3:0
-    const bank=roll+.14*sin(t*2+a.id)
-    obj(carrier?'ark':'corsair:'+key+lod,body,carrier?1.31:.78,a.z,turn,bank,pitch,F,tint)
-    for(const i of [-1,1]){
-     const x=body.x-14*cos(a.dir)+i*8*sin(a.dir),y=body.y-14*sin(a.dir)-i*8*cos(a.dir)
-     const q=point({x,y},a.z+bank*i*8)
-     light(c,...q,17,key===1?'#ff3e86':'#ff6231',.58)
+    const carrier=kind==='carrier',key=kind==='interceptor'?1:kind==='jammer'?2:kind==='guard'?3:kind==='flank'?4:0
+    const throttle=a.thrust||0,dir=turn-PI/2
+    const bank=roll+(a.bank||0)+.032*sin(t*2+a.id)
+    obj(carrier?'ark':'corsair:'+key+lod,body,carrier?1.31:.78,a.z,turn,bank,pitch-throttle*.105,F,tint)
+    const col=key===1?'#ff3e86':key===4?'#ffc554':key===2?'#fd9b43':'#ff6231'
+    if(!(a.stun>t))for(const i of [-1,1])for(const side of key===4?[8,20]:[carrier?24:8]){
+     const d=carrier?40:side===20?17:14
+     const x=body.x-d*cos(dir)+i*side*sin(dir),y=body.y-d*sin(dir)-i*side*cos(dir)
+     const q=point({x,y},a.z+bank*i*side),len=(carrier?1.85:1)*(4+throttle*(17+3*sin(t*32+a.id)))
+     const tail=point({x:x-len*cos(dir)+(s.windX||0)*.036,y:y-len*sin(dir)+(s.windY||0)*.036},a.z+bank*i*side)
+     line(c,...tail,...q,col+'8b',carrier?6:3)
+     line(c,...tail,...q,'#ffecbb',carrier?2.5:1.3)
+     light(c,...q,14+11*throttle,col,.54+throttle*.23)
     }
    }
    const [x,y]=point(body)
+   if(kind==='gun'||kind==='walker'||kind==='core'){
+    const charge=a.lock?sat(1-(a.lock.end-t)/.83):0
+    const r=kind==='core'?0:a.r*.84,dir=turn-PI/2
+    const lamp=point({x:body.x+cos(dir)*r,y:body.y+sin(dir)*r},a.z+(kind==='core'?35:10))
+    light(c,...lamp,(kind==='core'?44:14)+charge*36,a.relay||kind==='core'&&relays(s)?ice:'#ff572d',.41+.38*charge+.12*sin(5*t))
+    if(charge>0)disk(c,...lamp,charge*5,'#fff3c9')
+   }
    if(kind==='core'&&relays(s)){ring(c,x,y,125,'#74cbff',3/z);disk(c,x,y,122,'#68deff33')}
    if(a.relay)beam(a,{...zones[0],z:64},'#56edff8c',1.7)
    if(!this.clean&&a.hp<a.max&&kind!=='bird'){
@@ -342,9 +375,18 @@ export class DeltaView extends View{
   if(s.progress)ring(c,p.x,p.y,49/z,ice,4/z,s.progress)
   if(s.acid){
    const a=s.acid
-   c.save();c.globalAlpha=a.water?.18:.38
-   disk(c,a.x,a.y,105,a.hit?'#9bff32':'#6aa322');c.restore()
-   ring(c,a.x,a.y,105,'#cdff52',3/z,a.hit?1:sat(1-(a.land-t)/2.2))
+   const pos=point(a,0),u=sat(1-(a.land-t)/2.2)
+   c.save();c.globalAlpha=(a.water?.18:.38)*sat((a.end-t)*2)
+   disk(c,...pos,105,a.hit?'#9bff32':'#6aa322');c.restore()
+   ring(c,...pos,105,'#cdff52',3/z,a.hit?1:u)
+   if(!a.hit&&a.fromX!=null){
+    for(let i=0;i<10;i++){
+     const f=max(0,u-i*.009)
+     const q=point({x:a.fromX+(a.x-a.fromX)*f,y:a.fromY+(a.y-a.fromY)*f},(1-f)*(62+610*f))
+     disk(c,...q,7-i*.59,'#abf85a')
+     if(!i)light(c,...q,44,'#abff26',.8)
+    }
+   }
   }
   screen();if(!mirrored&&!scene(hq))weather(this,s)
   if(!mirrored){if(!scene(hq))shafts(this,s);grade(this,s)}
@@ -376,7 +418,7 @@ export class DeltaView extends View{
    if(!mirrored)threat(this,s)
    this.markers=[]
    const o=target(s),[x,y]=point(o)
-   this.marker(s,{...o,x,y,metres:dist(p,o),color:gold,r:o.r||55})
+   if(!s.fireDemo||t>=17)this.marker(s,{...o,x,y,metres:dist(p,o),color:gold,r:o.r||55})
    if(context(s)&&!s.grip){let b=context(s);const v=l.screen(b.o.x,b.o.y,-H);ring(c,v[0],v[1],34,ice,1.6,.68,t)}
   }
  }
@@ -510,4 +552,3 @@ export function chart(c,s){
  const [x,y]=pos(s.p);c.save();c.translate(x,y);c.rotate(s.p.dir)
  c.fillStyle='#fff';c.beginPath();c.moveTo(15,0);c.lineTo(-8,-9);c.lineTo(-5,0);c.lineTo(-8,9);c.fill();c.restore()
 }
-

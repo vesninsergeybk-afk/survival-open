@@ -27,7 +27,7 @@ export function patchHull(s){
 export function corrosion(s,dt,shore,hurt,fx){
  const p=s.p,h=s.hive,t=s.t
  if(h.stage==='battle'&&h.nest&&!h.nest.open&&Math.hypot(p.x-h.nest.x,p.y-h.nest.y)<700&&!s.acid&&t>=(s.spitAt||0)){
-  s.acid={x:p.x+p.vx*.48,y:p.y+p.vy*.48,land:t+2.2,end:t+8}
+  s.acid={fromX:h.nest.x,fromY:h.nest.y,x:p.x+p.vx*.48,y:p.y+p.vy*.48,land:t+2.2,end:t+8}
   s.spitAt=t+11
  }
  const a=s.acid
@@ -36,6 +36,7 @@ export function corrosion(s,dt,shore,hurt,fx){
   fx(s,a.water?'ripple':'nova',{...a,z:0},'#b3ff54',0)
   if(a.water)a.end=t+.65
  }
+ if(a?.hit&&!a.water)a.end-=s.rain*dt*.69
  if(a&&t>=a.end)s.acid=null
  const wet=shore(p.x,p.y)<0&&p.z<65
  if(wet)s.coat=0
@@ -53,23 +54,4 @@ export function designate(s,q){
  s.orbital={x:q.x,y:q.y,z:43,until:s.t+2.6,beam:true}
  s.linkAt=s.t+55;s.ore-=4;return true
 }
-export function firefront(s,shore,hurt){
- if((s.fireCheck||0)>s.t)return
- s.fireCheck=s.t+.25
- for(const a of s.scars.slice(-32)){
-  if(!a.burn)continue
-  const age=s.t-a.t
-  if(age<1||age>=(a.burn===2?17:9))continue
-  if(s.rain>.7&&age>4){a.burn=0;continue}
-  if(s.p.z<65&&Math.hypot(s.p.x-a.x,s.p.y-a.y)<a.r*.52&&s.t>=(s.heatAt||0)){
-   hurt(s,3,{cause:'fire'});s.heatAt=s.t+1
-  }
-  if(a.burn!==2||a.spread||age<3||s.rain>.32)continue
-  a.spread=true
-  const x=a.x+a.r*.87,y=a.y+Math.sin(a.x)*a.r*.38
-  if(shore(x,y)>15&&!s.scars.some(b=>b!==a&&b.burn&&s.t-b.t<9&&Math.hypot(x-b.x,y-b.y)<60)){
-   s.scars.push({x,y,t:s.t,r:51,burn:1})
-   if(s.scars.length>105)s.scars.shift()
-  }
- }
-}
+export {firefront} from './biosphere.mjs'

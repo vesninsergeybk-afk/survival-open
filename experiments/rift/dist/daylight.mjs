@@ -4,13 +4,14 @@ import {shore} from './atlas.mjs'
 import {randomFor} from './flight.mjs'
 import {geometry} from './yard.mjs'
 import {light} from './view.mjs'
+import {intensity} from './biosphere.mjs'
 import {descent} from './delta.mjs'
 const {cos,sin,abs,min,max,floor,hypot,sqrt,exp,PI}=Math
 const TAU=2*PI,sat=u=>max(0,min(1,u)),fract=x=>x-floor(x)
 const rand=x=>fract(sin(53.29*x+77.8)*29843.89)
 export function daylight(v,s){
  const l=v.lens,t=s.t,rain=s.rain,alt=s.p.z,T=t%42-10.6
- const flash=!v.reduce&&T>=0&&T<1.6?.67*rain*exp(-3*T):0
+ const flash=v.reduce?0:.67*(s.flash||0)
  const x=-.52*l.u+.66*l.v,y=-.52*l.v-.66*l.u
  const sun=[x,l.c*y-l.d*.57,l.d*y+l.c*.57]
  const reflect=!v.eco&&!v.render.cpu&&l.scale>.51
@@ -31,7 +32,7 @@ export function daylight(v,s){
  for(let j=s.scars.length-1;j>=0&&heat.length<10;j--){
   const a=s.scars[j],life=a.burn===2?17:9,age=t-a.t
   if(!a.burn||age>=life||abs(a.x-l.x)>s.viewRange+240||abs(a.y-l.y)>s.viewRange+240)continue
-  const k=sat(age*5)*sat((life-age)/3)*(.89+.08*sin(17*t+a.x)+.05*sin(21*t+a.y))
+  const k=intensity(a,t)*(.89+.08*sin(17*t+a.x)+.05*sin(21*t+a.y))
   heat.push({x:a.x,y:a.y,r:a.r*1.52,col:[1.58,.51,.092],power:k*1.42})
  }
  for(const a of s.comets||[])if(a.z<120)heat.push({x:a.x,y:a.y,r:113,col:[.073,.64,1],power:.95})
@@ -161,16 +162,23 @@ export function wreckage(v,s,obj,point){
  for(const a of s.wrecks||[]){
   const p=descent(a,s.t),dt=s.t-a.t,k=a.big?1.52:1
   const q=point(p)
+  const u=dt/a.life
+  const heading=a.dir+(a.spin||1)*u*.6
+  const key=a.big?'ark':'corsair:'+(a.type==='interceptor'?1:a.type==='jammer'?2:a.type==='guard'?3:a.type==='flank'?4:0)
+  obj(key,p,a.big?1.31:.78,p.z,heading+PI/2,(a.spin||1)*(.2+u*2.84),u*.71,0,[.72,.47,.35])
+  const [sx,sy]=point(p,0)
+  c.save();c.globalAlpha=.12+.34*u;c.fillStyle='#09141e';c.beginPath()
+  c.ellipse(sx,sy,33*k,19*k,heading,0,TAU);c.fill();c.restore()
   for(let i=1;i<=(v.eco?5:12);i++){
    const h=i*.037
    if(h>dt)break
-   const o=descent(a,s.t-h),[x,y]=point(o,o.z+26*h)
+   const o=descent(a,s.t-h),[x,y]=point({...o,x:o.x+h*(s.windX||0),y:o.y+h*(s.windY||0)},o.z+36*h)
    c.globalAlpha=(1-h*2)*.61
-   c.fillStyle=i<3?'#d95012':'#283339';c.beginPath()
+   c.fillStyle=i<3?'#ff8b23':'#202329';c.beginPath()
    c.arc(x+4*sin(i*7+s.t),y,k*(4+24*h),0,TAU);c.fill()
   }
   c.globalAlpha=1
-  light(c,...q,k*32,'#ff6012',.89)
+  light(c,...q,k*36,'#ff6012',.75)
   for(let i=0;i<3;i++){
    const u=a.dir+dt*(i+3)
    obj('shard:'+i%2,{x:p.x+cos(i*2.09)*dt*13,y:p.y+sin(i*2.09)*dt*13},k*(12-3*i),p.z,u,dt*7,i,0,[.84,.5,.38])

@@ -13,7 +13,7 @@ const get=k=>{try{return localStorage.getItem('survivor.rift.v1.'+k)}catch{retur
 const flight=new URLSearchParams(globalThis.location?.search||'').get('flight')
 const drill=flight==='intercept',storm=flight==='wildfire',range=flight==='salvo'||drill,clash=flight==='breach',trial=flight==='estuary'
 const orbitSlot=drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
-const slot=drill?'intercept091':storm?'storm09':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
+const slot=drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
@@ -36,7 +36,7 @@ function header(){
  $('new').hidden=!saved
  if(storm){
   $('stormLink').href='./';text('stormLink','Основная кампания')
-  text('story','Дождь стихает. На обоих берегах горят обломки, над переправой заходит в атаку дозор. Выберите «Комету» и ударьте по скоплению врагов.')
+  text('story','Слева падает подбитый корабль. Проследите за ним с реки. До атаки дозора у вас есть несколько секунд.')
   text('go','К переправе')
  }
  if(range){
@@ -49,6 +49,7 @@ function header(){
   text('go','В бой')
  }
  if(trial){
+  $('ivaLink').href='./';text('ivaLink','Основная кампания')
   text('story','На восточном берегу пульсирует странный свет. Летите к нему и нажмите «Слушать». У этого вылета своё сохранение.')
   text('go','Лететь в залив')
  }
@@ -483,7 +484,7 @@ function hud(){
  const cleared=s.crossing?.cleared>t-3.2
  text('goal',cleared?'Переправа свободна · 4/4':task(s,touch))
  if(h.rig&&h.stand===1&&!placing&&h.stage!=='lesson'&&h.stage!=='battle')text('goal','«Залп» → точка на местности')
- text('phase',cleared?'Прорыв · '+Math.round(s.crossing.cleared-s.crossing.since)+' с':atRiver(s)?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
+ text('phase',s.fireDemo&&s.t<17?'Крушение':cleared?'Прорыв · '+Math.round(s.crossing.cleared-s.crossing.since)+' с':atRiver(s)?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
  text('hp',Math.ceil(Math.max(0,p.hp))+' / '+s.maxHp+'  ◇ '+Math.ceil(p.shield))
  $('power').classList.toggle('critical',p.hp<=s.maxHp*.32)
  $('power').classList.toggle('hit',s.hitLog?.at>t-.28)
@@ -533,7 +534,7 @@ function loop(now){
   if(s.saveId!==lastId&&s.mode==='play')record()
   if(planner&&s.armed&&s.mode==='play'){map();break}
  }
- for(const e of s.events){event(e,s,v.lens);if(!['servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)}
+ for(const e of s.events){event(e,s,v.lens);if(!['thunder','servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)}
  s.events.length=0;if(!opened)mix(s);v.draw(s,dt);hud()
  if(s.mode!=='play')finish()
 }
@@ -541,4 +542,3 @@ addEventListener('resize',()=>{orientation();v.resize();if(s)v.draw(s,0)})
 addEventListener('blur',()=>{if(s&&!opened)pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&s&&!opened)pause()})
 requestAnimationFrame(loop)
-

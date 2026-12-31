@@ -20,10 +20,10 @@ function tile(c,i,x,y,w,h,opacity){
 function plume(v,s,a,q,units){
  const {x,y,r,age,span,seed}=a,c=v.c,l=v.lens,d=v.dpr
  const rain=clip(s.rain||0),slow=v.reduce,coarse=v.eco||slow||r<11||q>=5
- const wind=(.45-1.22*rain)*(1+.18*sin(s.t*1.1+seed))
- const wx=wind*l.u-.23*l.v,wy=(wind*l.v+.23*l.u)*l.c
+ const wind=(s.windX??12)/48,gust=(s.windY??11)/48
+ const wx=wind*l.u-gust*l.v,wy=(wind*l.v+gust*l.u)*l.c
  const ignition=ramp((age-.12)/.5),burn=ignition*ramp((span-age)/3.3)
- const heat=(1-rain*.22)*burn,leak=ignition*ramp((span+4-age)/5.5)
+ const heat=(1-rain*.22)*burn*a.power,leak=ignition*ramp((span+4-age)/5.5)*(.21+.79*a.power)
  const clock=age*(slow?.4:1)
  // Keep combat legible: fade each cloud as it crosses a hull. Measuring in
  // screen space also handles craft that fly above a more distant fire.
@@ -46,7 +46,7 @@ function plume(v,s,a,q,units){
  for(let i=count-1;i>=0;i--){
   const k=floor(current)-i,u=(current-k)/count,born=age-u*life
   if(k%stride||born<0||born>=span)continue
-  const hash=rand(seed+k),p=rand(seed+k+98.41),steam=ramp((rain*.62-p)*9)
+  const hash=rand(seed+k),p=rand(seed+k+98.41),steam=a.steam?1:ramp((rain*.75-p)*9)
   const fade=ramp(u*8)*ramp((1-u)*2.1)*ramp((span-born)/2.3)*ramp(born*2.5)
   const drift=u*(1.9+u*2.45),twist=hash*6.28+u*3.1
   const off=(.25+u*.44)*r
@@ -132,14 +132,14 @@ export function fires(v,s,obj,point,dt){
  if(!ready||!s.scars?.length)return
  const {lens:l,c,w,h,dpr:d}=v,p=s.p,active=[]
  for(const mark of s.scars){
-  if(!mark.burn)continue
-  const age=s.t-mark.t,big=mark.burn===2,span=big?17:9
+  if(!mark.burn&&mark.out==null)continue
+  const age=s.t-mark.t,big=mark.burn===2||mark.r>60,span=mark.out!=null?mark.out-mark.t:mark.burn===2?17:9
   if(age<.12||age>=span+5)continue
   const seed=.037*mark.x+.073*mark.y
-  const r=l.scale*(big?28+20*rand(seed):12+7*rand(seed))
+  const r=l.scale*(big?28+20*rand(seed):16+9*rand(seed))
   const [x,y]=l.screen(mark.x,mark.y,-p.z)
   if(x < -6*r||x>w+6*r||y < -4*r||y>h+9*r)continue
-  active.push({x,y,r,age,span,seed,priority:r*ramp((span+5-age)/5)/(1+hypot(x-w/2,y-h/2)/w)})
+  active.push({x,y,r,age,span,seed,power:mark.burn?(mark.heat??1):0,steam:mark.steam,priority:r*ramp((span+5-age)/5)/(1+hypot(x-w/2,y-h/2)/w)})
  }
  if(!active.length)return
  active.sort((a,b)=>b.priority-a.priority)

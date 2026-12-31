@@ -64,7 +64,7 @@ export function host(v,s,obj,point){
  for(const a of h.fly)if(a.hp>0){
   const u=a.id+t*10,dir=atan2(a.vy,a.vx),high=a.z>87
   const [x,y]=point(a),r=(high?10.3:8.7)*max(1,.79/z)
-  cloud.body(a.x,a.y,a.z,r,dir,.38*sin(u*.32),.58*sin(u),true,a.kind===2)
+  cloud.body(a.x,a.y,a.z,r,dir,(a.bank||0)+.13*sin(u*.32),.45*sin(u),true,a.kind===2)
   const q=point({x:a.x-a.vx*.12,y:a.y-a.vy*.12},a.z-8)
   const color=high?'#ff3e86':'#ff421c'
   line(c,x,y,...q,color+'76',2.2/z)

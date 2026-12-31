@@ -43,13 +43,17 @@ function haze(v,s,scale,factor,opacity,mode){
 // apparent velocities, exposure lengths and parallax relative to the camera.
 function sheet(v,s,layer,scale,wind,opacity){
  const c=v.c,l=v.lens,w=v.w,h=v.h,t=s.t
- const u=wind*l.u-l.v*.17,f=.92+l.v*wind*.45
+ const wx=s.windX??wind*120,wy=s.windY??20
+ const u=(wx*l.u-wy*l.v)/120,f=.93+(wx*l.v+wy*l.u)*l.c/120
  // Integrate projected wind and translation. Rotating the camera must not
  // retroactively rotate the accumulated drift of a minute's worth of rain.
  const sheets=v.sheets??=[]
  let a=sheets[layer]
  if(!a||a.state!==s)a=sheets[layer]={state:s,time:t,x:l.x,y:l.y,wx:0,wy:0,cx:0,cy:0}
  const dt=max(0,min(.1,t-a.time))
+ const px=dt>0?(l.x-a.x)/dt:0,py=dt>0?(l.y-a.y)/dt:0
+ const relX=min(.65,max(-.65,(px*l.u-py*l.v)*l.scale/590))
+ const relY=min(.51,max(-.51,(px*l.v+py*l.u)*l.c*l.scale/590))
  a.wx+=u*dt;a.wy+=f*dt
  a.cx-=((l.x-a.x)*l.u-(l.y-a.y)*l.v)*l.scale*scale
  a.cy-=((l.y-a.y)*l.u+(l.x-a.x)*l.v)*l.scale*scale*l.c
@@ -67,7 +71,7 @@ function sheet(v,s,layer,scale,wind,opacity){
    const y=wrap((h+120)*vec+y0+36*cos(q*93.1),h+120)-60
    // Alternating curtains of rain rather than a uniform screen filter.
    if(sin((x-y*u)*.014+t*1.63+layer*.42)+sin((x+y*.22)*.006+t*.93)<-.32&&i%4)continue
-   c.moveTo(x,y);c.lineTo(x+k*u,y+k*f)
+   c.moveTo(x,y);c.lineTo(x+k*(u-relX),y+k*(f-relY))
   }
   c.lineWidth=(layer===0?.62:layer===1?.97:1.75)/(1+.18*group)
   c.strokeStyle='rgba(205,235,255,'+opacity*(1-.18*group)+')'
@@ -85,14 +89,40 @@ export function spray(v,s){
   const area=min(2000,v.w/z),height=min(2200,v.h/(z*l.c))
   const originX=l.x-l.v*shift,originY=l.y-l.u*shift
   for(let j=0;j<n;j++){
-   const h=t*2.35+hash(j),k=floor(h),q=fract(h)
+   let h=t*2.35+hash(j),k=floor(h),q=fract(h)
    const x=originX+wrap(hash(j+1031*k)*area-originX,area)-area*.5
    const y=originY+wrap(hash(77217+j+k*141)*height-originY,height)-height*.5
-   if(bank(x,y)>-6||q>.89)continue
+   if(q>.89)continue
+   const river=bank(x,y)<-3
+   // First the streak, then the splash at the very same world coordinate.
+   if(s.delta&&q<.36){
+    const sec=(.36-q)/2.35,dx=(s.windX||0)+l.v*328*l.d/l.c,dy=(s.windY||0)+l.u*328*l.d/l.c
+    c.beginPath();c.moveTo(x-sec*dx,y-sec*dy);c.lineTo(x-(sec+.026)*dx,y-(sec+.026)*dy)
+    c.lineWidth=.92/z;c.strokeStyle='#c2edff86';c.stroke();continue
+   }
+   if(s.delta)q=(q-.36)/.53
+   if(!river){
+    if(s.delta&&q<.32){
+     const u=q/.32,d=u*2.6,f=9*u*(1-u)*l.d/l.c
+     c.fillStyle='#cef7ff86'
+     for(const side of [-1,1])c.fillRect(x+side*d-l.v*f,y-l.u*f,1/z,1.3/z)
+    }
+    continue
+   }
    const r=.55+q*(2.85+hash(3301+j)*4.1)
    c.beginPath();c.arc(x,y,r,0,PI*2)
    c.strokeStyle='rgba(197,248,255,'+(.41*(1-q)**1.43)+')';c.lineWidth=.49+.47/z;c.stroke()
    if(q<.25){c.fillStyle='#c9fdffb8';c.fillRect(x,y-4*q-1,1.3,1.3)}
+  }
+ }
+ if(s.delta&&!v.reduce&&s.rain>.03){
+  c.fillStyle='#e7fcffb5'
+  for(let j=0;j<20*s.rain;j++){
+   const h=t*4.2+hash(711+j),u=fract(h),b=hash(271*j+floor(h))-.5
+   const height=(alt+6+22*u*(1-u))*l.d/l.c
+   const r=28*b
+   c.fillRect(s.p.x+r*cos(s.p.dir)-l.v*height+(s.windX-s.p.vx)*u*.046,
+    s.p.y+r*sin(s.p.dir)-l.u*height+(s.windY-s.p.vy)*u*.046,1.05/z,1.37/z)
   }
  }
  for(const o of s.waves){
@@ -106,7 +136,7 @@ export function spray(v,s){
     const u=j*2.39996+seed,b=fract(j*.38197+seed)
     const radius=age*(speed*(.31+b*.61)),height=age*(speed*o.power*(.39+b*.64)-age*289)
     if(height<=0)continue
-    let x=o.x+radius*cos(u),y=o.y+radius*sin(u)
+    let x=o.x+radius*cos(u)+(s.windX||0)*age*age*.31,y=o.y+radius*sin(u)+(s.windY||0)*age*age*.31
     if(bank(x,y)>1)continue
     const lift=height*l.d/l.c
     x-=l.v*lift;y-=l.u*lift
@@ -171,9 +201,10 @@ export function weather(v,s){
    sheet(v,s,2,1.82,-.354,.35)
    // One distant flash per shower, with a slow fade.
    const dt=t%42-10.6
-   if(dt>=0&&dt<1.6){
+   const flash=s.delta?s.flash:dt>=0&&dt<1.6?k*Math.exp(-dt*3):0
+   if(flash>.004){
     const glow=c.createRadialGradient(w*.35,0,0,w*.35,0,w*.87)
-    glow.addColorStop(0,'rgba(211,238,255,'+(.51*k*Math.exp(-dt*3))+')')
+    glow.addColorStop(0,'rgba(211,238,255,'+(.51*flash)+')')
     glow.addColorStop(1,'rgba(157,178,255,0)')
     c.fillStyle=glow;c.fillRect(0,0,w,h)
    }

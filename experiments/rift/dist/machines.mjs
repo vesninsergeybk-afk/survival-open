@@ -72,16 +72,16 @@ export function machine(h,type,id,near=0){
   return h.data
  }
  if(type!=='corsair')return null
- const harrier=id===1,jammer=id===2,guard=id===3
- const light=harrier?violet:amber,shell=harrier?0x941b52:jammer?brass:guard?0x9b2821:paint
- const wing=harrier?36:guard?25:32
+ const harrier=id===1,jammer=id===2,guard=id===3,flank=id===4
+ const light=harrier?violet:flank?0xffdb51:amber,shell=flank?0xdc5d23:harrier?0x941b52:jammer?brass:guard?0x9b2821:paint
+ const wing=flank?39:harrier?36:guard?25:32
  h.spine([[-34,1,-1,.3],[-16,6.6,-4,4],[-4,9,-6,9],[10,10,-6,8],[23,4,-3,3]],[edge,iron,black,iron])
  h.spine([[-32,.32,-.1,1],[-12,4,0,6.3],[-7,6,2,7.4],[2,5,5,9.5],[15,4,2,8.5],[22,2,0,4]],[shell,bone,black,shell,iron])
  if(near)visor(h)
  else h.spine([[-19,.6,3,4],[-9,3.8,5,8],[-1,4,7,10.8],[5,2,8,9.6]],0x194358,2)
  h.box(0,11,8.6,1,7,.6,light,1)
  for(const i of [-1,1]){
-  const y=jammer?-17:harrier?-11:guard?14:22
+  const y=flank?10:jammer?-17:harrier?-11:guard?14:22
   const blade=(shape,z,hgt,col,mat=0)=>h.plate(shape.map(([x,y])=>[i*x,y]),z,hgt,col,.86,mat)
   blade([[5,-16],[wing,y-6],[wing-3,y+4],[16,18],[6,17]],-3,5,black)
   blade([[6,-14],[wing-1,y-5],[wing-5,y+1],[14,14],[7,15]],2,2,shell)
@@ -102,8 +102,13 @@ export function machine(h,type,id,near=0){
    h.tube(20*i,0,0,-14,-11,2.1,2.7,bone)
    if(jammer)for(let j=0;j<3;j++)h.box(i*20,j*4-7,2.8,3,3,1.88,shell,0,.7)
   }
-  // Four distinct planforms. Tip hardware remains visible on the low mesh.
-  if(harrier){
+  if(flank){
+   blade([[12,2],[36,9],[42,28],[28,20],[17,18]],-1,4,iron)
+   blade([[18,5],[34,10],[40,24],[27,16]],3,1.3,shell)
+   h.spine([[-19,.3,1,2,23*i],[-7,2.1,0,6,24*i],[16,3.8,-1,8,26*i],[23,2,3,10,26*i]],[edge,black,shell])
+   h.engine(26*i,20,3,3.4,light,near)
+   h.tube(24*i,0,2,-18,-10,.68,1.27,light,1,6)
+  }else if(harrier){
    // A narrow fork on each forward-swept wing and an aft steering vane.
    h.spine([[-24,.14,.53,1.56,35.9*i],[-14,1.67,-1.34,4.68,33.42*i],[-9,.87,-1.82,3.65,32.12*i]],[edge,shell])
    blade([[5,7],[13,5],[19.1,21.3],[11.3,17]],-3.1,2.49,shell)

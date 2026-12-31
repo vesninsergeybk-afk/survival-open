@@ -195,9 +195,9 @@ function wake(v,s,o,F){
   const wave=sin(at*27+age*7+split*1.94),wobble=wave*(2.5+14*k)*size*sqrt(k)
   const skew=(n-.5)*(2+21*k)*size
   const lift=age*(6+10*k+6*d)
-  const wind=age*(17-42*(s.rain||0)+sin(at*2.52)*3)
+  const wind=age*((s.windX??17)+sin(at*2.52)*3)
   const X=mix(a.x,b.x,u)+wind-(wobble+skew)*dy/len
-  const Y=mix(a.y,b.y,u)+wind*.38+(wobble+skew)*dx/len
+  const Y=mix(a.y,b.y,u)+age*(s.windY??6)+(wobble+skew)*dx/len
   const H=mix(a.z??43,b.z??43,u)+lift
   const [x,y]=l.screen(X,Y,H-s.p.z)
   const r=max(3.9,z*(9.5+24*sqrt(k)+9*k)*size*(.84+.39*d))*(eco?1.18:1)

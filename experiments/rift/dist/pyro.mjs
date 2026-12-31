@@ -23,7 +23,19 @@ export function terrain(v,s){
  }
  if(l.scale>.6&&!v.eco)field(432,0,'overlay',.52)
  field(1296,0,'overlay',.48)
- field(2688,512,'multiply',.28+s.rain*.13)
+ field(2688,512,'multiply',.28+s.rain*.13+(s.wet||0)*.13)
+ if(s.wet>.04){
+  c.globalCompositeOperation='screen';c.globalAlpha=s.wet*(.1+.36*(s.flash||0))
+  c.fillStyle='#78bacf'
+  const span=v.eco?117:78
+  for(let i=floor((l.x-r)/span);i<(l.x+r)/span;i++)for(let j=floor((l.y-r)/span);j<(l.y+r)/span;j++){
+   const k=i*613+j,x=(i+noise(k))*span,y=(j+noise(k+71))*span
+   if(noise(k+94)<.45||shore(x,y)<6)continue
+   const a=13+13*noise(k+212)
+   c.beginPath();c.ellipse(x,y,a*s.wet,4*s.wet,.28,0,TAU);c.fill()
+   c.fillRect(x-5,y-.4,7+5*cos(k+s.t*3),.9)
+  }
+ }
  c.restore()
 }
 export function scar(c,a,t){
@@ -50,7 +62,7 @@ export function reaction(v,s,o,point){
  const f=o.type==='gun'||o.type==='core'
  const snap=age<.55?sin(age*22)*exp(-age*7)*(o.kick||0):0
  const recoil=sat(1-(t-(o.recoil??-10))*6)
- const u=o.dir,r=(f?2.3:9)*snap
+ const u=o.heading??o.dir,r=(f?2.3:9)*snap
  const x=o.x-r*cos(a)-4*recoil*cos(u),y=o.y-r*sin(a)-4*recoil*sin(u)
  const body={x,y,z:o.z}
  if(recoil>0){
@@ -64,7 +76,7 @@ export function reaction(v,s,o,point){
   if(k===1)light(c,x0,y0,27,'#ff470e',.7+.23*sin(t*34))
   for(let j=0;j<(v.eco?3:6);j++){
    const v0=fract(j/6+t*1.37),q=v0*.48
-   const [X,Y]=l.screen(x+(44-(o.vx||0))*q+5*sin(o.id+j*3),y-q*(o.vy||0),o.z-s.p.z+9+q*93)
+   const [X,Y]=l.screen(x+((s.windX||0)-(o.vx||0))*q+5*sin(o.id+j*3),y+q*((s.windY||0)-(o.vy||0)),o.z-s.p.z+9+q*93)
    c.save();c.setTransform(v.dpr,0,0,v.dpr,0,0)
    puff(c,j%2,X,Y,(8+v0*18)*z,(1-v0)*k*.6,j+v0)
    c.restore()
@@ -117,9 +129,12 @@ export class Pyro{
     if(a.age>b.life)continue
     const drag=exp(-dt*(b.hard?.9:2.55))
     b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt
-    b.vx*=drag;b.vy*=drag;b.vz-=dt*(b.hard?480:391)
+    const air=b.hard?.13:.9
+    b.vx=b.vx*drag+(s.windX||0)*air*(1-drag);b.vy=b.vy*drag+(s.windY||0)*air*(1-drag)
+    b.vz-=dt*(b.hard?480:391)
     if(b.z<1){
-     b.z=1;b.vz=abs(b.vz)*.27;b.vx*=.43;b.vy*=.43
+     const friction=.43+.19*(s.wet||0)
+     b.z=1;b.vz=abs(b.vz)*.27;b.vx*=friction;b.vy*=friction
      if(shore(b.x,b.y)<0)b.life=a.age
     }
     if(b.hard){
@@ -143,7 +158,8 @@ export class Pyro{
      for(let j=0;j<(v.eco?3:a.big?10:6);j++){
       const n=noise(a.seed+j),w=sat((t-.05-.04*j)/(1.31+n))
       if(w>0){
-       const ax=x+(n-.43)*r*(.5+w)+r*w*.65,ay=y-r*(.49+w)*noise(j+18)-r*w
+       const dx=(s.windX||0)*z*w,dy=(s.windY||0)*z*w
+       const ax=x+(n-.43)*r*(.5+w)+dx*l.u-dy*l.v,ay=y-r*(.49+w)*noise(j+18)-r*w+l.c*(dy*l.u+dx*l.v)
        puff(c,j%2,ax,ay,r*(.42+.76*w),sin(PI*w)*.58,j+w*.87)
       }
      }
@@ -155,7 +171,7 @@ export class Pyro{
       }
      }
     }
-    if(k<1){
+    if(k<1&&!(a.unit&&a.ground===false)){
      const [X,Y]=l.screen(a.x,a.y,-H)
      c.save();c.translate(X,Y);c.scale(1,l.c)
      const w=r*(.4+1.35*Math.sqrt(k))

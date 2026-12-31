@@ -38,6 +38,10 @@ let n=0
 corrosion(s,.02,()=>1,()=>n++,()=>{});assert.equal(n,1)
 corrosion(s,.02,()=>-1,()=>n++,()=>{});assert.equal(s.coat,0)
 s.scars=[{x:0,y:0,t:s.t-5,burn:2,r:128}];s.rain=0
-firefront(s,()=>20,()=>{});assert.equal(s.scars.length,2)
-s.rain=.9;s.t+=5;firefront(s,()=>20,()=>{});assert(s.scars.every(a=>!a.burn))
+const grove=[{x:109,y:0,r:23}]
+firefront(s,()=>20,()=>{},grove);assert.equal(s.scars.length,2)
+s.rain=.9;s.wet=.95;s.t+=.25;firefront(s,()=>20,()=>{},grove)
+assert(s.scars[0].heat>0&&s.scars[0].heat<1)
+for(let j=0;j<20;j++){s.t+=.25;firefront(s,()=>20,()=>{},grove)}
+assert(s.scars.every(a=>!a.burn))
 console.log('OK')

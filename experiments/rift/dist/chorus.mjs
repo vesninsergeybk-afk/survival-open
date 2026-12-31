@@ -19,14 +19,32 @@ function aurora(v,s){
  c.drawImage(art.sky,-w*.22-l.x*.022,-H*.2-l.y*.041,w*1.5,H*1.47)
  c.globalAlpha=1
  const a=t*.22
- for(let j=0;j<68;j++){
+ // Distant spires pass behind the shoal at three distinct depths.
+ for(let plane=0;plane<3;plane++){
+  const depth=.031+.046*plane
+  for(let j=0;j<13;j++){
+   const k=plane*16+j,f=seed(k+133)
+   const x=(w+160)*fract(seed(k+79)-l.x*depth/(w+160))-80
+   const y=(H+240)*fract(seed(k+18)-l.y*depth/(H+240)+.005*sin(t*.4+j))-120
+   const r=(.7+plane*.53)*(.38+f)*H*.065
+   c.save();c.translate(x,y);c.rotate(.27+.23*cos(j*22+t*.12))
+   const glow=c.createLinearGradient(0,-r*1.7,0,r)
+   glow.addColorStop(0,plane===2?'#94ffdf94':'#9582ff90')
+   glow.addColorStop(.38,'#3873a862');glow.addColorStop(1,'#17214708')
+   c.fillStyle=glow;c.beginPath();c.moveTo(0,-1.7*r);c.lineTo(.38*r,-.4*r);c.lineTo(.29*r,.4*r);c.lineTo(0,1.3*r);c.lineTo(-.45*r,0);c.fill()
+   poly(c,[[0,-r*1.7],[.09*r,0],[-.45*r,0],[.09*r,0],[0,r]],'#8cf9fd49',.91)
+   if(plane===2)light(c,0,-1.59*r,.7*r,'#68f3de',.45)
+   c.restore()
+  }
+ }
+ for(let j=0;j<68;j+=v.eco?4:2){
   const u=j/67,y=H*(.07+.45*u),mx=w*.5,am=H*(.04+sin(.5+a)*.027)
   let pts=[]
   for(let m=-2;m<=48;m++){
    let x=w*m/46,b=x/mx+u*.44+.00043*l.x
    pts.push([x,y+am*sin(5*b-1.6*a)+H*.085*cos(b*3+a+u*2)-l.y*.043])
   }
-  poly(c,pts,j%13===1?'#98fff142':j<30?'#8754fb13':'#25eecc16',j%13===1?1.1:3.1)
+  poly(c,pts,j%13===1?'#98fff12f':j<30?'#8754fb0d':'#25eecc0e',j%13===1?1.1:3.1)
  }
  for(let j=1;j<420;j++){
   let b=.025+.2*seed(j)*seed(j),x=w*fract(j*.61803-l.x*b/w),y=H*fract(seed(j+9)-(l.y+46*t)*b/H)
@@ -34,24 +52,60 @@ function aurora(v,s){
   if(j%19===0)light(c,x,y,14,mint,.61)
  }
  // A translucent animal larger than the navigable plane swims underneath.
- const cx=w*.5+(iva.x-l.x)*.22,cy=H*.49+(iva.y-l.y)*.094
+ const echo=s.hive.echoRing,shock=echo?Math.exp(-2.2*(t-echo.t)):0
+ const cx=w*.5+(iva.x-l.x)*.18,cy=H*.49+(iva.y-l.y)*.081
  c.translate(cx,cy);c.rotate(-.16+.1*sin(a));c.scale(w/1040,H/560)
- for(let j=-56;j<=56;j++){
-  const u=j/56,m=abs(u),pts=[]
-  for(let n=0;n<27;n++){
-   const k=n/26
-   const x=430*u*(1-.41*k)+49*k*sin(a*3+2*k)
-   const y=-141+244*m**1.48+251*k*(1-m)**.62+72*sin(m*3.1-a*4)*m-18*sin(k*PI)
-   pts.push([x,y])
-   if((n+j)%4===0)disk(c,x,y,1.34+.73*cos(t*3+k*8),j%9?'#69fadaaa':'#fffacd')
-  }
-  poly(c,pts,j%5?'#71fff73d':'#eafff6af',j%5?.84:1.26)
+ const beat=t*1.31+sin(a)*.24
+ // Surface coordinates of a swimming ray. The wave travels from the spine
+ // out to the tips, and lags on the trailing edge of the membrane.
+ function skin(u,f){
+  const m=abs(u),lift=sin(beat-3.74*m-2.9*f)
+  const depth=(66+44*shock)*m*lift-43*(1-m)*sin(PI*f)
+  const bank=1+depth*.0012
+  return [(445*u*(1-.23*f)+44*f*f*sin(beat-2*f))*bank,
+   -132+148*m**1.5+f*(254*(1-m)**.79+7)+depth+19*m*sin(beat-3*m)]
  }
- light(c,0,-66,208,mint,.61)
- for(let j=-4;j<=4;j++){
-  const pts=[]
-  for(let m=0;m<35;m++)pts.push([31*sin(a*5-m*.17)+j*(10+sin(m*.21+a)*6),92+m*7.4])
-  poly(c,pts,'#60ffd1a6',1.25)
+ const N=v.eco?33:61
+ let prev
+ for(let j=-N;j<=N;j++){
+  const u=j/N,m=abs(u),pts=[]
+  for(let n=0;n<=19;n++)pts.push(skin(u,n/19))
+  if(prev){
+   const g=c.createLinearGradient(...pts[0],...pts[19])
+   g.addColorStop(0,'#83ecfba2');g.addColorStop(.1,'#249ca9a0');g.addColorStop(.47,'#28658493')
+   g.addColorStop(.93,'#44399d55');g.addColorStop(1,'#9b93ec66')
+   c.fillStyle=g;c.beginPath();for(const p of prev)c.lineTo(...p)
+   for(let n=19;n>=0;n--)c.lineTo(...pts[n])
+   c.fill()
+  }
+  prev=pts
+  poly(c,pts,j%6?'#69cdd43d':'#89ead68c',j%6?.81:1.55)
+  for(let n=0;n<10;n++){
+   const f=fract(seed(n*417+j)+t*.13),q=skin(u,f)
+   const r=.59+1.32*seed(n+j*33)+.67*shock
+   disk(c,...q,r,n%4?'#72fce5b5':'#fff3baaf')
+  }
+ }
+ for(const side of [-1,1]){
+  const edge=[]
+  for(let j=0;j<=60;j++)edge.push(skin(j*side/60,0))
+  poly(c,edge,'#c5fff3d4',2.1)
+  for(let j=0;j<8;j++){
+   const pts=[]
+   for(let n=0;n<=20;n++)pts.push(skin(side*(.018+n*.009),.12+j*.077+.19*(n/20)**1.68))
+   poly(c,pts,'#042343aa',6.3);poly(c,pts,j%2?'#ffe9a8b3':'#9ef3eb91',1.64)
+  }
+  const eye=skin(.105*side,.091)
+  light(c,...eye,39,gold,.78);disk(c,...eye,4,ivory)
+  const fin=[]
+  for(let j=0;j<40;j++)fin.push(skin(side*(.055+.064*sin(j*.052)),.12-j*.0074))
+  poly(c,fin,'#abffe1b3',3)
+ }
+ light(c,0,-36,125,mint,.28+.26*shock)
+ for(let j=-6;j<=6;j++){
+  const pts=[],b=skin(j*.013,1)
+  for(let m=0;m<35;m++)pts.push([b[0]+34*(sin(beat-m*.17)-sin(beat))+j*m*.31,b[1]+m*7.4])
+  poly(c,pts,j%3?'#60ffcf77':'#f1f0c2ae',j%3?1.14:1.85)
  }
  c.restore()
 }
@@ -59,6 +113,20 @@ export function otherSide(v,s,obj,point,beam){
  const h=s.hive,t=s.t,p=s.p,c=v.c,z=v.lens.scale
  aurora(v,s)
  const low='#77fbde',high='#ffbb6c'
+ const echo=h.echoRing
+ if(echo&&t-echo.t<1.6){
+  const f=(t-echo.t)/1.6
+  c.save();c.globalAlpha=(1-f)**2
+  for(const a of [echo,flip(echo)]){
+   const center=point(a),col=a.z>88?high:low
+   ring(c,...center,97+364*f,col,4/z)
+   for(let j=0;j<36;j++){
+    const u=j*2.4,r=97+f*(167+seed(j)*214)
+    disk(c,center[0]+cos(u)*r,center[1]+sin(u)*r,3.8*(1-f),col)
+   }
+  }
+  c.restore()
+ }
  for(let i=0;i<16;i++){
   const a=i*2.39,b={x:iva.x+cos(a)*(810+seed(i)*501),y:iva.y+sin(a)*1610}
   const up=-103+114*sin(i*1.4+t*.7)
@@ -84,7 +152,15 @@ export function otherSide(v,s,obj,point,beam){
    for(const y of g.z?[b.z]:[43,134]){
     const [x0,y0]=point(b,y),col=y===43?low:high
     if(active){
-     for(let k=1;k<=5;k++){
+     // Fine strands connect each suspended gate to its shadow plane.
+     for(let n=0;n<29;n++){
+      const a=n*T/29+t*.27,f=fract(seed(n)+t*.49),d=r*(1+.16*sin(f*PI))
+      const q=point({x:b.x+d*cos(a),y:b.y+d*sin(a)},y-(1-f)*(y+52))
+      const end=point({x:b.x+d*cos(a),y:b.y+d*sin(a)},y-(1-f)*(y+52)-16)
+      line(c,...q,...end,col+'63',1.25/z)
+      disk(c,...q,1.6/z,col+'ad')
+     }
+     for(let k=1;k<=4;k++){
       const radius=r+5*k+4*sin(t*3-k)
       ring(c,x0,y0,radius,col,1/z,.17,t*.7+k*1.25)
      }
@@ -99,7 +175,7 @@ export function otherSide(v,s,obj,point,beam){
    c.restore()
   }
  }else{
-  obj('ivory:7',perch,171,-62,t*.1)
+  obj('ivory:24',perch,171,-62,t*.1)
   ring(c,...point(perch,19),164,ivory,3/z,.9,t*.55)
   light(c,...point(perch,38),157,gold,.5)
  }
@@ -109,7 +185,7 @@ export function guardian(v,s,obj,point,beam){
  const d=hypot(s.p.x-iva.x,s.p.y-iva.y)
  if(d>2050||s.ending)return
  const giving=h.stage==='gift',gone=h.gift,off=gone?1:giving?sat((age-2.2)/3.3):0
- const open=ritual?sat(age*.62):sat((490-d)/402)*.45
+ const open=ritual?.39+.61*sat(age*.52):sat((490-d)/402)*.45
  if(ritual){
   g.save();g.setTransform(v.dpr,0,0,v.dpr,0,0)
   g.fillStyle='rgba(0,16,30,'+(.39+.25*open)+')';g.fillRect(0,0,v.w,v.h);g.restore()
@@ -130,7 +206,26 @@ export function guardian(v,s,obj,point,beam){
   const k=1-off
   const glow=50+17*sin(t*3.7)
   const rise=off*227
-  if(k>.01)obj('ivory:'+floor(open*7),iva,132*k,rise,t*.13,0,0,off*.93)
+  const pulse=.5+.5*cos(t*2.7),azimuth=.12*sin(t*.71)+off*t*.26
+  if(k>.01)obj('ivory:'+Math.round(open*24),iva,(134+2.6*pulse)*k,rise,azimuth,.021*sin(t*1.6),.024*cos(t*1.17),off*.93)
+  if(k>.04&&d<1110){
+   // Energy follows the opening crown, then leaves through its upper tips.
+   for(let j=0;j<6;j++){
+    const angle=T*j/6+.18+azimuth
+    const base=point(iva,rise+(96+22*open)*k)
+    const col=j%2?'#8fffe9':'#ffce87'
+    const pts=[]
+    for(let n=0;n<21;n++){
+     const f=n/20,r=(20+f*(67+92*open))*k,a=angle+.44*sin(PI*f+t*.82)+f*.37
+     const z=rise+(107+21*open+sin(f*PI)*(49+24*pulse)-f*f*87)*k
+     pts.push(point({x:iva.x+r*cos(a),y:iva.y+r*sin(a)},z))
+    }
+    poly(c,pts,col+'6b',1.25)
+    const q=pts[floor(fract(t*.61+j*.38)*21)]
+    light(c,...q,17,col,.61*k);disk(c,...q,2.4*k,ivory)
+    if(j===0)light(c,...base,37+13*pulse,ivory,.52*k)
+   }
+  }
   const u=point(iva,rise+76*k)
   light(c,...u,glow+64*open,mint,.86*k);light(c,...u,31,ivory,k)
   for(let j=0;j<3;j++){
@@ -138,9 +233,12 @@ export function guardian(v,s,obj,point,beam){
    ring(c,...point(iva,7),77+f*165+off*281,'rgba(87,255,201,'+(1-f)*.61*k+')',2.4/z,.89,t*.6+2*j)
   }
   for(let j=0;j<7;j++){
-   const a=T*j/7
-   const b={x:iva.x+163*cos(a),y:iva.y+163*sin(a),z:18+44*open}
-   if(k>.45)obj('bud',b,31+open*18,0,a,.13*sin(t+j))
+   const a=T*j/7+open*.12*sin(.57*t)
+   const r=164+open*21+open*7*sin(j+t)
+   const lift=open*(26+13*cos(1.91*t+j))
+   const b={x:iva.x+r*cos(a),y:iva.y+r*sin(a),z:lift+24+24*open}
+   if(k>.45)obj('bud',b,31+open*14,lift,a,.13*sin(t+j))
+   light(c,...point(b),16+10*open,mint,.45*k)
    const b2={...iva,z:rise+96*k}
    if(k>.05)beam(b,b2,'#9bffe071',2)
   }
@@ -224,4 +322,3 @@ export function phenomenon(v,s,obj,point,beam,dt){
  landing(v,s,obj,point,beam)
  murmuration(v,s,obj,point,dt)
 }
-

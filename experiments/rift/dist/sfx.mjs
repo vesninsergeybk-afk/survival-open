@@ -49,7 +49,7 @@ export function unlock(){
  }catch{}
 }
 export function audio(on){enabled=on;if(master)master.gain.value=on?.18:0}
-const sounds={thunder:[66,25,2.1,.64],rupture:[195,39,.63,.79],nova:[142,27,.77,.94],rail:[610,38,.44,.7],drop:[80,400,.28,.33],parry:[164,1280,.28,.53],arc:[1180,105,.19,.28],shot:[550,90,.091,.17],spark:[270,100,.07,.055],hurt:[125,38,.22,.52],pulse:[400,46,.45,.6],dash:[90,425,.32,.5],collect:[780,1050,.085,.16],heal:[410,820,.2,.17],warn:[300,630,.32,.25],beam:[230,45,.4,.55],gate:[80,470,.6,.4],start:[220,610,.18,.26],boom:[152,32,.51,.91]}
+const sounds={ripple:[125,48,.67,.29],thunder:[66,25,2.1,.64],rupture:[195,39,.63,.79],nova:[142,27,.77,.94],rail:[610,38,.44,.7],drop:[80,400,.28,.33],parry:[164,1280,.28,.53],arc:[1180,105,.19,.28],shot:[550,90,.091,.17],spark:[270,100,.07,.055],hurt:[125,38,.22,.52],pulse:[400,46,.45,.6],dash:[90,425,.32,.5],collect:[780,1050,.085,.16],heal:[410,820,.2,.17],warn:[300,630,.32,.25],beam:[230,45,.4,.55],gate:[80,470,.6,.4],start:[220,610,.18,.26],boom:[152,32,.51,.91]}
 const last={}
 export function sfx(type){
  if(!ctx||!enabled||!sounds[type])return
@@ -68,7 +68,7 @@ export function sfx(type){
    level.gain.setValueAtTime(.74,t);level.gain.exponentialRampToValueAtTime(.0001,t+.65)
    heavy.connect(level);level.connect(master);heavy.start();heavy.stop(t+.66)
  }
- if(['thunder','rail','rupture','nova','boom','dash','hurt','beam'].includes(type)){
+ if(['thunder','ripple','rail','rupture','nova','boom','dash','hurt','beam'].includes(type)){
    const n=ctx.createBufferSource(),filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=type==='rail'?4500:type==='dash'?2550:1820;filter.frequency.exponentialRampToValueAtTime(120,t+d)
    n.buffer=buffer
    if(type==='thunder'){n.loop=true;filter.frequency.setValueAtTime(286,t);filter.frequency.exponentialRampToValueAtTime(55,t+d)}

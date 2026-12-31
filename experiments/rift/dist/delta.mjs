@@ -1,3 +1,5 @@
+import {bodies} from './motion.mjs'
+import {localTrees,thicken,weatherStep,fall as fellTree,sweep} from './biosphere.mjs'
 import {corrosion,designate,firefront} from './pilot.mjs'
 import {salvo,comet,fireRack,purge,advance,reverseOne} from './salvo.mjs'
 import {bomb,fall,iva as ivaPoint,branches,need,addWings,anchor,nano,approach,busy,scene,meet,sideTarget,sideGoal,wings,sequence} from './wings.mjs'
@@ -178,15 +180,18 @@ export function intercept(){
 }
 export function wildfire(){
  const s=rangeFlight()
- Object.assign(s.p,{x:1937,y:494,dir:-.45})
- for(const a of s.ships)a.fire+=17
- s.rain=.34875;s.wildfire=true
- s.t=31;groundHit(s,{x:1797,y:401},128,2,true)
- s.t=32.7;groundHit(s,{x:2055,y:556},57,1,true)
- s.t=33.26;disturb(s,1958,377,4,'wreck')
- s.t=34
- s.wrecks=[{x:2139,y:331,z:134,t:33.91,vx:-148,vy:75,dir:2.7,big:false,life:(33+Math.sqrt(1089+580*134))/290}]
- say(s,'Дозор на востоке. Нажмите «Комета» и укажите точку удара.',5)
+ // Start before the squall so a first pass shows impact, spread, then cooling.
+ s.t=2;s.nextAuto=19;s.wildfire=true;s.fireDemo=1;s.silence=22;weatherStep(s,0)
+ unit(s,'walker',1205,615,{...armour(),river:true})
+ s.crossing={since:17,kills:0}
+ for(const a of s.ships){
+  a.fire=23+(a.id%4)
+  if(a.river&&a.type!=='gun'){a.stun=17;if(a.type!=='walker')a.x+=235}
+ }
+ Object.assign(s.p,{x:1870,y:559,dir:-1.9})
+ const wreck={type:'guard',x:1470,y:307,z:134,dir:.37,vx:171,vy:78,r:24}
+ crash(s,wreck,false)
+ say(s,'Дозор падает на левый берег. Держитесь выше огня.',5)
  return s
 }
 export function breach(){
@@ -244,6 +249,7 @@ export function target(s){
  return s.cells[s.way]
 }
 export function task(s,touch=true){
+ if(s.fireDemo&&s.t<17&&atRiver(s))return s.t<5.5?'Следите за левым берегом':s.t<8?'Второй корабль падает в реку':s.scars.some(a=>a.burn)?'Держитесь выше огня':'Приготовьтесь к атаке дозора'
  if(atRiver(s))return 'Очистите переправу · '+s.crossing.kills+'/4'
  if(s.entryScene)return s.rescued?'Связь установлена · Дозор 07':s.entryScene<6.4?'Пожиратель схватил разведчика':'Сигнал потерян'
  if(s.evac&&s.ending<22)return s.evac.safe?'Борт 0'+s.evac.n+' ушёл от удара':s.evac.lost?'Борт 0'+s.evac.n+' потерян':'Прикройте эвакуацию · Борт 0'+s.evac.n
@@ -336,8 +342,14 @@ function hurt(s,n,src){
 // Forest layout is seeded independently of combat. Store the affected tree
 // indices, so clearing transient debris never resurrects a fallen trunk.
 const maps=new WeakMap()
+let recentKey,recentForest
 export function woodland(s){
- if(!maps.has(s))maps.set(s,forest(s.blocks))
+ if(!maps.has(s)){
+  // The layout is immutable. A reload or a second sortie can reuse the index.
+  const key=s.blocks.map(b=>[b.x,b.y,b.r].join(',')).join('|')
+  if(key!==recentKey){recentForest=forest(s.blocks);recentKey=key}
+  maps.set(s,recentForest)
+ }
  return maps.get(s)
 }
 function forest(blocks){
@@ -350,7 +362,10 @@ function forest(blocks){
    forest.push({x,y,r:15+rng()*23,a:rng()*6})
   }
  }
- return forest.filter(a=>!blocks.some(b=>hypot(a.x-b.x,a.y-b.y)<b.r+16))
+ const old=forest.filter(a=>!blocks.some(b=>hypot(a.x-b.x,a.y-b.y)<b.r+16))
+ const clear=[dock,cache,pad,...zones,...ruins,ivaPoint,{x:0,y:3000}]
+ return thicken(old,randomFor(7133),(x,y)=>shore(x,y)>12&&!rockAt(x,y,0)&&
+  !clear.some(a=>(a.x-x)**2+(a.y-y)**2<154**2)&&!blocks.some(a=>(a.x-x)**2+(a.y-y)**2<(a.r+18)**2))
 }
 
 function groundHit(s,o,r,burn,wreck=false){
@@ -363,28 +378,84 @@ function groundHit(s,o,r,burn,wreck=false){
  return true
 }
 function topple(s,{x,y,r,t}){
- const grove=woodland(s)
- s.felled??={}
- for(let j=0;j<grove.length;j++){
-  const a=grove[j],dx=a.x-x,dy=a.y-y
-  if(dx*dx+dy*dy>=r*r||s.felled[j])continue
-  s.felled[j]={t:t+hypot(dx,dy)/380,dir:atan2(dy,dx)}
+ localTrees(woodland(s),x,y,r,(a,j)=>{
+  const dx=a.x-x,dy=a.y-y,d=hypot(dx,dy)
+  if(d<r)fellTree(s,j,a,atan2(dy,dx),t+d/380,1.66-.67*d/r)
+ })
+}
+function clearPath(s,a){
+ const from={x:a.lastX,y:a.lastY,z:6}
+ if(hypot(a.x-from.x,a.y-from.y)>17)return
+ const hits=sweep(s,woodland(s),from,a,12,1.08)
+ if(hits){
+  a.vx*=.71;a.vy*=.71
+  fx(s,'spark',a,'#c7bd69',3)
  }
 }
-export function descent(a,t){
- const age=min(t-a.t,a.life),f=age*(1-.27*age/a.life)
- return {x:a.x+a.vx*f,y:a.y+a.vy*f,z:max(0,a.z+age*(33-145*age))}
+function crash(s,o,big){
+ const z=o.z,gravity=big?89:107,up=19
+ const life=(up+Math.sqrt(up*up+2*gravity*z))/gravity
+ const vx=(o.vx||0)*.89,vy=(o.vy||0)*.89
+ const a={x:o.x,y:o.y,z,vx,vy,dir:o.heading??(o.dir||0),big,t:s.t,life,gravity,up,type:o.type,
+  windX:s.windX||0,windY:s.windY||0,spin:sin(o.x+o.y)>0?1:-1}
+ s.wrecks??=[];s.wrecks.push(a)
+ if(s.wrecks.length>24)s.wrecks.shift()
 }
-function settle(s){
- if(!s.wrecks?.length)return
- s.wrecks=s.wrecks.filter(a=>{
-  if(s.t-a.t<a.life)return true
-  const o=descent(a,s.t)
-  if(groundHit(s,o,a.big?128:57,a.big?2:1,true)){
-   fx(s,'boom',o,red,a.big?25:8,{r:a.big?40:19,ground:true})
-  }else{
-   disturb(s,o.x,o.y,a.big?4.6:3.4,'wreck')
-   fx(s,'spark',o,cyan,4)
+export function descent(a,t){
+ const age=clamp(t-a.t,0,a.life)
+ if(!a.gravity){
+  const f=age*(1-.27*age/a.life)
+  return {x:a.x+a.vx*f,y:a.y+a.vy*f,z:max(0,a.z+age*(33-145*age))}
+ }
+ const f=(1-Math.exp(-.32*age))/.32
+ return {x:a.x+a.vx*f+a.windX*(age-f),y:a.y+a.vy*f+a.windY*(age-f),z:max(0,a.z+age*(a.up-a.gravity*.5*age))}
+}
+function settle(s,dt){
+ if(s.fireDemo===1&&s.t>=5.5){
+  s.fireDemo=2
+  crash(s,{type:'flank',x:2192,y:459,z:134,dir:3.05,vx:-204,vy:32},false)
+ }
+ if(!s.wrecks?.length&&!s.skids?.length)return
+ const trees=woodland(s),old=s.wrecks||[]
+ s.wrecks=[]
+ const splash=(o,big)=>{
+  disturb(s,o.x,o.y,big?4.6:3.5,'wreck')
+  fx(s,'spark',{...o,z:1},cyan,7)
+  fx(s,'ripple',{...o,z:1},cyan,0,{wetImpact:true})
+ }
+ for(const a of old){
+  const p=descent(a,s.t-dt),q=descent(a,s.t)
+  if(q.z<62){
+   const hits=sweep(s,trees,p,q,a.big?40:19,1.62)
+   if(hits)fx(s,'spark',q,'#bccd72',min(12,hits*4))
+  }
+  if(s.t-a.t<a.life){s.wrecks.push(a);continue}
+  if(shore(q.x,q.y)<=0){splash(q,a.big);continue}
+  const k=Math.exp(-.32*a.life)*.82,dx=k*a.vx,dy=k*a.vy
+  const speed=hypot(dx,dy),radius=(a.big?72:31)+min(31,speed*.13)
+  groundHit(s,q,radius,a.big?2:1,false)
+  fx(s,'boom',q,red,a.big?25:11,{r:a.big?40:19,ground:true})
+  const b={...q,vx:dx,vy:dy,dir:a.dir,type:a.type||'guard',big:a.big,t:s.t,spin:a.spin||1,startX:q.x,startY:q.y}
+  ;(s.skids??=[]).push(b)
+  if(!s.ending&&!s.entryScene&&!busy(s.hive)&&!scene(s.hive)){
+   for(const u of [...s.ships])if(u.hp>0&&u.z<50&&dist(q,u)<radius+u.r)damage(s,u,a.big?97:41,'blast',q)
+   for(const block of s.blocks)if(block.hp>0&&dist(q,block)<radius+block.r)demolish(s,block)
+   if(s.p.z<65&&dist(q,s.p)<radius)hurt(s,a.big?29:12,{cause:'wreck'})
+  }
+ }
+ if(!s.skids?.length)return
+ s.skids=s.skids.filter(b=>{
+  const q={x:b.x+b.vx*dt,y:b.y+b.vy*dt,z:0},hits=sweep(s,trees,b,q,b.big?41:19,1.31)
+  if(shore(q.x,q.y)<=0){splash(q,b.big);return false}
+  const speed=hypot(b.vx,b.vy),k=max(0,1-(98-43*s.wet)*dt/(speed||1)-hits*.083)
+  if(!rockAt(q.x,q.y,0,s.broken)){b.x=q.x;b.y=q.y}
+  else b.vx=b.vy=0
+  b.vx*=k;b.vy*=k;b.dir+=b.spin*dt*min(1.7,speed*.012)
+  if(speed>6&&s.t-b.t<2.6)return true
+  const r=b.big?64:34
+  if(groundHit(s,b,r,b.big?2:1,true)){
+   const mark=s.scars.at(-1)
+   mark.hulk={type:b.type,dir:b.dir,big:b.big,startX:b.startX,startY:b.startY}
   }
   return false
  })
@@ -392,12 +463,8 @@ function settle(s){
 function blast(s,o,big=false){
  fx(s,'boom',o,red,big?45:12,{r:o.r||0,unit:o.type,ground:!o.z||o.z<35})
  const air=o.type&&o.z>35&&o.type!=='bird'
- if(air){
-  const life=(33+Math.sqrt(1089+580*o.z))/290
-  const a={x:o.x,y:o.y,z:o.z,vx:(o.vx||0)*.81,vy:(o.vy||0)*.81,dir:o.dir||0,big,t:s.t,life}
-  s.wrecks??=[];s.wrecks.push(a)
-  if(s.wrecks.length>24)s.wrecks.shift()
- }else if(!o.z||o.z<75||big){
+ if(air)crash(s,o,big)
+ else if(!o.z||o.z<75||big){
   const fuel=big||o.type||o.powder||o.beam&&sin(s.t*13)>.39
   if(groundHit(s,o,big?128:o.beam?68+11*sin(s.t*14):fuel?57:32,big?2:fuel?1:0,!!o.type)&&o.beam)
    s.scars[s.scars.length-1].beam=true
@@ -448,7 +515,7 @@ export function damage(s,a,n,by='auto',source=s.p){
  }
  // Front plates absorb rail slugs until a breach. A flank shot or
  // the Comet bypasses the armour. The starter sentries have no plates.
- if(a.heavy&&!a.cracked&&by==='rail'&&cos(dir(a,source)-a.dir)>.5){
+ if(a.heavy&&!a.cracked&&by==='rail'&&cos(dir(a,source)-(a.heading??a.dir))>.5){
   n=Math.ceil(n*.46)
   s.plateAt=s.t
  }
@@ -1015,9 +1082,21 @@ function predator(s,dt){
  const o=prey||p,d=dist(b,o)
  if(b.hunt!==o.id){b.hunt=o.id;b.wind=0}
  if(s.high&&!prey){b.wind=0;return}
- b.dir=dir(b,o)
+ const face=dir(b,o)
+ b.dir=(b.dir??face)+turn(face-(b.dir??face))*(1-Math.exp(-dt*5.2))
  if(b.cool>t)return
- if(d>176){b.x+=cos(b.dir)*115*dt;b.y+=sin(b.dir)*115*dt;b.wind=0;return}
+ const speed=d>176?min(124,48+(d-176)*.78):0
+ b.speed=(b.speed||0)+(speed-(b.speed||0))*(1-Math.exp(-dt*5))
+ if(b.speed>1){
+  const u=b.dir+(rockAt(b.x+cos(b.dir)*65,b.y+sin(b.dir)*65,55,s.broken)?1.21:0)
+  b.x+=cos(u)*dt*b.speed;b.y+=sin(u)*dt*b.speed
+  const hit=rockAt(b.x,b.y,55,s.broken)
+  if(hit){const a=atan2(b.y-hit[1],b.x-hit[0]);b.x=hit[0]+cos(a)*(.88*hit[2]+13);b.y=hit[1]+sin(a)*(.88*hit[2]+13)}
+  if(shore(b.x,b.y)<0&&!(b.nextRipple>t)){
+   disturb(s,b.x,b.y,.51+b.speed*.006,'swim');b.nextRipple=t+.25
+  }
+ }
+ if(d>176){b.wind=0;return}
  b.wind+=dt
  if(b.wind>1.17+.085*(b.lost||0)){
   if(prey){prey.hp=0;blast(s,prey);b.cool=t+2}
@@ -1119,8 +1198,11 @@ const wingAPI={detonate,bomb,fall,fx,say,damage,hurt,demolish,blast,beginWave,ro
 export function step(s,i={},dt=1/60){
  if(s.mode!=='play')return
  s.t+=dt;const start=s.events.length
- settle(s)
- s.rain=clamp(min((s.t%75-7)/9,(37-s.t%75)/8))*(s.ending?0:.93)
+ weatherStep(s,dt)
+ const phase=s.t%75
+ if(!scene(s.hive)&&!busy(s.hive)&&(phase>=17.37&&phase-dt<17.37||phase>=27.6&&phase-dt<27.6))fx(s,'thunder',s.p,cyan,0)
+ settle(s,dt)
+ if(s.mode!=='play')return
  if(s.ending){finale(s,dt,i);ripple(s,dt,start);return}
  if(s.entryScene){apparition(s,dt,i);return}
  s.links=s.links.filter(b=>(b.life-=dt)>0)
@@ -1135,7 +1217,7 @@ export function step(s,i={},dt=1/60){
   s.ambush=false;s.nextWave=s.t+31;beginWave(s,pad,4+count(s),2)
  }
  s.still=hypot(s.p.vx,s.p.vy)<55?(s.still||0)+dt:0
- if(s.scars?.length)firefront(s,shore,hurt)
+ if(s.scars?.length)firefront(s,shore,hurt,woodland(s),damage)
  if(s.mode!=='play')return
  if(s.hive.stage==='battle'||s.acid||s.coat)corrosion(s,dt,shore,hurt,fx)
  if(s.mode!=='play')return
@@ -1143,13 +1225,12 @@ export function step(s,i={},dt=1/60){
  if(s.orbital&&s.t>=s.orbital.until){
   const q=s.orbital;s.orbital=null;s.lastStrike={...q,t:s.t}
   blast(s,q,true);fx(s,'cannon',q)
-  if(shore(q.x,q.y)<0)disturb(s,q.x,q.y,2,'impact')
   for(const a of [...s.ships])if(a.hp>0&&!a.roost&&a.z<97&&dist(a,q)<188)damage(s,a,205,'strike',q)
   for(const b of s.blocks)if(b.hp>0&&dist(b,q)<188)demolish(s,b)
   if(s.p.z<97&&dist(s.p,q)<188)hurt(s,58,{cause:'orbital'})
   if(s.mode!=='play')return
  }
- predator(s,dt);hostiles(s,dt);ballistics(s,dt)
+ predator(s,dt);hostiles(s,dt);bodies(s,dt,constrain,!s.grip&&!nano(s.hive)&&!anchor(s.hive),clearPath);ballistics(s,dt)
  if(s.strike&&s.t>=s.strike.until){
   const b=s.strike;s.strike=null;s.lastStrike={...b,t:s.t}
   blast(s,b,true);fx(s,'cannon',b)
@@ -1166,4 +1247,3 @@ export function step(s,i={},dt=1/60){
  })
  ripple(s,dt,start)
 }
-

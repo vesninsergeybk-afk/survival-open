@@ -250,7 +250,7 @@ export function meadow(v,s,obj,shade,region){
    const gust=.13+(.24+.27*s.rain)*sin(time*2.35-o.x*.016-o.y*.023)
    const push=disturbance(s,o.x,o.y,true),burn=push.burn
    const sway=v.reduce?0:1
-   const bendX=(gust+1.23*push.x)*sway,bendY=(gust*.51+1.23*push.y)*sway
+   const bendX=(gust*.51+(s.windX||0)*.007+1.23*push.x)*sway,bendY=(gust*.28+(s.windY||0)*.007+1.23*push.y)*sway
    const taller=fade*(1-.84*burn)*max(.23,1-.42*(bendX*bendX+bendY*bendY))
    const col=burn>.58?0x493729:o.col
    red=green=blue=1/255

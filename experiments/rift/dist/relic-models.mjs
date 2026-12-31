@@ -76,6 +76,13 @@ function ivory(h,u){
    return arc(a,r+.633*dz*d,z-.633*dr*d,t)
   })
   for(let i=1;i<nerve.length;i++)spar(h,nerve[i-1],nerve[i],.014,.012,i===3?light:foil,i===3?1:0,4)
+  // Three smaller, counter-curved gills unfold below each ivory blade.
+  for(let f=0;f<3;f++){
+   const k=f/2,r=.53+.34*v-.17*k
+   leaf(h,a+.19+.138*f,[[.28,.157,0,0],[.44,.245,.052,.025,.02],
+    [r,.36-.082*v+.056*k,.075,.028,.066],[r+.18,.506-.183*v+.058*k,.04,.019,.082],
+    [r+.29,.608-.32*v+.115*k,0,0,.135]],f===1?jade:0x50c4b8,shade,ice,1)
+  }
   // A second gold sepal hugs the outside face, then sails away from it.
   leaf(h,a,[[.367,.199,0,0],[.479,.285,.054,.036],[.566+.029*v,.395-.065*v,.073,.036,-.007],
    [.585+.139*v,.51-.213*v,.036,.025,-.03],[.57+.231*v,.586-.29*v,0,0,-.072]],brass,shade,ice,1)
@@ -94,6 +101,14 @@ function ivory(h,u){
  annulus(h,.444,.111,.191,.054,light,1,14,.034)
  annulus(h,.511+.064*u,.164,.223,.041,bone,0,16,.049)
  annulus(h,.539+.064*u,.084,.144,.036,ice,1,12,.023)
+ for(let j=0;j<12;j++){
+  const a=T*j/12,b=a+.26*u
+  const p=arc(a,.156,.52),q=arc(b,.225+.055*u,.679+.037*u),r=arc(b+.27,.102+.126*u,.85+.116*u)
+  spar(h,p,q,.016,.026,foil,0,5);spar(h,q,r,.026,.004,j%2?nacre:ice,1,5)
+  h.disc(...q,.032,.024,light,1,6)
+ }
+ spar(h,[0,0,.54],[0,0,.741+.132*u],.06,.124,light,1,9)
+ spar(h,[0,0,.741+.132*u],[0,0,.887+.125*u],.124,.002,ice,1,9)
 }
 function choir(h){
  // A black iron whirlpool, an incandescent seam and seven hooked jaws.
@@ -180,7 +195,8 @@ function lance(h){
 const parts={ivory,choir,bud,foot,lance}
 export function buildRelic(h,type,id){
  if(!Object.hasOwn(parts,type))return null
- const t=Math.max(0,Math.min(7,id||0))/7
+ const n=type==='ivory'?24:7
+ const t=Math.max(0,Math.min(n,id||0))/n
  parts[type](h,t*t*(3-2*t))
  return h.data
 }

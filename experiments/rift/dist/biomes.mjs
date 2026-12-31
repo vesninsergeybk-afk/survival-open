@@ -198,9 +198,17 @@ export function drawTree(v,s,obj,a,j,f=0,fallAngle=a.a){
  const area=region(a.x,a.y)
  const broad=patch>.34||area===1&&patch>-.6
  const leaf=broad?(area===2||area===3||j%11===0?6:j%3===0?7:4+(j%2)):j%4
- const size=r*(broad?1.07:1.04),pixels=size*z,low=v.eco||v.render.cpu
- const far=pixels<(low?22:14),near=pixels>(low?91:39)
- const burnt=f>=.77
+ const size=r*(broad?1.22:1.18),pixels=size*z,low=v.eco||v.render.cpu
+ const far=pixels<(low?38:19),near=pixels>(low?94:47)
+ const age=s.t-(s.charred?.[j]??Infinity),burnt=age>1.7
+ const scorch=Math.min(1,Math.max(0,age/1.7))
+ if(pixels<10&&!f&&!burnt){
+  shade(g,a.x+5,a.y+5,r*.86,r*.72,.52)
+  g.fillStyle=area===3?'#685738':broad?'#3e642f':'#224736'
+  g.beginPath();g.arc(a.x,a.y,r*.57,0,Math.PI*2);g.fill()
+  g.fillStyle=broad?'#718d42':'#40684a';g.beginPath();g.arc(a.x-r*.18,a.y-r*.18,r*.36,0,Math.PI*2);g.fill()
+  return
+ }
  // Bank followed by pitch rotates the vertical stem onto the fall vector,
  // preserving the tree's initial yaw. No last-minute turn around the roots.
  let dx=.49,dy=.62,bank=0,pitch=0
@@ -213,7 +221,8 @@ export function drawTree(v,s,obj,a,j,f=0,fallAngle=a.a){
   const wave=sin(s.t*2.35-a.x*.016-a.y*.023)
   const wind=(wave+.22*sin(s.t*4.4+a.a)+.44)*(.021+.042*s.rain)
   const push=disturbance(s,a.x,a.y)
-  const x=wind+push.x*.18,y=wind*.51+push.y*.18
+  const gust=.74+.25*wave
+  const x=(s.windX??10)*.0031*gust+wind*.4+push.x*.18,y=(s.windY??5)*.0031*gust+push.y*.18
   bank=x*cos(a.a)+y*sin(a.a);pitch=x*sin(a.a)-y*cos(a.a)
   dx+=x*.64;dy+=y*.64
  }
@@ -224,9 +233,22 @@ export function drawTree(v,s,obj,a,j,f=0,fallAngle=a.a){
   if(!far&&v.cast)v.cast('canopy:'+leaf,a,size,a.a,s.rain,f)
   if(!far)shade(g,a.x+dx*r*.25,a.y+dy*r*.25,r*.56,r*.51,.64)
  }
- const tone=f&&!burnt?[1-f*.41,1-f*.94,1-f*.98]:area===3?[.89,.63,.61]:area===2?[1.32,.82,.62]:area===1?[.82,1,1.15]:undefined
+ const tone=scorch&&!burnt?[1-.49*scorch,1-.94*scorch,1-.97*scorch]:f&&!burnt?[.91,.73,.68]:area===3?[.89,.63,.61]:area===2?[1.32,.82,.62]:area===1?[.82,1,1.15]:undefined
  const level=burnt?24:far?16:near?8:0
- obj('canopy:'+(leaf+level),a,size,burnt?r*.043:0,a.a,bank,pitch,0,tone)
+ if(f){
+  const q=size*f
+  g.save();g.translate(a.x,a.y);g.rotate(fallAngle)
+  g.fillStyle='#141d13a3';g.fillRect(0,-r*.09,q,r*.21)
+  g.fillStyle='#a5754b';g.fillRect(0,-r*.05,q*.87,r*.1);g.restore()
+  if(!v.reduce&&f<1){
+   g.fillStyle=burnt?'#594335':'#9caa4a'
+   for(let n=0;n<9;n++){
+    const u=n*2.4+j,d=q*(.45+.2*(n%4))
+    g.fillRect(a.x+d*cos(u)+q*cos(fallAngle),a.y+d*sin(u)+q*sin(fallAngle),2,3)
+   }
+  }
+ }
+ obj('canopy:'+(leaf+level),a,size,f*r*(burnt?.052:.17),a.a,bank,pitch,0,tone)
 }
 
 // Broken runs of the old maglev line. The overgrown path between the wreck

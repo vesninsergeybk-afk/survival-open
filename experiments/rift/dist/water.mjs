@@ -22,6 +22,8 @@ export function ripple(s,dt,start){
  }
  for(let i=start;i<s.events.length;i++){
   const e=s.events[i]
+  if(e.type==='boom'&&e.unit&&e.ground===false)continue
+  if(e.type==='ripple'&&!e.wetImpact)disturb(s,e.x,e.y,1.8)
   if(e.type==='rail')disturb(s,e.x2,e.y2,2.1)
   if(['boom','nova','rupture','pulse','parry','dash','hurt'].includes(e.type)){
    disturb(s,e.x,e.y,e.type==='pulse'?4:e.type==='boom'?3.2:1.75)
@@ -92,6 +94,7 @@ export class Basin{
   const tiles=this.tiles(l,alt,eco?min(16,step*2):step,s.delta)
   const out=this.vertices,indices=this.faces
   const u=l.u,v=l.v,q=l.d/l.c,t=s.t,k=s.rain,force=.54+.73*k
+  const wind=hypot(s.windX||0,s.windY||0)||1,wx=(s.windX||0)/wind,wy=(s.windY||0)/wind
   const src=s.waves.map(o=>{
    const dt=t-o.t,trail=o.kind==='wake',r=dt*(trail?58:86)
    return {x:o.x,y:o.y,r,trail,outer:(r+21)**2,inner:max(0,r-37)**2,amp:o.power*max(0,1-dt/(trail?1.48:2.28))}
@@ -128,6 +131,16 @@ export class Basin{
     const ca=cos(a),cb=.49*cos(b),cc=.21*cos(c)
     let h=force*(sin(a)+.49*sin(b)+.21*sin(c))
     let gx=force*(.045*ca-.107*cb+.087*cc),gy=force*(.131*ca+.063*cb+.255*cc),foam=0
+    if(s.delta){
+     // Stationary wave vectors. Turning wind changes amplitude, never world position.
+     const a0=x*.196-y*.048+t*3.9+.54*sin(.066*y),b0=y*.204+x*.058-t*3.41
+     const A=(.62*k+.09)*abs(wx),B=(.62*k+.09)*abs(wy)
+     h+=A*sin(a0)+B*sin(b0);gx+=.196*A*cos(a0)+.058*B*cos(b0);gy+=.204*B*cos(b0)-.048*A*cos(a0)
+     if(!eco&&k>.12){
+      const ripple=sin(x*.413+t*13)*cos(y*.319-t*11)*k*.055
+      gx+=ripple;gy-=ripple*.63
+     }
+    }
     for(const o of near){
      const dx=x-o.x,dy=y-o.y,d2=dx*dx+dy*dy
      if(d2>o.outer||d2<o.inner)continue

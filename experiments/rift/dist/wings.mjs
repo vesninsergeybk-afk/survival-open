@@ -120,7 +120,7 @@ export function decide(s,action){
  h.manualRoute=false;h.marked=action==='enter'
  if(!h.marked){stage(s,'quiet');s.p.inv=3;return}
  h.back={x:s.p.x,y:s.p.y,dir:s.p.dir}
- h.rings=0;h.siegeKills=0;h.route=[];h.fly=[];h.spawn=0
+ h.echoRing=null;h.rings=0;h.siegeKills=0;h.route=[];h.fly=[];h.spawn=0
  Object.assign(s.p,{x:2410,y:-50,dir:-1.95,z:43,inv:1})
  s.lift=0;s.high=false
  stage(s,'flight');s.saveId++
@@ -153,11 +153,18 @@ export function sequence(s,i,dt,api){
  }
  if(h.stage==='flight'){
   const g=gate(s,h.rings)
+  // A moving current crosses the wings near the gate. The pilot still chooses altitude.
+  const goal=D(p,g)<D(p,flip(g))?g:flip(g)
+  const flow=sat((425-D(p,goal))/321)*sat(hypot(p.vx,p.vy)/140)
+  const f=flow*dt*(g.z&&abs(p.z-goal.z)>40?124:69)
+  p.vx+=f*sin(age*2.15+h.rings);p.vy+=f*.63*cos(age*1.4)
   if(!h.route.length||D(h.route.at(-1),p)>19){
    h.route.push({x:p.x,y:p.y,z:p.z});if(h.route.length>230)h.route.shift()
   }
   if((D(p,g)<101||D(p,flip(g))<101)&&(!g.z||D(p,g)<101&&abs(g.z-p.z)<26||D(p,flip(g))<101&&abs(flip(g).z-p.z)<26)){
    if(D(p,g)>=101&&g.z&&!((h.mirrorPaid||0)&(1<<h.rings))){h.mirrorPaid=(h.mirrorPaid||0)|(1<<h.rings);s.ore++;api.say(s,'Зеркальный проход · Сплав +1',2)}
+   const passed=D(p,g)<101?g:flip(g)
+   h.echoRing={x:passed.x,y:passed.y,z:p.z,t:s.t}
    api.fx(s,'shield',p);h.rings++
    if(h.rings===4){
     h.memory=p.z>88?'hunt':'shelter'
@@ -259,10 +266,14 @@ function waves(s,dt,api){
   vx*=speed/mag;vy*=speed/mag
   for(let k=1;k<min(10,list.length);k++){
    const b=list[(j+k)%list.length],dx=a.x-b.x,dy=a.y-b.y,l=dx*dx+dy*dy
+   if(abs(a.z-b.z)>42)continue
    if(l<1156){vx+=dx*1550/(l+14);vy+=dy*1550/(l+14)}
    else if(a.kind===b.kind&&l<180*180){vx+=(b.vx-a.vx)*.049-dx*.09;vy+=(b.vy-a.vy)*.049-dy*.09}
   }
-  a.vx+=(vx-a.vx)*dt*3.1;a.vy+=(vy-a.vy)*dt*3.1
+  const lean=(a.vx*vy-a.vy*vx)/24000
+  a.bank=(a.bank||0)+dt*5*(min(.88,max(-.88,lean))-(a.bank||0))
+  const gust=lesson?0:.14+.08*(a.z/134)
+  a.vx+=(vx+gust*(s.windX||0)-a.vx)*dt*3.1;a.vy+=(vy+gust*(s.windY||0)-a.vy)*dt*3.1
   a.x+=a.vx*dt;a.y+=a.vy*dt;a.z+=(ceiling+16*sin(a.id+t*5)-a.z)*dt*2
   if(!lesson&&d<39&&abs(p.z-a.z)<52&&!nano(h)&&a.safe<t){
    api.hurt(s,h.rig?12:8,{cause:'nanite'});a.safe=t+1.6;a.vx*=-2;a.vy*=-2
@@ -439,4 +450,3 @@ export function wings(s,input,dt,api){
  waves(s,dt,api)
  return i
 }
-
