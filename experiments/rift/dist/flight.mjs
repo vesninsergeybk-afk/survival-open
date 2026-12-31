@@ -1,3 +1,5 @@
+import {initOrbitSwarm,carriedProfile,updateOrbitSwarm} from './orbit-swarm.mjs'
+import {nano} from './swarm.mjs'
 import {available,initFront,frontGoals,briefing,before,after,intercept,strike} from './front.mjs'
 import {ridgeAt,constrain} from './valley.mjs'
 import {prepare,tickTools,tactics,sabotage,rescue} from './systems.mjs'
@@ -86,6 +88,7 @@ export function scene(save){
  }
  prepare(s)
  if(s.campaign)initFront(s,tools)
+ initOrbitSwarm(s)
  return s
 }
 function wing(s){
@@ -94,7 +97,7 @@ function wing(s){
 }
 export function roam(seed){return {...start(seed),roam:true}}
 export function checkpoint(s,route,kit){
- return {...(s.campaign?{campaign:true,xp:Math.min(s.xp+1,available(s)),ranks:[...s.ranks],comet:s.comet,seedPod:s.seedPod,entryOre:s.mined,transfer:s.transfer}:{}),stage:s.stage+1,mined:s.mined,seams:s.land?0:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(s.transfer?.hull||100,s.p.hp+35),time:s.time,retries:s.retries}
+ return {...carriedProfile(s),...(s.campaign?{campaign:true,xp:Math.min(s.xp+1,available(s)),ranks:[...s.ranks],comet:s.comet,seedPod:s.seedPod,entryOre:s.mined,transfer:s.transfer}:{}),stage:s.stage+1,mined:s.mined,seams:s.land?0:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(s.transfer?.hull||100,s.p.hp+35),time:s.time,retries:s.retries}
 }
 export function objectives(s){
  if(s.river)return []
@@ -253,7 +256,7 @@ function pilot(s,dt,input){
      if(s.kit===2)p.shield=Math.min(s.maxShield,p.shield+13)
    }
  }else{
-   const speed=s.drill&&s.mod!==1?151:293
+   const speed=nano(s.hive)?329:s.drill&&s.mod!==1?151:293
    p.vx+=(x/Math.max(1,mag)*speed-p.vx)*dt*7
    p.vy+=(y/Math.max(1,mag)*speed-p.vy)*dt*7
    p.x+=p.vx*dt;p.y+=p.vy*dt
@@ -273,7 +276,7 @@ function pilot(s,dt,input){
  if(s.land)constrain(p,s.high)
  if(input.pulse)pulse(s)
  const mark=(input.mine||input.fire||s.railCd>.31)?null:towards(s,p,355)
- if(!p.dash){
+ if(!p.dash&&!nano(s.hive)){
    const a=s.drill?.dir??s.scope?.dir??(mark?angle(p,mark):dir)
    p.dir+=Math.atan2(Math.sin(a-p.dir),Math.cos(a-p.dir))*Math.min(1,dt*16)
    if(mark&&!p.reload){
@@ -446,6 +449,7 @@ export function step(s,input={},dt=1/60){
  if(s.mode!=='play')return
  s.t+=dt;s.time+=dt;s.counter=Math.max(0,s.counter-dt);drift(s,dt)
  const base=s.events.length
+ input=updateOrbitSwarm(s,input,dt,{hit,effect})
  if(!s.campaign||!before(s,input,dt,tools))pilot(s,dt,input)
  for(const a of s.ships)if(!s.campaign||!intercept(s,a,dt,tools))ai(s,a,s.counter>0?dt*.34:dt)
  ballistics(s,dt)

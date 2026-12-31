@@ -1,3 +1,4 @@
+import {profileSlot,validOrbitSave} from './orbit-profile.mjs'
 import {uplink,axes,tilt,steer,repairCost,patchHull} from './pilot.mjs'
 import {workshop,available} from './refit.mjs'
 import {flightTime,alertState,cause,defences} from './combat-ui.mjs'
@@ -5,7 +6,7 @@ import {aimPoint,profile} from './salvo.mjs'
 import {retry,create,radar,grotto,estuary,breach,rangeFlight,intercept,atRiver,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
 import {busy as inMemory,scene,nano,anchor,omen,sceneText,withdraw,iva} from './wings.mjs'
 import {DeltaView,loaded,chart} from './delta-view.mjs'
-import {orbitSave,equipmentNote} from './ascent.mjs'
+import {orbitSave,unifiedOrbitSave,equipmentNote} from './ascent.mjs'
 import {startSound,event,mix,hush} from './soundscape.mjs'
 const $=id=>document.getElementById(id)
 const store=(k,v)=>{try{localStorage.setItem('survivor.rift.v1.'+k,v);return true}catch{return false}}
@@ -107,6 +108,20 @@ function resume(){
  opened='';$('shade').hidden=true;$('hud').inert=false;reset();clock=performance.now()
  if(s)startSound(sound,music)
 }
+const regularCampaign=()=>orbitSlot==='deltaOrbit'
+function openUnified(data){
+ const fail=t=>{if(s)tell(t);else{const p=document.createElement('p');p.textContent=t;panel.append(p)}}
+ // Never replace a different or more advanced experimental sortie automatically.
+ const existing=get(profileSlot)
+ if(existing){
+  try{if(validOrbitSave(JSON.parse(existing))){location.href='classic.html#unifiedOrbit';return}}catch{}
+  fail('Сохранение нового вылета повреждено. Классическая Орбита доступна.');return
+ }
+ try{
+  if(store(profileSlot,JSON.stringify(unifiedOrbitSave(data))))location.href='classic.html#unifiedOrbit'
+  else fail('Не удалось записать новый вылет. Классическая Орбита доступна.')
+ }catch(err){console.error(err);fail('Не удалось сохранить профиль. Классическая Орбита доступна.')}
+}
 function orbit(){location.href='classic.html#'+(radarTest||grottoTest||storm||range||clash||trial?orbitSlot:'orbit')}
 function enter(data){
  s=data;lastId=s.saveId;$('menu').hidden=true;$('hud').hidden=false
@@ -120,7 +135,17 @@ async function launch(fresh=false){
  try{
   if(!await loaded)throw Error('art')
   const data=!fresh&&saved?restore(saved):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
-  if(data.mode==='won'){orbit();return}
+  if(data.mode==='won'){
+   if(regularCampaign()){
+    const el=dialog('won','Орбита','Дельта пройдена')
+    el('p','Продолжите сохранённый вылет или испытайте отдельный Внешний пояс с наследием Дельты.')
+    const g=row()
+    button(g,get(profileSlot)?'Продолжить новый вылет':'Испытать новый переход',()=>openUnified(data),'main')
+    button(g,'Классическая Орбита',orbit)
+    button(g,'В меню',()=>location.reload())
+   }else orbit()
+   return
+  }
   enter(data)
   if(fresh||!saved)record()
  }catch(err){
@@ -263,7 +288,11 @@ function finish(){
  el('p','На орбите · '+equipmentNote(a))
  if(!savedOrbit)el('p','Не удалось записать вылет. Освободите место и повторите сохранение.')
  if(s.rescued)el('p','07 · Я шёл за тобой от самого дока. Спасибо, что вытащил.')
- button(row(),savedOrbit?'Во Внешний пояс':'Повторить сохранение',savedOrbit?orbit:finish,'main');button(row(),'В меню',()=>location.reload())
+ if(regularCampaign()&&savedOrbit){
+  el('p','Новый Внешний пояс сохраняет приобретённые ветки и дар Ивы. Остальные системы пока работают по правилам классической Орбиты.')
+  button(row(),get(profileSlot)?'Продолжить новый вылет':'Испытать новый переход',()=>openUnified(s),'main')
+ }
+ button(row(),savedOrbit?'Классическая Орбита':'Повторить сохранение',savedOrbit?orbit:finish,'main');button(row(),'В меню',()=>location.reload())
 }
 function cancelPoint(){
  placing=null;v.bombSight=null;delete one.point

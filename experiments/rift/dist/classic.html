@@ -17,7 +17,7 @@
   <h1>Выживший</h1>
   <p id="prologue">Над долиной проснулось что-то живое. Захватите батарею и откройте врата к «Искре».</p>
   <div class="row"><button id="launch" class="prime"><span class="play"></span><span id="launchText">Начать вылет</span></button><button id="mode" class="soft"></button></div>
-  <div class="explore"><a href="./" style="color:#ffcb72">Дельта</a><button id="roam" class="flat"><span data-icon="planet"></span>Космос</button><button id="river" class="under">Над рекой</button><button id="legacy" class="under" hidden>Прежний вылет</button><button id="fresh" class="under" hidden>Новый вылет</button></div>
+  <div class="explore"><a href="./" style="color:#ffcb72">Дельта</a><a id="classicOrbit" href="classic.html?legacy=1#orbit" style="color:#ffcb72" hidden>Классическая Орбита</a><button id="roam" class="flat"><span data-icon="planet"></span>Космос</button><button id="river" class="under">Над рекой</button><button id="legacy" class="under" hidden>Прежний вылет</button><button id="fresh" class="under" hidden>Новый вылет</button></div>
  </div>
  <div class="foot"><button id="help" class="flat"><span data-icon="stick"></span>Управление</button><button id="log" class="flat"><span data-icon="award"></span>Журнал</button><button id="hand" class="flat"><span data-icon="wing"></span><span id="handTitle">Оружие слева</span></button></div>
 </section>
@@ -34,6 +34,7 @@
    <button id="skyMode" hidden>Погода</button>
    <button id="pod" title="Поставить турель · T" hidden>Турель</button>
    <button id="tree" title="Улучшения · U" hidden>Ветки</button>
+   <button id="cloud" title="Рой · V" hidden>Рой</button>
  </div>
  <div id="abilities">
   <button id="boost" class="action"><span data-icon="bolt"></span><span class="aname">Рывок</span><kbd>Space</kbd><i></i></button>

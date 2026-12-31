@@ -1,3 +1,4 @@
+import {startForm,enterForm,closeForm,feed,field,reformBonus} from './swarm.mjs'
 import {earn} from './progress.mjs'
 // The mind in the estuary. Flight, siege, swarming and the three breaches.
 // No live references to ships in the save. Targets are resolved by ID each step.
@@ -203,11 +204,6 @@ export function fall(s,a,ate,api){
  else h.siegeKills++
  if(h.sparks.length>48)h.sparks.shift()
 }
-function feed(s,n){
- const h=s.hive
- h.mass=min(55,h.mass+n*(h.memory==='hunt'?1.65:1));h.eaten+=n
- if(h.memory==='shelter')s.p.shield=min(s.maxShield,s.p.shield+n*2.1)
-}
 function waves(s,dt,api){
  const h=s.hive,p=s.p,t=s.t
  if(h.stage==='lesson'){
@@ -358,11 +354,10 @@ function ringBlast(s,api,r,force){
 }
 function fold(s,api){
  const h=s.hive
- api.fx(s,'reform',s.p,'#52ffed',0);h.left=0;h.fold=s.t;h.cool=24;h.feast=null
- s.p.inv=max(s.p.inv,.94)
+ api.fx(s,'reform',s.p,'#52ffed',0);closeForm(h,s.p,s.t)
  if(s.mods[6].includes(3)){
   s.p.hp=min(s.maxHp,s.p.hp+h.mass)
-  ringBlast(s,api,159+h.mass*2,53+h.mass*2)
+  const bonus=reformBonus(s);ringBlast(s,api,bonus.radius,bonus.damage)
  }
  api.fx(s,'shield',s.p)
 }
@@ -374,8 +369,8 @@ function cloud(s,i,dt,api){
   if(h.cool>0)api.say(s,'Рой собирается · '+Math.ceil(h.cool)+' с')
   else if(s.carrying>=0)api.say(s,'Сначала доставьте груз.')
   else{
-   h.left=15+(mods.includes(0)?6:0)+(mods.includes(3)?4:0)
-   api.fx(s,'flux',p,'#52ffed',0);h.duration=h.left;h.born=t;h.mass=0;h.rig=false;h.stand=0;h.trace=[]
+   startForm(h,t,mods)
+   api.fx(s,'flux',p,'#52ffed',0);enterForm(h,t)
    s.grip=0;s.cut=0;s.latch=false;s.progress=0;s.operation=null;s.drill=null
    p.inv=.84;api.fx(s,'shield',p);api.fx(s,'pulse',p)
   }
@@ -383,17 +378,11 @@ function cloud(s,i,dt,api){
  if(!nano(h))return
  h.left-=dt
  if(h.left<=0){fold(s,api);return}
- if((h.trace.at(-1)?.t??-10)<t-.04){
-  h.trace.push({x:p.x,y:p.y,z:p.z,t})
-  if(h.trace.length>34)h.trace.shift()
- }
- h.squeeze=!!i.fire;h.feast=null;h.screen=mods.includes(1)&&h.mass>=3
- const range=(i.fire?97:151)+min(h.mass*1.35,69)+(mods.includes(2)?42:0)
+ const {range,bite}=field(s,i,dt,mods)
  if(h.screen)s.shots=s.shots.filter(a=>{
   if(!a.hurt||D(p,a)>range||abs(a.z-p.z)>61)return true
   api.fx(s,'parry',a);return false
  })
- const bite=(i.fire?188:106)*(1+h.mass*.036)*(mods.includes(2)?1.55:1)*dt
  let d=range,a=null
  for(const o of s.ships){
   if(o.roost||o.caught||o.hp<=0||abs(o.z-p.z)>105||['core','carrier'].includes(o.type)&&!o.exposed)continue

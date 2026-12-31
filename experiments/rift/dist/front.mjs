@@ -132,7 +132,7 @@ function batteries(s,dt,api){
  s.salvo-=dt
  if(s.salvo<=0){
   const list=targets.filter(a=>dist(s.p,a)<470).sort((x,y)=>dist(x,s.p)-dist(y,s.p))
-  if(list.length&&!s.grab){
+  if(list.length&&!s.grab&&!s.hive?.left){
    s.salvo=4.2
    for(let i=0;i<(s.ranks[1]>1?2:1);i++){
     const a=list[i]||list[0],dir=angle(s.p,a)+(i?.93:-.93)
@@ -227,7 +227,8 @@ function hunt(s,dt,api){
  b.flash=max(0,b.flash-dt);b.rest-=dt
  if(b.prey&&b.prey!==s.p&&(!s.ships.includes(b.prey)||!b.prey.hp))release(s)
  if(!b.prey){
-  const target=nearest(b,[s.p,...live(s).filter(a=>a.speed&&a.type!=='boss')],Infinity)
+  const target=nearest(b,[...(s.hive?.left>0?[]:[s.p]),...live(s).filter(a=>a.speed&&a.type!=='boss')],Infinity)
+  if(!target)return
   const d=dist(b,target);b.dir=angle(b,target)
   if(d>145){b.x+=cos(b.dir)*dt*118;b.y+=sin(b.dir)*dt*118}
   if(b.rest<=0&&d<299){

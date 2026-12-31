@@ -305,3 +305,7 @@ kbd{font:700 12px Inter,sans-serif;color:#fff;border:1px solid #bccfe059;backgro
 @media(max-aspect-ratio:4/5){
  .overRiver .poster{background:linear-gradient(0deg,#030615 4%,#040918fa 32%,#040918a8 50%,transparent 67%),url(art/river.webp) 79% top/auto 68% no-repeat;background-color:#080a1b}
 }
+
+@media(min-height:541px) and (min-width:741px) and (pointer:fine){#cloud::after{content:'V'}}
+#wingbar #cloud{min-width:76px}
+@media(pointer:coarse),(max-width:740px),(max-height:540px){#wingbar #cloud{min-width:64px}}

@@ -1,3 +1,4 @@
+import {murmuration} from './murmuration.mjs'
 import {weather,spray} from './squall.mjs'
 import {landscape,combat} from './horizon.mjs'
 import {TAU,clamp,distance,objectives,color,randomFor} from './flight.mjs'
@@ -72,7 +73,7 @@ export class View{
  reset(){
   this.impact=new Impact(light,ring,disk)
   this.fx=[];this.shake=0;this.red=0;this.tip=null;this.trail=[];this.bakeId=-1
-  this.roll=0;this.last=null;this.clean=false
+  this.roll=0;this.last=null;this.clean=false;this.cloud=null
  }
  resize(){
    this.w=innerWidth;this.h=innerHeight;this.dpr=min(devicePixelRatio||1,1.8,Math.sqrt((this.eco?780000:2440000)/(this.w*this.h)))
@@ -300,6 +301,10 @@ export class View{
     }
     if(p.inv>0)ring(c,p.x,p.y,r+2,ice,2.5/z)
    }else if(z<.44)ring(c,p.x,p.y,10/z,ice,2/z)
+   this.friends(s)
+ }
+ friends(s){
+   const c=this.c,z=this.lens.scale
    for(let a of s.friends){
     if(a.bird)continue
     this.render.object(a.captured?'dart':'hero:-1:0',a.x,a.y,a.captured?.39:.28,a.dir+PI/2,.12,0,3,0,[.4,1.7,1.6])
@@ -410,7 +415,12 @@ export class View{
      line(c,x,y,o.x,o.y,'#fff7dd',2)
      if(!o.friendly)disk(c,o.x,o.y,max(2/z,rocket?7:4),'#ffdfb4')
    }
-   this.player(s,dt);this.impact.solids(s,this,dt);R.end()
+   if(s.hive?.gift&&(s.hive.left>0||s.hive.fold!=null&&s.t-s.hive.fold<.69)){
+     const point=(o,height=o.z??s.p.z)=>[o.x-l.v*(height-s.p.z)*l.d/l.c,o.y-l.u*(height-s.p.z)*l.d/l.c]
+     const obj=(key,o,r,height=0,angle=0,roll=0,pitch=0,flash=0,tint)=>R.object(key,o.x,o.y,r,angle,roll,pitch,height-s.p.z,flash,tint)
+     this.trail=[];this.friends(s);murmuration(this,s,obj,point,dt)
+   }else{this.cloud=null;this.player(s,dt)}
+   this.impact.solids(s,this,dt);R.end()
    this.impact.paint(this,dt,art.plume)
    this.impact.field(s,this);this.effects(dt)
    if(this.tip)ring(c,this.tip.x,this.tip.y,10/z,ice,1.4/z)
@@ -425,7 +435,7 @@ export class View{
        if(best){
          const [x,y]=l.screen(best.x,best.y)
          if(x<40||x>w-40||y<46||y>h-46)this.marker(s,{...best,label:'Жила',color:gold})
-         else if(!s.drill&&distance(best,p)<300)label(c,x,y+best.r*z+19,'РЕЗАК',gold,11)
+         else if(!s.hive?.left&&!s.drill&&distance(best,p)<300)label(c,x,y+best.r*z+19,'РЕЗАК',gold,11)
        }
      }
    }
