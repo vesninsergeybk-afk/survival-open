@@ -32,7 +32,7 @@ export function mineral(s){
  if(s.cutter&&!s.cutter.dead&&s.rocks.includes(s.cutter)&&dist(p,s.cutter)<s.cutter.r+278+extra)return s.cutter
  let best=Infinity,mark=null
  for(const r of s.rocks){
-   if(r.dead)continue
+   if(r.dead||r.kind==='yardWreck')continue
    const d=dist(r,p)-r.r
    if(d>247+extra)continue
    const score=d-(r.gold?305:0)-(r.vein?208:0)-(r.codeFragment?110:0)

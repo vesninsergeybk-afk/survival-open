@@ -1,4 +1,4 @@
-import {profileSlot,chapterSlot,validOrbitSave} from './orbit-profile.mjs'
+import {profileSlot,chapterSlot,chapterSlotV2,validOrbitSave} from './orbit-profile.mjs'
 import {uplink,axes,tilt,steer,repairCost,patchHull} from './pilot.mjs'
 import {workshop,available} from './refit.mjs'
 import {flightTime,alertState,cause,defences} from './combat-ui.mjs'
@@ -110,14 +110,25 @@ function resume(){
 }
 const regularCampaign=()=>orbitSlot==='deltaOrbit'
 function openUnified(data,chapter=false){
- const fail=t=>{if(s)tell(t);else{const p=document.createElement('p');p.textContent=t;panel.append(p)}}
+ const fail=t=>{
+  if(s&&opened!=='won'){tell(t);return}
+  let note=panel.querySelector('[data-orbit-error]')
+  if(!note){
+   note=document.createElement('p');note.dataset.orbitError='';note.setAttribute('role','alert')
+   const first=panel.querySelector('.row');if(first)first.after(note);else panel.append(note)
+  }
+  if(note.textContent!==t)note.textContent=t
+  note.scrollIntoView({block:'nearest'})
+ }
  // Never replace a different or more advanced experimental sortie automatically.
- const slot=chapter?chapterSlot:profileSlot,hash=chapter?'#chapterOrbit':'#unifiedOrbit'
+ const version=chapter==='v1'?1:chapter?2:null
+ const slot=version===2?chapterSlotV2:version===1?chapterSlot:profileSlot,hash=version===2?'#chapterOrbitV2':version===1?'#chapterOrbit':'#unifiedOrbit'
  const existing=get(slot)
  if(existing){
-  try{if(validOrbitSave(JSON.parse(existing))&&!!JSON.parse(existing).chapter===chapter){location.href='classic.html'+hash;return}}catch{}
+  try{const save=JSON.parse(existing);if(validOrbitSave(save)&&(save.chapter?.version??null)===version){location.href='classic.html'+hash;return}}catch{}
   fail('Сохранение нового вылета повреждено. Классическая Орбита доступна.');return
  }
+ if(version===1){fail('Прежний сюжетный вылет не найден.');return}
  try{
   if(store(slot,JSON.stringify(chapter?chapterOrbitSave(data):unifiedOrbitSave(data))))location.href='classic.html'+hash
   else fail('Не удалось записать новый вылет. Классическая Орбита доступна.')
@@ -141,7 +152,8 @@ async function launch(fresh=false){
     const el=dialog('won','Орбита','Дельта пройдена')
     el('p','Продолжите сохранённый вылет или испытайте отдельный Внешний пояс с наследием Дельты.')
     const g=row()
-    button(g,get(chapterSlot)?'Продолжить сюжетный вылет':'Испытать путь к Тёмной верфи',()=>openUnified(data,true),'main')
+    button(g,get(chapterSlotV2)?'Продолжить расширенную главу':'Испытать расширенную главу',()=>openUnified(data,true),'main')
+    if(get(chapterSlot))button(g,'Продолжить прежний сюжет',()=>openUnified(data,'v1'))
     button(g,get(profileSlot)?'Продолжить вылет с Роем':'Внешний пояс с Роем',()=>openUnified(data))
     button(g,'Классическая Орбита',orbit)
     button(g,'В меню',()=>location.reload())
@@ -292,7 +304,8 @@ function finish(){
  if(s.rescued)el('p','07 · Я шёл за тобой от самого дока. Спасибо, что вытащил.')
  if(regularCampaign()&&savedOrbit){
   el('p','Новый Внешний пояс сохраняет приобретённые ветки и дар Ивы. Остальные системы пока работают по правилам классической Орбиты.')
-  button(row(),get(chapterSlot)?'Продолжить сюжетный вылет':'Испытать путь к Тёмной верфи',()=>openUnified(s,true),'main')
+  button(row(),get(chapterSlotV2)?'Продолжить расширенную главу':'Испытать расширенную главу',()=>openUnified(s,true),'main')
+  if(get(chapterSlot))button(row(),'Продолжить прежний сюжет',()=>openUnified(s,'v1'))
   button(row(),get(profileSlot)?'Продолжить вылет с Роем':'Внешний пояс с Роем',()=>openUnified(s))
  }
  button(row(),savedOrbit?'Классическая Орбита':'Повторить сохранение',savedOrbit?orbit:finish,'main');button(row(),'В меню',()=>location.reload())

@@ -34,6 +34,7 @@ export function updateOrbitSwarm(s,i,dt,api){
  if(i.swarm){
   if(nano(h)){fold();return i}
   if(h.cool>0)note('Рой собирается · '+Math.ceil(h.cool)+' с')
+  else if(s.caravan?.caught)note('Сначала верните маяк в створ')
   else if(s.exit&&dist(p,s.exit)<80)note('Сначала завершите переход')
   else{
    startForm(h,t,mods);enterForm(h,t)
