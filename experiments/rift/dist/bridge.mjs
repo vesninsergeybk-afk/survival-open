@@ -1,6 +1,7 @@
 import {workshop,available} from './refit.mjs'
-import {aimPoint,profile,series} from './salvo.mjs'
-import {create,estuary,breach,rangeFlight,intercept,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
+import {flightTime,alertState,cause,defences} from './combat-ui.mjs'
+import {aimPoint,profile} from './salvo.mjs'
+import {create,estuary,breach,rangeFlight,intercept,atRiver,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
 import {busy as inMemory,scene,nano,anchor,omen,sceneText,withdraw,iva} from './wings.mjs'
 import {DeltaView,loaded,chart} from './delta-view.mjs'
 import {start,checkpoint} from './flight.mjs'
@@ -15,6 +16,12 @@ const slot=drill?'intercept091':storm?'storm09':range?'salvo08':clash?'breach07'
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
+// Keep defence on the thumb that can release the gun, in either layout.
+if(touch){
+ $('arms').append($('pulse'),$('boost'))
+ $('move').append($('tower'),$('rig'))
+ $('deck').classList.toggle('thumbs',true)
+}
 const text=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t}
 const quality=['Авто','Высокая','Экономная']
 function setQuality(q){
@@ -37,7 +44,7 @@ function header(){
   text('go','Испытать оружие')
  }
  if(drill){
-  text('story','Справа атакует дозор, слева идёт шагоход. Летите от ракет или включите импульс. Турель с ПВО перехватывает ракеты. Из круга обстрела уходите рывком.')
+  text('story','Уничтожьте четыре цели у переправы. Ударьте «Кометой» по шагоходу слева. Когда ракета приблизится, импульс вернёт её отправителю.')
   text('go','В бой')
  }
  if(trial){
@@ -126,7 +133,7 @@ function button(root,t,fn,cls=''){
 function row(){const a=document.createElement('div');a.className='row';panel.append(a);return a}
 $('new').onclick=()=>{
  const el=dialog('fresh','Начать заново?','Дельта')
- el('p',storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только испытание у грота?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
+ el('p',storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только этот боевой вылет?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
  const g=row();button(g,'Начать',()=>{resume();launch(true)},'main');button(g,'Отмена',resume)
 }
 function guide(){
@@ -135,7 +142,9 @@ function guide(){
  el('p','У дока нажмите «Запуск», над рудой — «Добыча». Обе команды выполняет E. Автоматика подведёт корабль к причалу. Если вас схватили, удерживайте резак.')
  el('p','После ремонта летите к арсеналу. На карте выберите маршрут. Стрелка у ангара означает, что хватает ресурсов на улучшение. В ангаре установите рельсу или ракеты. Улучшения требуют очков развития и сплава. Красный круг предупреждает о залпе. Можно уйти из круга, сменить высоту или сбить наводку импульсом.')
  el('p','На высоте можно пройти над перевалами и уйти от наземных пушек. Следите за розовыми метками перехватчиков. Для стыковки и добычи нужно снизиться.')
- el('p','Нажмите «Комета» или F, затем коснитесь поля. Удерживайте палец, чтобы поправить прицел, отпустите для выстрела. Пунктир показывает, где может оказаться противник. Повторное нажатие кнопки отменяет прицел.')
+ el('p','Нажмите «Комета» или F, затем коснитесь поля. Удерживайте палец, чтобы поправить прицел, отпустите для выстрела. Пунктир показывает, где может оказаться противник. Повторное нажатие кнопки отменяет прицел. Можно сразу провести пальцем от кнопки на поле и отпустить над целью.')
+ el('p','При выборе точки время замедляется на 1,1 секунды. Полный запас восстанавливается за 4,4 секунды без прицела. Взрыв «Кометы» сбивает пролетающие через него управляемые ракеты.')
+ el('p','Когда кнопка импульса подсветится бирюзовым, нажмите её, чтобы вернуть ближайшую ракету тому, кто её выпустил. Если нажать раньше, импульс просто собьёт ракеты в зоне действия.')
  el('p','Добудьте руду для опор. Над сушей нажмите «Осада» или G. Выберите «Залп», затем точку. Чтобы взлететь, снова нажмите кнопку посадки или отклоните джойстик. После удара по базе ждите перехватчиков.')
  el('p','После ремонта вы получаете две ловушки. Летите от ракет, чтобы сбросить их. Импульс сбивает ракеты в течение 0,72 с. Пока противник целится, жёлтая дуга показывает его направление. Красная указывает на летящую ракету. ПВО турели перехватывает управляемые ракеты. Из круга обстрела и сектора клешней уходите рывком. У шагохода крепкая лобовая броня. «Комета» пробивает её с любой стороны.')
  if(s?.hive?.gift)el('p','«Рой» или V — рассыпаться на части. Ведите стаю прямо на цель, держите огонь для плотной атаки. Ещё одно нажатие собирает корабль. Собранная масса усиливает Рой до конца превращения.')
@@ -146,6 +155,7 @@ $('guide').onclick=guide
 function pause(){
  if(!s||s.mode!=='play')return
  const el=dialog('pause','Пауза','Дельта  /  '+count(s)+' из 3')
+ if(s.fixed)el('p',defences(s))
  el('p',task(s,touch)+'. Цель — '+target(s).label+' · '+Math.round(dist(s.p,target(s)))+' м.')
  const g=row()
  if(storm||range)button(g,'Повторить испытание',()=>$('new').onclick())
@@ -208,7 +218,10 @@ function finish(){
  hush()
  if(s.mode==='lost'){
   const el=dialog('lost','Корабль потерян','Дельта  /  '+count(s)+' из 3')
-  el('p',!s.fixed?'Держите курс к доку. Рельса сама подхватит ближайшего шагохода.':'Розовые снаряды летят в верхнем слое. Уходите вниз или меняйте курс, пока противник целится.')
+  const [weapon,hint]=cause(s)
+  el('p',weapon+' · Последний удар по корпусу −'+(s.finalHit||Math.max(0,(s.hitLog?.n||0)-(s.hitLog?.shield||0))))
+  el('p',hint)
+  if(s.fixed)el('p',defences(s))
   const g=row();button(g,'От контрольной точки',()=>enter(restore(saved)),'main')
   button(g,'В меню',()=>location.reload())
   return
@@ -289,11 +302,15 @@ function hold(name,fn){
   holds.set(e.pointerId,name);fn(e)
  }
 }
-hold('fire',e=>{if(s.hive.rig){choosePoint();return}
+function armPoint(e){
+ choosePoint()
+ if(placing&&e.pointerType==='touch')placing.start={x:e.clientX,y:e.clientY,id:e.pointerId}
+}
+hold('fire',e=>{if(s.hive.rig){armPoint(e);return}
  cancelPoint();one.fire=true;aim={x:e.clientX,y:e.clientY,id:e.pointerId}})
 hold('rescue',()=>{if(s.ending)one.cover=true;else one.rescue=true})
 hold('use',toggleUse)
-hold('switch',choosePoint)
+hold('switch',armPoint)
 hold('rig',()=>{cancelPoint();one.siege=true})
 hold('cloud',()=>one.swarm=true)
 $('enter').onclick=()=>one.decision='enter'
@@ -333,6 +350,9 @@ $('flight').onpointerdown=e=>{
  stick(e)
 }
 addEventListener('pointermove',e=>{
+ // Tap then aim as before, or sweep directly from the weapon onto the field.
+ const a=placing?.start
+ if(a&&a.id===e.pointerId&&placing.id==null&&Math.hypot(e.clientX-a.x,e.clientY-a.y)>39)placing.id=a.id
  if(placing&&(placing.id===e.pointerId||placing.id==null&&e.pointerType==='mouse'))setPoint(e)
  if(pinch&&joy&&pinch.id===e.pointerId)v.zoom=Math.max(.65,Math.min(3.55,pinch.z*Math.hypot(e.clientX-joy.x,e.clientY-joy.y)/Math.max(30,pinch.d)))
  if(aim?.id===e.pointerId){
@@ -342,6 +362,11 @@ addEventListener('pointermove',e=>{
  motion(e)
 })
 function end(e){
+ if(placing?.start?.id===e.pointerId){
+  const a=placing.start
+  if(e.type==='pointercancel'||(placing.id===e.pointerId&&Math.hypot(e.clientX-a.x,e.clientY-a.y)<32))cancelPoint()
+  else delete placing.start
+ }
  if(placing?.id===e.pointerId)sendPoint(e)
  holds.delete(e.pointerId)
  if(joy?.id===e.pointerId){joy=pinch=null;$('joy').style.transform='';$('joy').firstElementChild.style.transform=''}
@@ -406,9 +431,10 @@ function hud(){
  $('tower').hidden=$('switch').hidden=!s.armed||other||swarm||h.rig
  $('boost').hidden=$('height').hidden=!s.fixed
  $('pulse').hidden=other||!s.fixed
- text('goal',s.intercept&&t<29&&!h.rig?(s.pods.length?'Прикройтесь огнём турели':(touch?'Поставьте турель на суше':'Турель с ПВО · T на суше')):task(s,touch))
+ const cleared=s.crossing?.cleared>t-3.2
+ text('goal',cleared?'Переправа свободна · 4/4':task(s,touch))
  if(h.rig&&h.stand===1&&!placing&&h.stage!=='lesson'&&h.stage!=='battle')text('goal','«Залп» → точка на местности')
- text('phase',s.intercept&&t<29?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
+ text('phase',cleared?'Прорыв · '+Math.round(s.crossing.cleared-s.crossing.since)+' с':atRiver(s)?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
  text('hp',Math.ceil(Math.max(0,p.hp))+' / '+s.maxHp+'  ◇ '+Math.ceil(p.shield))
  $('power').classList.toggle('critical',p.hp<=s.maxHp*.32)
  $('power').classList.toggle('hit',s.hitLog?.at>t-.28)
@@ -427,22 +453,19 @@ function hud(){
  for(const [id,title,at] of [['boost','Рывок',s.dashAt],['pulse','Импульс',s.pulseAt],['tower','Турель',s.towerAt]])text(id,t<at?Math.ceil(at-t)+' с':title)
  $('rescue').hidden=!s.evac?.open&&!(s.entryScene>1.3&&s.entryScene<6.4&&!s.rescued)
  if(!$('rescue').hidden)text('rescue',s.ending?((touch?'':'Пробел · ')+'«Комета» · Прикрыть  '+(3.42-s.evac.age).toFixed(1)+' с'):(touch?'':'E · ')+'Спасти пилота · отдать щит на 17 с')
- const volley=s.missiles.filter(m=>m.enemy&&!m.miss&&!m.bait)
- const incoming=volley[0]
- const paint=s.ships.find(a=>a.lock?.rocket||a.lock?.claw)
- const kind=incoming?.kind||paint?.lock?.rocket||s.salvos.find(b=>b.enemy)?.kind
- const total=volley.length+s.salvos.filter(b=>b.enemy).length
  const cool=(p.flareAt||0)-t
  text('flares',!s.fixed||swarm||other||film?'':h.rig?'Ловушки отключены':cool>0?'Ловушки · '+Math.ceil(cool)+' с':'Ловушки × '+(s.mods[7].includes(0)?5:2)+' · авто')
  $('flares').classList.toggle('wait',cool>0||!!h.rig)
- const danger=kind==='spire'?'ПВО':kind==='hive'?'Шагоход':'Ракеты'
- const counter=s.pulseUntil>t?'Импульс активен':s.pulseAt<=t?'Импульс':cool<=0?'Летите от ракет':s.dashAt<=t?'Рывок':'За укрытие'
- const cue=paint?.lock?.claw?'Клешни · Рывок в сторону':kind==='hammer'?'Обстрел · Выйдите из круга':h.rig?'Захват · Снимайтесь с опор':incoming?danger+' × '+total+' · '+counter:'Захват · '+danger+' × '+(series[kind]?.n||total)
- const warning=!!(paint||incoming||total)
- const feedback=s.stoppedAt>t-.72?s.stoppedBy+' · Перехват':s.luredAt>t-.72?'Ракета ушла на ловушку':s.plateAt>t-1?'Броня · Зайдите сбоку':''
- const guideShot=warning?cue:feedback
- text('cast',film?'':s.evac?(s.evac.help?'07 · Этот на мне!':'Спасено транспортов · '+(s.survivors||0)+'/3'):s.entryScene?(s.rescued?'07 · Я прикрою!':s.entryScene<6.4?'07 · Кто-нибудь, снимите эту тварь!':''):s.strike?'Залп через '+Math.max(0,s.strike.until-t).toFixed(1)+' с · '+(s.delivered[2]&&s.pulseAt<=t?'Импульс вернёт удар':'Смените высоту или курс'):guideShot?guideShot:s.capacitorAt>t-1?'Ловушки подзарядили щит':s.luredAt>t-1?'Ловушки увели ракету':omen(s)||(s.transmit>t?s.radio:s.suppressed>t?'Помехи · Щит не заряжается':''))
+ const {cue,feedback,reverse,urgent}=alertState(s)
+ $('pulse').classList.toggle('answer',reverse)
+ $('cast').classList.toggle('urgent',urgent)
+ if(reverse)text('pulse','Отразить')
+ const guideShot=cue||(!s.strike&&s.capacitorAt>t-1?'Ловушки подзарядили щит':'')
+ text('cast',film?'':s.evac?(s.evac.help?'07 · Этот на мне!':'Спасено транспортов · '+(s.survivors||0)+'/3'):s.entryScene?(s.rescued?'07 · Я прикрою!':s.entryScene<6.4?'07 · Кто-нибудь, снимите эту тварь!':''):urgent&&cue?cue:s.strike?'Залп через '+Math.max(0,s.strike.until-t).toFixed(1)+' с · '+(s.delivered[2]&&s.pulseAt<=t?'Импульс вернёт удар':'Смените высоту или курс'):guideShot?guideShot:s.capacitorAt>t-1?'Ловушки подзарядили щит':s.luredAt>t-1?'Ловушки увели ракету':omen(s)||(s.transmit>t?s.radio:s.suppressed>t?'Помехи · Щит не заряжается':''))
  const b=v.bombSight,log=s.hitLog
+ const focus=b?.ready&&s.focus>0&&!inMemory(h)
+ $('focus').hidden=!focus
+ if(focus)$('focusBar').style.width=(s.focus/1.1*100)+'%'
  const signal=b?(!b.inRange?'Вне дальности · '+b.range+' м':!b.ready&&(!b.rig||h.stand===1)?'Идёт перезарядка':(b.locked?'Отпустите для удара':'Укажите точку')+' · '+b.time.toFixed(1)+' с · R '+b.r+' м'):''
  const loss=log&&t-log.at<1.1?['Удар −'+log.n,log.shield?'Щит −'+log.shield:'',log.n>log.shield?'Корпус −'+(log.n-log.shield):''].filter(Boolean).join(' · '):''
  const change=s.gain&&s.gain.t>t-2.8?'Сплав +'+s.gain.n+' · В запасе '+s.ore+(countReady?' · Доступно улучшение':''):''
@@ -452,7 +475,8 @@ function loop(now){
  requestAnimationFrame(loop)
  let dt=Math.min(.13,(now-clock)/1000);clock=now
  if(opened||!s||!$('rotate').hidden||dt<0)return
- lag+=dt
+ const dilation=v.bombSight?.ready&&!inMemory(s.hive)&&!s.entryScene&&!s.ending
+ lag+=flightTime(s,dilation,dt)
  while(lag>=1/60&&s.mode==='play'){
   const planner=!s.armed,wasFilm=scene(s.hive)
   step(s,input());lag-=1/60
@@ -460,7 +484,7 @@ function loop(now){
   if(s.saveId!==lastId&&s.mode==='play')record()
   if(planner&&s.armed&&s.mode==='play'){map();break}
  }
- for(const e of s.events){event(e,s,v.lens);if(!['servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy'].includes(e.type))v.add(e)}
+ for(const e of s.events){event(e,s,v.lens);if(!['servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)}
  s.events.length=0;if(!opened)mix(s);v.draw(s,dt);hud()
  if(s.mode!=='play')finish()
 }

@@ -224,7 +224,7 @@ function waves(s,dt,api){
       if(D(q,p)<93&&!g.struck){
        g.struck=true
        if(nano(h)){feed(s,6);api.fx(s,'parry',p)}
-       else{api.hurt(s,35);api.fx(s,'nova',q)}
+       else{api.hurt(s,35,{cause:'nest'});api.fx(s,'nova',q)}
       }
      }
     }
@@ -258,7 +258,7 @@ function waves(s,dt,api){
   a.vx+=(vx-a.vx)*dt*3.1;a.vy+=(vy-a.vy)*dt*3.1
   a.x+=a.vx*dt;a.y+=a.vy*dt;a.z+=(ceiling+16*sin(a.id+t*5)-a.z)*dt*2
   if(!lesson&&d<39&&abs(p.z-a.z)<52&&!nano(h)&&a.safe<t){
-   api.hurt(s,h.rig?12:8);a.safe=t+1.6;a.vx*=-2;a.vy*=-2
+   api.hurt(s,h.rig?12:8,{cause:'nanite'});a.safe=t+1.6;a.vx*=-2;a.vy*=-2
   }
  }
  h.fly=list.filter(a=>a.hp>0)

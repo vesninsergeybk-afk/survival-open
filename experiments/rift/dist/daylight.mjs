@@ -20,6 +20,14 @@ export function daylight(v,s){
   const d=z*l.d/l.c
   return shore(x+l.v*d,y+l.u*d)<28+r/l.c
  }
+ // Reserve up to three light sources for active motors, including the
+ // light cast onto nearby meshes and the rippled water shader.
+ for(const a of s.missiles||[]){
+  if(heat.length>=3)break
+  if(a.z>166||a.miss||abs(a.x-l.x)>s.viewRange||abs(a.y-l.y)>s.viewRange)continue
+  const k=.48+.72*sat(1-a.age/.22)
+  heat.push({x:a.x-14*cos(a.dir),y:a.y-14*sin(a.dir),r:92,col:a.enemy?[1.85,.49,.09]:[.08,.72,1.56],power:k})
+ }
  for(let j=s.scars.length-1;j>=0&&heat.length<10;j--){
   const a=s.scars[j],life=a.burn===2?17:9,age=t-a.t
   if(!a.burn||age>=life||abs(a.x-l.x)>s.viewRange+240||abs(a.y-l.y)>s.viewRange+240)continue

@@ -205,8 +205,19 @@ export class DeltaView extends View{
   for(const [j,o] of ruins.entries())obj(s.found.includes(j)?'wreck':j%2?'mast':'dock',o,71,0,j*.9)
   for(const o of s.cells)if(o.free&&s.carrying!==o.i&&!s.delivered[o.i])obj('cell',o,28,29+6*cos(t*3),t)
   for(const o of s.drops)obj('shard:2',o,8,29,t*4,t,t)
-  for(const o of s.pods)obj('emplacement:1'+lod,o,33*sat((t-o.born)*1.6),22,o.dir+PI/2)
-  if(s.mods[2].includes(2)&&s.pods.length===2)beam(...s.pods,'#59ffb6',3)
+  for(const o of s.pods){
+   const off=o.mutedUntil>t
+   obj('emplacement:1'+lod,o,33*sat((t-o.born)*1.6),22,o.dir+PI/2,0,0,0,off?[.58,.45,.44]:undefined)
+   const [u,h]=point(o)
+   if(off){
+    ring(c,u,h,32,'#ff815e',3/z,(o.mutedUntil-t)/2.8)
+    line(c,u-15,h-15,u+15,h+15,'#ffb888',2/z)
+    line(c,u+15,h-15,u-15,h+15,'#ffb888',2/z)
+   }else if(o.interceptAt>t){
+    ring(c,u,h,31,'#70fff1',2/z,(o.interceptAt-t)/.32)
+   }
+  }
+  if(s.mods[2].includes(2)&&s.pods.length===2&&!s.pods.some(o=>o.mutedUntil>t))beam(...s.pods,'#59ffb6',3)
   this.platform(s,obj,point,beam)
   g.restore()
   guardian(this,s,obj,point,beam)
@@ -254,6 +265,9 @@ export class DeltaView extends View{
     c.beginPath();c.moveTo(cx,cy);c.arc(cx,cy,146,a.dir-.84,a.dir+.84);c.closePath()
     c.fillStyle='#ff4b2639';c.fill();c.strokeStyle='#ff9f3c';c.lineWidth=2/z;c.stroke()
     c.beginPath();c.arc(cx,cy,146*k,a.dir-.84,a.dir+.84);c.strokeStyle='#fff0c7';c.lineWidth=3/z;c.stroke()
+   }else if(a.lock?.suppress!=null){
+    c.setLineDash([6/z,3/z]);beam(a,a.lock,'#ff9142',2.4);c.setLineDash([])
+    ring(c,...point(a.lock),35,'#ffd07e',3/z,sat((a.lock.end-t)/.81))
    }else if(a.lock?.fixedPoint){
     const q=point(a.lock)
     disk(c,...q,108,'#ff440b36');ring(c,...q,108,'#ff713a',2/z)

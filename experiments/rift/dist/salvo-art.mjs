@@ -5,7 +5,9 @@ const mix=(x,y,k)=>x+(y-x)*k, sat=x=>min(1,max(0,x)), fract=x=>x-floor(x)
 const rand=(i)=>fract(sin(i*2.519+1.415)*42535.41)
 const carbon=0x142130,steel=0x55728a,ivory=0xdde8e6,chrome=0x95acb7
 const ice=0x4effff,amber=0xff7225,crimson=0xc42f24,sky=0x287aaf
+import {returnTarget} from './salvo.mjs'
 const styles={
+ rebound:{id:0,size:15,color:'#00ffbe',core:'#e3fff1',smoke:.94},
  lance:{id:0,size:13.3,color:'#39beff',core:'#b4faff',smoke:1.04},
  dart:{id:1,size:12.9,color:'#ff451e',core:'#ffb335',smoke:1.09},
  spire:{id:2,size:15.7,color:'#ff237e',core:'#ff9049',smoke:1.04},
@@ -208,6 +210,17 @@ function wake(v,s,o,F){
   }
   lastX=x;lastY=y
   haze(c,list,floor(n*9),x,y,r*1.57,fade*(age>.51?1.22:1.04))
+  // Lit vortices cool into the grey plume. Leave its dark edge visible
+  // on a bright bank and the hot core visible over deep water.
+  if(age<.25&&visibility>.45){
+   const hot=(1-age/.25)*visibility
+   glow(c,x,y,r*1.25,F.color,.55*hot)
+   if(!eco&&j%3===0){
+    c.globalAlpha=hot*.82
+    const px=x+dy/len*r*(n-.5),py=y-dx/len*r*(n-.5)
+    line(c,px,py,px-5*dx/len,py-5*dy/len,F.core,1.35)
+   }
+  }
   if(age<.123){
    glow(c,x,y,r*.78,F.core,(1-age/.123)*.5)
   }
@@ -262,8 +275,22 @@ function leadMarks(v,s,b,point){
  for(const a of s.ships||[])indicate(a)
  for(const a of s.hive?.fly||[])indicate(a)
 }
+function diskFront(c,x,y,r,w,t){
+ bead(c,x,y,r,'#20a8ff2b')
+ arc(c,x,y,r,'#52dfff92',3*w)
+ for(let j=0;j<8;j++){
+  const u=t*2+j*PI/4
+  arc(c,x,y,r-2*w,'#c7ffff',1.65*w,u,u+.48)
+ }
+}
 function sight(v,s,point){
  const l=v.lens,c=v.c,w=1/l.scale,p=s.p,t=s.t
+ for(const a of s.fronts||[]){
+  const [x,y]=point(a),k=sat((a.until-t)/.38)
+  c.globalAlpha=k
+  diskFront(c,x,y,a.r,w,t)
+  c.globalAlpha=1
+ }
  for(const a of s.barrages||[]){
   const [x,y]=point(a)
   footprint(c,x,y,a.r,w,'#ff4933',sat((a.at-t)/1.8),true)
@@ -353,6 +380,16 @@ export function threat(v,s){
   c.globalAlpha=1
  }
  if(v.clean)return
+ const answer=s.pulseAt<=t&&returnTarget(s)
+ if(answer){
+  const [u,h]=l.screen(answer.m.x,answer.m.y,answer.m.z-p.z)
+  const r=max(11,min(23,l.scale*16))
+  for(let i=0;i<4;i++){
+   const a=i*PI/2+.24
+   arc(c,u,h,r,'#052434',4.6,a,a+.95)
+   arc(c,u,h,r,'#99ffe6',2.2,a,a+.95)
+  }
+ }
  let track,launch,nearest=Infinity
  for(const a of s.ships)if(a.lock?.rocket&&a.lock.rocket!=='hammer'&&a.hp>0&&(!launch||a.lock.end<launch.lock.end))launch=a
  for(const m of s.missiles)if(m.enemy&&!m.miss&&!m.bait&&!m.mark){
@@ -386,12 +423,25 @@ export function threat(v,s){
  }
 }
 
+// A short trail of expanding light rings follows a returned missile.
+// The previous hot exhaust remains on the original trajectory.
+function echoes(c,l,s,a){
+ const tr=a.trail
+ if(!tr?.length)return
+ for(let j=tr.length-1;j>=0;j-=2){
+  const b=tr[j],k=1-sat((s.t-b.t)/.26)
+  if(!k)break
+  const [x,y]=l.screen(b.x,b.y,b.z-s.p.z)
+  arc(c,x,y,max(3,l.scale*(9+(1-k)*23)),'#64ffd88a',k*2.7)
+ }
+}
 function rocket(v,s,a,obj){
  const l=v.lens,c=v.c,z=l.scale,t=s.t,F=styles[a.kind]||styles.dart
  const age=a.age??0,height=a.z??43,dir=a.dir??atan2(a.vy,a.vx)
  const [x,y]=l.screen(a.x,a.y,height-s.p.z)
  const r=F.size*max(1,.69/z),size=r*z
  if(!visible(v,x,y,6*size))return
+ if(a.kind==='rebound')echoes(c,l,s,a)
  const pitch=-atan2(a.vz||0,hypot(a.vx,a.vy))
  obj('burstPod:'+F.id,a,r,height,dir+PI/2,.27*sin(age*12),pitch)
  const [u,h]=l.screen(a.x-r*cos(dir)*cos(pitch),a.y-r*sin(dir)*cos(pitch),
@@ -420,6 +470,16 @@ function rocket(v,s,a,obj){
  needle(.076,.48,'#ffffeb')
  glow(c,u,h,size*(1.68+spark*1.9),F.color,flicker*.84)
  glow(c,u,h,size*.79,F.core,.9)
+ if(!v.reduce){
+  // Concentric shock cells recede from the nozzle along the real thrust axis.
+  for(let j=0;j<3;j++){
+   const k=(j+.37+fract(age*18))*.21
+   const X=mix(u,A,k),Y=mix(h,B,k),d=size*.138*(1-k)
+   line(c,X-ix*d,Y-iy*d,X+ix*d,Y+iy*d,'#fffabeaa',max(1,d*.64))
+  }
+  const flare=size*(.35+spark*.8)
+  line(c,u-flare,h,u+flare,h,F.core+'b5',1.17)
+ }
  // Small emissive stripe for device pixels where the wing panels disappear.
  if(size<12)line(c,x+.23*dx,y+.23*dy,x-.85*dx,y-.85*dy,F.core,1.44)
  if(spark>0&&!v.reduce){
@@ -545,7 +605,7 @@ export function salvoArt(v,s,obj,point,dt){
  for(const a of s.ships||[])if(a.sacrifice)sacrifice(v,s,a)
  for(const a of s.hive?.fly||[])if(a.sacrifice)sacrifice(v,s,a)
  c.restore()
- if(v.bombSight||s.comets?.length||s.barrages?.length){
+ if(v.bombSight||s.comets?.length||s.barrages?.length||s.fronts?.length){
   c.save()
   c.lineCap='round'
   sight(v,s,point)

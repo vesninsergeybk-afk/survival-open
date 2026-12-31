@@ -6,12 +6,13 @@ const turn=u=>atan2(sin(u),cos(u)),clip=(v,r)=>max(-r,min(r,v))
 const has=(s,b,n)=>s.mods[b]?.includes(n)
 export function initOrdnance(s){
  for(const k of ['missiles','plumes','decoys','comets','salvos','barrages'])s[k]??=[]
+ s.fronts??=[];s.intercepts??=0;s.returns??=0;s.lures??=0
  s.projectileId??=0;s.nextComet??=0;s.nextRack??=0;s.rack??=false
  s.siegeUnlocked??=s.armed;s.insight??=s.armed?2:0
  s.weapon=s.rack?'missile':'rail'
 }
 export function purge(s){
- s.missiles=[];s.salvos=[];s.decoys=[];s.comets=[];s.plumes=[];s.barrages=[]
+ s.fronts=[];s.missiles=[];s.salvos=[];s.decoys=[];s.comets=[];s.plumes=[];s.barrages=[]
  for(const a of s.ships)a.sacrifice=0
 }
 export function profile(s,q){
@@ -52,6 +53,9 @@ function arc(s,b,dt,api){
  trace(s,b)
  if(!b.sounded&&b.age>=b.duration-.32){b.sounded=true;if(!b.second)api.fx(s,'cometfall',{x:b.tx,y:b.ty,z:b.tz})}
  if(k<1)return true
+ // The blast lingers just long enough to cut through the middle of a volley.
+ // It cannot stop a siege shell or guard the entire route indefinitely.
+ s.fronts.push({x:b.tx,y:b.ty,z:b.tz,r:b.r,born:s.t,until:s.t+.38})
  if(b.rig)api.bomb(s,b,api)
  else api.detonate(s,b,b.r,b.second?54:91,'comet')
  return false
@@ -59,6 +63,7 @@ function arc(s,b,dt,api){
 // Each family trades arcing launch, lateral agility, fuel and blast size.
 export const series={
  lance:{n:6,step:.122,speed:1040,bend:5.7,life:1.75,hit:26,r:66},
+ rebound:{n:1,step:0,speed:1150,bend:8,life:1.55,hit:39,r:64},
  dart:{n:4,step:.134,speed:935,bend:6.7,life:1.65,hit:12,r:50},
  spire:{n:6,step:.128,speed:1080,bend:7.6,life:1.82,hit:11,r:66},
  hive:{n:5,step:.14,speed:872,bend:6.1,life:1.97,hit:12,r:59},
@@ -150,7 +155,7 @@ function divert(s,m,a){
  if(choice){
   m.bait=choice.id;choice.drawn=true
   if(m.enemy){
-   s.luredAt=s.t
+   s.luredAt=s.t;s.lures++
    if(has(s,3,1)&&s.capacitor!==m.serial&&!(s.suppressed>s.t)){
     s.capacitor=m.serial
     const n=min(8,s.maxShield-s.p.shield)
@@ -207,6 +212,33 @@ function impact(s,m,f,api){
  }
  for(const a of s.blocks)if(a.hp>0&&D(m,a)<f.r&&m.z<79)api.demolish(s,a)
 }
+// Timing matters: an earlier pulse is safe but cannot send an arriving
+// missile back. Bind to the original source by ID. Never retarget a dead one.
+export function returnTarget(s){
+ if(s.hive.left>0||s.grip)return
+ let best,range=226
+ for(const m of s.missiles){
+  if(!m.enemy||m.mark||m.miss||m.bait||!(m.vx*(s.p.x-m.x)+m.vy*(s.p.y-m.y)>0))continue
+  const d=hypot(D(m,s.p),m.z-s.p.z)
+  if(d>range)continue
+  const source=s.ships.find(a=>a.id===m.src&&a.hp>0&&!a.caught)
+  if(source){best={m,source};range=d}
+ }
+ return best
+}
+export function reverseOne(s,api){
+ const q=returnTarget(s)
+ if(!q)return
+ const {m,source}=q
+ if(m.trail.length>1)s.plumes.push({kind:m.kind,enemy:true,trail:m.trail})
+ const dir=A(m,source)
+ Object.assign(m,{kind:'rebound',enemy:false,fly:false,to:source.id,age:0,trail:[],
+  dir,tx:source.x,ty:source.y,tz:source.z,vx:0,vy:0,vz:0})
+ s.returns++;s.intercepts++;s.returnAt=s.t
+ s.links.push({x:s.p.x,y:s.p.y,z:s.p.z,x2:m.x,y2:m.y,z2:m.z,life:.17,col:'#a4fff3'})
+ api.fx(s,'parry',m);api.fx(s,'rebound',m,'#86fff0',0)
+}
+
 function flight(s,m,dt,api){
  const f=series[m.kind],p=s.p
  m.age+=dt
@@ -214,12 +246,13 @@ function flight(s,m,dt,api){
   const pulse=s.pulseUntil>s.t&&D(p,m)<312
   const screenOn=s.hive.screen&&s.hive.left>0&&D(p,m)<119
   // A finite point-defence cycle leaves gaps in a dense salvo.
-  const pod=!pulse&&!screenOn&&!m.mark&&has(s,2,1)&&s.pods.find(a=>a.hp>0&&!(a.interceptAt>s.t)&&D(a,m)<205)
-  if(pulse||screenOn||pod){
+  const pod=!pulse&&!screenOn&&!m.mark&&has(s,2,1)&&s.pods.find(a=>a.hp>0&&!(a.mutedUntil>s.t)&&!(a.interceptAt>s.t)&&D(a,m)<205)
+  const front=!pod&&!screenOn&&!pulse&&!m.mark&&s.fronts.find(b=>hypot(D(b,m),b.z-m.z)<b.r)
+  if(pulse||screenOn||pod||front){
    if(pod)pod.interceptAt=s.t+.32
-   const from=pod||p
+   const from=front||pod||p
    s.links.push({x:from.x,y:from.y,z:from.z+8,x2:m.x,y2:m.y,z2:m.z,life:.115,col:'#71ffea'})
-   s.stoppedAt=s.t;s.stoppedBy=pod?'ПВО':screenOn?'Рой':'Импульс'
+   s.intercepts++;s.stoppedAt=s.t;s.stoppedBy=front?'Комета':pod?'ПВО':screenOn?'Рой':'Импульс'
    api.fx(s,'parry',m);return false
   }
  }
@@ -241,7 +274,7 @@ function flight(s,m,dt,api){
  if(!m.miss)m.dir+=clip(turn(bearing+fan-m.dir),f.bend*dt)
  const speed=f.speed*min(1,.32+3.55*m.age)
  m.vx=speed*cos(m.dir);m.vy=speed*sin(m.dir)
- m.vz=clip((m.tz-m.z)*speed/max(24,d),406)+(m.age<.14?(m.kind==='spire'?308:118):0)
+ m.vz=clip((m.tz-m.z)*speed/max(24,d),406)+(m.age<.14?(m.kind==='spire'?308:m.kind==='rebound'?215:m.kind==='lance'||m.kind==='hive'?156+(m.j%3)*57:118):0)
  const ox=m.x,oy=m.y,oz=m.z
  m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt
  trace(s,m)
@@ -260,6 +293,7 @@ function flight(s,m,dt,api){
  return true
 }
 export function advance(s,dt,api){
+ s.fronts=s.fronts.filter(b=>b.until>s.t)
  s.comets=s.comets.filter(b=>arc(s,b,dt,api))
  s.barrages=s.barrages.filter(b=>b.at>s.t-.05)
  s.salvos=s.salvos.filter(b=>{if(b.at>s.t)return true;launch(s,b,api);return false})

@@ -285,3 +285,34 @@ nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
 
 #flares:not(:empty){display:block;font-variant-numeric:tabular-nums;margin-top:4px;color:#ffdc91;white-space:nowrap;font-size:clamp(10px,1.3vw,12px)}
 #flares.wait{color:#bacad5}
+
+/* Defence travels with the weapons. The other thumb keeps the ship moving. */
+.thumbs #arms #pulse{left:105px;right:auto;bottom:120px;color:#a6fff4;border-color:#76dfd8}
+.thumbs #arms #boost{left:4px;right:auto;bottom:171px}
+.thumbs #move #rig{left:auto;right:2px;bottom:116px}
+.thumbs #move #tower{left:auto;right:102px;bottom:116px}
+.thumbs #move #rig.on{background:#96f4e4;color:#08212c}
+#deck #controls #pulse.answer{color:#042326;background:#87ffed;border-color:#efffff;box-shadow:0 0 15px #56ffdb91}
+#cast.urgent{border-left-color:#ff7c4c;color:#fff4db;background:#471e17ed}
+#focus{position:absolute;bottom:calc(var(--foot) + 108px);left:50%;transform:translateX(-50%);background:#031a2be8;color:#adfaff;font-size:11px;letter-spacing:.14em;text-align:center;padding:5px 10px;width:114px;text-transform:uppercase}
+#focusBar{display:block;height:3px;background:#97fffa;margin-top:3px}
+#flares:not(:empty){letter-spacing:.04em}
+#meter{top:calc(var(--top) + 85px)}
+@media(max-height:560px),(max-width:850px){
+ .thumbs #arms #pulse{left:80px;bottom:86px;width:77px;padding:0 2px}
+ .thumbs #arms #boost{left:0;bottom:134px;width:75px}
+ .thumbs #move #tower{right:80px;bottom:87px}
+ .thumbs #move #rig{right:0;bottom:87px}
+ .thumbs.swap #zoom{right:auto;left:var(--pad)}
+ .thumbs #meter{top:calc(var(--top) + 68px)}
+ .thumbs.swap #meter{left:calc(var(--pad) + 46px)}
+ #focus{bottom:calc(var(--foot) + 90px);padding:3px 6px;font-size:10px;width:92px}
+ #toast{max-width:min(43%,100% - 350px)}
+}
+@media(max-height:350px){
+ .thumbs #zoom{flex-direction:row;right:var(--pad);top:calc(var(--top) + 46px)}
+ .thumbs.swap #zoom{top:calc(var(--top) + 72px)}
+ .thumbs.swap #meter{left:calc(var(--pad) + 86px)}
+ .thumbs #arms #boost,.thumbs #arms #cloud{bottom:131px}
+ #focus{bottom:calc(var(--foot) + 82px)}
+}
