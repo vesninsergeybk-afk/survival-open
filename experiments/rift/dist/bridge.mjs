@@ -28,7 +28,7 @@ const text=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t}
 const quality=['Авто','Высокая','Экономная']
 function setQuality(q){
  const eco=q===2||q===0&&!!v.render.cpu
- v.quality=q;v.slowFrames=0
+ v.quality=q;v.slowFrames=0;v.detail=null;v.drawMs=0
  if(!!v.eco!==eco){v.eco=eco;v.resize()}
 }
 setQuality(Math.max(0,quality.indexOf(get('surfaceQuality'))))
