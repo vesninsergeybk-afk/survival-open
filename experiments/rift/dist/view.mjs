@@ -293,7 +293,7 @@ export class View{
      for(const i of [-1,1])line(c,14/z,0,8/z,i*5/z,ice,1.9/z)
      c.restore()
     }
-    if(p.shield>0){ring(c,p.x,p.y,r,'#77e7ff34',1/z);ring(c,p.x,p.y,r,ice,1.55/z,.46*p.shield/45,PI*.27)}
+    if(p.shield>0){ring(c,p.x,p.y,r,'#77e7ff34',1/z);ring(c,p.x,p.y,r,ice,1.55/z,.46*p.shield/(s.maxShield||45),PI*.27)}
     if(p.hp<45&&!this.reduce){
      const dx=p.x-16*cos(p.dir),dy=p.y-16*sin(p.dir)
      light(c,dx,dy,13+sin(s.t*27)*4,'#ff7327',.75)

@@ -2,10 +2,10 @@ import {uplink,axes,tilt,steer,repairCost,patchHull} from './pilot.mjs'
 import {workshop,available} from './refit.mjs'
 import {flightTime,alertState,cause,defences} from './combat-ui.mjs'
 import {aimPoint,profile} from './salvo.mjs'
-import {create,radar,grotto,estuary,breach,rangeFlight,intercept,atRiver,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
+import {retry,create,radar,grotto,estuary,breach,rangeFlight,intercept,atRiver,wildfire,step,context,task,target,dist,count,names,powers,ruins,snapshot,restore} from './delta.mjs'
 import {busy as inMemory,scene,nano,anchor,omen,sceneText,withdraw,iva} from './wings.mjs'
 import {DeltaView,loaded,chart} from './delta-view.mjs'
-import {start,checkpoint} from './flight.mjs'
+import {orbitSave,equipmentNote} from './ascent.mjs'
 import {startSound,event,mix,hush} from './soundscape.mjs'
 const $=id=>document.getElementById(id)
 const store=(k,v)=>{try{localStorage.setItem('survivor.rift.v1.'+k,v);return true}catch{return false}}
@@ -151,6 +151,7 @@ function guide(){
  el('p','Увидели «Отразить» — нажмите один раз. Защита дождётся ракеты и вернёт её противнику. Повторным нажатием можно выпустить импульс сразу. Если враг отменил пуск, заряд сохранится.')
  el('p',touch?'Ведите пальцем по полю, чтобы лететь. Другим пальцем удерживайте кнопку оружия. Потяните её в сторону цели, чтобы выбрать направление. Без отклонения орудие само наводится.':'WASD или стрелки — полёт. Удерживайте левую кнопку мыши или пробел для стрельбы. Курсор задаёт направление. Клавиша F включает прицел «Кометы». Рывок — Shift, импульс — Q, турель — T.')
  el('p','У дока нажмите «Запуск», над рудой — «Добыча». Обе команды выполняет E. Автоматика подведёт корабль к причалу. Если вас схватили, удерживайте резак.')
+ el('p','После трёх улучшений в ангаре откройте «Пилот» и выберите навык. Очки развития дают за бои, добычу, аккумуляторы, руины и помощь Иве. В затишье можно сменить специализацию или снять последнее купленное улучшение в каждой ветке.')
  el('p','После ремонта летите к арсеналу. На карте выберите маршрут. Стрелка у ангара означает, что хватает ресурсов на улучшение. В ангаре установите рельсу или ракеты. Улучшения требуют очков развития и сплава. Красный круг предупреждает о залпе. Можно уйти из круга, сменить высоту или сбить наводку импульсом.')
  el('p','На высоте можно пройти над перевалами и уйти от наземных пушек. Следите за розовыми метками перехватчиков. Для стыковки и добычи нужно снизиться.')
  el('p','Нажмите «Комета» или F, затем коснитесь поля. Удерживайте палец, чтобы поправить прицел, отпустите для выстрела. Пунктир показывает, где может оказаться противник. Повторное нажатие кнопки отменяет прицел. Можно сразу провести пальцем от кнопки на поле и отпустить над целью.')
@@ -195,10 +196,10 @@ function pause(){
   setQuality((v.quality+1)%3);store('surfaceQuality',quality[v.quality])
   v.draw(s,0);pause()
  })
- button(g,'В меню',()=>{s=null;resume();$('menu').hidden=false;$('hud').hidden=true;header()})
+ button(g,'В меню',()=>{if(!s.entryScene&&!scene(s.hive))record();s=null;resume();$('menu').hidden=false;$('hud').hidden=true;header()})
  if(v.render.cpu)el('p','Браузер включил программную графику. Объёмные модели сохранены, отражения упрощены.')
  else if(v.quality===0&&v.eco)el('p','Графика упрощена для плавного полёта. Нажмите «Графика», чтобы вернуть высокую детализацию.')
- el('p','Игра запоминает ремонт, получение снаряжения, покупки и выполнение задач. В меню сохраняется последняя контрольная точка.')
+ el('p','Игра запоминает ремонт, получение снаряжения, покупки и выполнение задач. При выходе в меню во время полёта игра сохраняет текущую позицию.')
 }
 $('pause').onclick=pause
 function map(){
@@ -218,12 +219,12 @@ function map(){
  }
  if(free)for(let [i,name] of [...names,...ruins.map(a=>a.label)].entries()){
   const done=i<3?s.delivered[i]:s.found.includes(i-3)
-  const b=button(a,(done?'✓ ':'')+name,()=>{s.way=i;s.seekKit=false;s.hive.marked=false;s.hive.manualRoute=true;s.hive.returning=false;map()},s.way===i&&!s.seekKit?'pick':'')
+  const b=button(a,(done?'✓ ':'')+name,()=>{s.way=i;s.seekKit=false;s.hive.marked=false;s.hive.manualRoute=true;s.hive.returning=false;record();map()},s.way===i&&!s.seekKit?'pick':'')
   b.disabled=done
  }
- if(s.armed&&s.hive.found&&!s.hive.won&&s.carrying<0)button(a,s.hive.stage==='battle'?'Разломы':'Сигнал Ивы',()=>{s.hive.marked=true;s.hive.manualRoute=false;s.hive.returning=true;resume()},'pick')
- if(free&&!s.siegeUnlocked&&s.rocks.length)button(a,'Опоры',()=>{s.seekKit=true;s.hive.marked=false;map()},s.seekKit?'pick':'')
- if(free)button(a,available(s)?'Ангар ↑':'Ангар',upgrade)
+ if(s.armed&&s.hive.found&&!s.hive.won&&s.carrying<0)button(a,s.hive.stage==='battle'?'Разломы':'Сигнал Ивы',()=>{s.hive.marked=true;s.hive.manualRoute=false;s.hive.returning=true;record();resume()},'pick')
+ if(free&&!s.siegeUnlocked&&s.rocks.length)button(a,'Опоры',()=>{s.seekKit=true;s.hive.marked=false;record();map()},s.seekKit?'pick':'')
+ if(s.armed)button(a,available(s)?'Ангар ↑':'Ангар',upgrade)
  button(a,'В полёт',resume,'main')
  for(let j=0;j<3;j++)if(s.delivered[j]){
   const p=document.createElement('span');p.textContent='✓ '+powers[j];a.append(p)
@@ -231,7 +232,7 @@ function map(){
 }
 $('map').onclick=map
 function upgrade(){
- if(!s||s.ending||s.entryScene||scene(s.hive))return
+ if(!s||s.mode!=='play'||s.ending||s.entryScene||scene(s.hive))return
  if(!s.armed){tell('Ангар откроется после арсенала');return}
  const back=opened==='map'?map:null
  dialog('tree','Ангар','Развитие корабля',true)
@@ -248,17 +249,21 @@ function finish(){
   el('p',weapon+' · Последний удар по корпусу −'+(s.finalHit||Math.max(0,(s.hitLog?.n||0)-(s.hitLog?.shield||0))))
   el('p',hint)
   if(s.fixed)el('p',defences(s))
-  const g=row();button(g,'От контрольной точки',()=>enter(restore(saved)),'main')
+  el('p','После повтора у вас будет 2,8 с защиты'+(s.fixed?' и готовый рывок.':'.'))
+  const g=row();button(g,'От контрольной точки',()=>enter(retry(saved)),'main')
   button(g,'В меню',()=>location.reload())
   return
  }
- const a={...start(731),land:true,campaign:true,stage:-1,p:s.p,kills:s.kills,points:s.kills*40,ore:Math.min(16,s.ore),mined:0,time:s.t,seams:0,mod:-1,seedPod:true,comet:true,ranks:[1,0,2].map(j=>Math.min(2,s.mods[j].length)),xp:0}
- store(orbitSlot,JSON.stringify(checkpoint(a)));record()
+ const a=orbitSave(s)
+ const savedOrbit=store(orbitSlot,JSON.stringify(a))
+ if(savedOrbit)record()
  const el=dialog('won','Орбита','Сигнал Дельты потерян')
- el('p','Вы успели. Корабль вышел из атмосферы за '+Math.floor(s.t/60)+' мин '+Math.floor(s.t%60)+' с. Исследовано руин — '+s.found.length+' из 4. Следом доступен прежний Внешний пояс.')
- el('p','Спасено транспортных кораблей — '+(s.survivors||0)+' из 3.')
+ el('p','Вы успели. Корабль вышел из атмосферы за '+Math.floor(s.t/60)+' мин '+Math.floor(s.t%60)+' с. Исследовано руин — '+s.found.length+' из 4. Во Внешнем поясе откройте «Ветки». Вы сами выбираете, какую систему довести до III уровня.')
+ el('p','Спасено транспортов · '+(s.survivors||0)+'/3. Каждый спасённый транспорт даёт 200 очков и 2 ед. сплава. На орбиту можно взять до 16 ед. сплава.')
+ el('p','На орбите · '+equipmentNote(a))
+ if(!savedOrbit)el('p','Не удалось записать вылет. Освободите место и повторите сохранение.')
  if(s.rescued)el('p','07 · Я шёл за тобой от самого дока. Спасибо, что вытащил.')
- button(row(),'Во Внешний пояс',orbit,'main');button(row(),'В меню',()=>location.reload())
+ button(row(),savedOrbit?'Во Внешний пояс':'Повторить сохранение',savedOrbit?orbit:finish,'main');button(row(),'В меню',()=>location.reload())
 }
 function cancelPoint(){
  placing=null;v.bombSight=null;delete one.point
@@ -535,7 +540,8 @@ function hud(){
  const signal=b?(!b.inRange?'Вне дальности · '+b.range+' м':!b.ready&&(!b.rig||h.stand===1)?'Идёт перезарядка':(b.locked?'Отпустите для удара':'Укажите точку')+' · '+b.time.toFixed(1)+' с · R '+b.r+' м'):''
  const loss=log&&t-log.at<1.1?['Удар −'+log.n,log.shield?'Щит −'+log.shield:'',log.n>log.shield?'Корпус −'+(log.n-log.shield):''].filter(Boolean).join(' · '):''
  const change=s.gain&&s.gain.t>t-2.8?'Сплав +'+s.gain.n+' · В запасе '+s.ore+(countReady?' · Доступно улучшение':''):''
- text('toast',film||s.entryScene||s.evac?'':signal||loss||feedback?signal||loss||feedback:s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?(s.hive.gift&&!s.hive.cool&&s.carrying<0?'Рой или резак · ':'Резак · ')+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:change|| (t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):''))
+ const rank=s.promotion?.at>t-3.1?s.promotion.reason+' · Очки развития +'+s.promotion.n:''
+ text('toast',film||s.entryScene||s.evac?'':signal||loss||feedback?signal||loss||feedback:s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?(s.hive.gift&&!s.hive.cool&&s.carrying<0?'Рой или резак · ':'Резак · ')+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:rank||change|| (t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):''))
 }
 function loop(now){
  requestAnimationFrame(loop)

@@ -1,3 +1,4 @@
+import {earn} from './progress.mjs'
 // The mind in the estuary. Flight, siege, swarming and the three breaches.
 // No live references to ships in the save. Targets are resolved by ID each step.
 import {initOrdnance,purge,comet,profile} from './salvo.mjs'
@@ -27,7 +28,7 @@ export const busy=h=>['flight','lesson','gift'].includes(h?.stage)
 export const scene=h=>['meet','gift'].includes(h?.stage)
 export const nano=h=>h?.left>0
 export const anchor=h=>h?.rig||h?.stand>0
-export const need=(s,j,k)=>j===5&&!s.siegeUnlocked?'Найдите опоры у жилы':j===6&&k===3&&!s.hive?.won?'Запечатайте три разлома':j===6&&k>0&&!s.hive?.eaten?'Поглотите цель':j===6&&!s.hive?.gift?'Закрыто':''
+export const need=(s,j,k)=>j===3&&k===3&&s.spent?'Перезапуск уже использован':j===5&&!s.siegeUnlocked?'Найдите опоры у жилы':j===6&&k===3&&!s.hive?.won?'Запечатайте три разлома':j===6&&k>0&&!s.hive?.eaten?'Поглотите цель':j===6&&!s.hive?.gift?'Закрыто':''
 export function addWings(s){
  initOrdnance(s)
  while(s.mods.length<8)s.mods.push([])
@@ -40,6 +41,10 @@ export function sideTarget(s){
  if(h.stage==='flight'){let g=gate(s,h.rings);return {...g,z:g.z||s.p.z}}
  if(h.stage==='lesson'){
   if(!h.rig)return perch
+  if(h.fly.length){
+   const f=h.fly.reduce((a,b)=>D(a,s.p)<D(b,s.p)?a:b)
+   return {...f,label:'Стая'}
+  }
   return h.mark?{...h.mark,label:'Скопление'}:perch
  }
  if(h.stage==='battle'&&h.marked&&h.nest){
@@ -146,7 +151,7 @@ export function sequence(s,i,dt,api){
  if(h.stage==='gift'){
   if(age>8.5||i.skip){
    stage(s,'battle');h.gift=true;h.marked=true
-   s.ore+=4;s.insight+=2;p.hp=s.maxHp;p.shield=s.maxShield;p.inv=4
+   s.ore+=4;earn(s,2,'Ива');p.hp=s.maxHp;p.shield=s.maxShield;p.inv=4
    h.next=s.t+1;api.fx(s,'alert',p);api.say(s,'Осада вскроет оболочку. Рой поглотит ядро.',5);s.saveId++
   }
   return true
@@ -211,9 +216,9 @@ function waves(s,dt,api){
    Object.assign(p,{x:iva.x-176,y:iva.y+108,z:43,dir:-.46})
    stage(s,'gift');api.fx(s,'dock',p);return
   }
-  if(t>h.next&&h.fly.length<23){
+  if(t>h.next&&h.fly.length<18){
    const q=h.spawn++%2?-1:1
-   hatch(s,{x:perch.x+q*686,y:perch.y-350},36,159,true,api);h.next=t+4
+   hatch(s,{x:perch.x+q*686,y:perch.y-(q>0?350:185)},21,157,true,api);h.next=t+3.1
   }
  }else if(h.stage==='battle'){
   if(D(p,iva)>1630){if(!h.returning)h.marked=false;h.ghost=null;return}
@@ -407,14 +412,14 @@ function cloud(s,i,dt,api){
    }
    a.hp-=bite;a.wind=0;a.cool=t+.63;a.flash=t+.05
    if(a.hp<=0){
-    h.carcass={x:a.x,y:a.y,t};s.beast=null;feed(s,14);s.ore+=8;s.kills++;api.checkpoint(s)
+    h.carcass={x:a.x,y:a.y,t};s.beast=null;feed(s,14);s.ore+=8;s.kills++;earn(s,1,'Пожиратель');api.checkpoint(s)
     api.fx(s,'dissolve',a,'#c22240',0);api.fx(s,'parry',p);api.say(s,'Пожиратель распался · +8 сплава')
    }
   }else if(a===h.nest){
    a.hp-=bite
    if(a.hp<=0){
     feed(s,9);h.seals++;h.nest=null;h.feast=null;h.next=t+5.3
-    h.fly=[];s.ore+=5;s.insight+=2;p.hp=min(s.maxHp,p.hp+35);p.shield=s.maxShield
+    h.fly=[];s.ore+=5;earn(s,2,'Разлом '+h.seals+'/3');p.hp=min(s.maxHp,p.hp+35);p.shield=s.maxShield
     api.fx(s,'nova',a);h.ghost=null
     if(h.seals===3){
      h.won=true;stage(s,'done');h.marked=false

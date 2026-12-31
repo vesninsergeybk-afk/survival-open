@@ -1,3 +1,4 @@
+import {equipmentNote} from './ascent.mjs'
 import {branches,exclusive,learn,launchData,riverFlight} from './front.mjs'
 import {start,scene,step,checkpoint,objectiveText,roam,CORES,KIT,clamp,names} from './flight.mjs'
 import {BLUEPRINTS,secret,epilogue,mineral} from './systems.mjs'
@@ -63,10 +64,11 @@ function header(){
  $('mode').innerHTML=icon('speed')+(hard?'Ветеран':'Пилот')
  $('mode').title='Сложность';$('mode').setAttribute('aria-label','Сложность. '+(hard?'Ветеран':'Пилот'))
  $('launchText').textContent=save?'Продолжить':'Начать вылет'
+ if(save?.transfer&&!riverLink)$('launchText').textContent='Продолжить · '+phase(save)
  if(riverLink)$('launchText').textContent='Лететь над рекой'
  $('menu').classList.toggle('overRiver',riverLink)
- $('episodeName').textContent=riverLink?'Над рекой':'Линия неба'
- $('prologue').textContent=riverLink?'Заложите вираж над водой и включите импульс. Здесь можно летать без боя.':prologue
+ $('episodeName').textContent=riverLink?'Над рекой':save?.transfer?phase(save):'Линия неба'
+ $('prologue').textContent=riverLink?'Заложите вираж над водой и включите импульс. Здесь можно летать без боя.':save?.transfer?equipmentNote(save):prologue
  $('river').textContent=riverLink?'К кампании':'Над рекой'
  $('fresh').hidden=!save||riverLink
  $('legacy').hidden=!oldSave
@@ -216,7 +218,7 @@ $('clean').onclick=()=>{
 }
 function tree(){
  if(!s?.campaign||!s.seedPod||s.mode!=='play')return
- dialog('tree','Очки · '+s.xp+'  /  Одна ветка до III уровня','Развитие корабля','<p>До третьего уровня можно развить одну ветку. Две другие — до второго.</p>',[['В полёт',close,true]],
+ dialog('tree','Очки · '+s.xp+'  /  Одна ветка до III уровня','Развитие корабля','<p>До третьего уровня можно развить одну ветку. Две другие — до второго.</p>'+(s.transfer?'<p>'+equipmentNote(s)+'</p>':''),[['В полёт',close,true]],
  branches.map(([name,...list],i)=>{
   const n=s.ranks[i],special=exclusive(s,i),locked=i===1&&!s.comet
   const track='<span class="rank">'+list.map((line,j)=>'<span class="'+(j<n?'on':j===n?'next':'')+'">'+(j<n?'✓ ':j+1+' ')+line.split(' · ')[0]+'</span>').join('')+'</span>'
@@ -302,7 +304,7 @@ function hud(){
  }
  gauge('rail',s.railCd?1-s.railCd/.52:s.volts||1,s.volts?Math.round(s.volts*100)+'%':'Рельса')
  gauge('mine',s.drill?.rock.cut??1,s.drill?Math.round(s.drill.rock.cut*100)+'%':'Резак')
- $('hull').style.transform='scaleX('+p.hp/100+')';$('shield').style.transform='scaleX('+p.shield/45+')'
+ $('hull').style.transform='scaleX('+p.hp/(s.maxHp||100)+')';$('shield').style.transform='scaleX('+p.shield/(s.maxShield||45)+')'
  const b=s.ships.find(a=>a.type==='boss')
  $('meter').hidden=!(s.ark||b)
  if(b||s.ark){

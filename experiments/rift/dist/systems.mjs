@@ -93,7 +93,7 @@ export function trajectory(s,input){
 }
 function discharge(s,api){
  const a=s.scope,q=s.volts,p=s.p,u=cos(a.dir),v=sin(a.dir),wide=q>=.98,chain=s.mod===0&&wide
- const power=(32+q*q*92)*(s.ore>=8?1.18:1)
+ const power=(32+q*q*92)*(s.ore>=8?1.18:1)*(1+(s.transfer?.siege||0)/100)
  let jumped=false
  const struck=new Set()
  if(s.beast&&entry(p,s.beast,u,v,s.beast.r)<a.length){s.beast.hp-=power;s.beast.flash=.1}
@@ -148,7 +148,7 @@ export function tickTools(s,input,dt,api){
    const r=s.cutter=mineral(s)
    if(r){
      const time=r.parasite?(s.ranks[0]?.63:1.32):r.gold?1.22:.81
-     r.cut=min(1,(r.cut||0)+dt/time)
+     r.cut=min(1,(r.cut||0)+dt*(s.transfer?.cut?1.2:1)/time)
      const dir=aim(p,r)
      s.drill={rock:r,dir,x:r.x-cos(dir)*r.r*.84,y:r.y-sin(dir)*r.r*.84}
      if(!s.roam&&(!s.exit||s.stage===0)&&!s.cool&&!s.alert){
@@ -168,7 +168,7 @@ export function tickTools(s,input,dt,api){
    else if(input.fire){
      s.scope=trajectory(s,input)
      if(!s.railCd){
-       s.volts=min(1,s.volts+dt/(s.mod===0?.51:.79))
+       s.volts=min(1,s.volts+dt*(1+(s.transfer?.rail||0)/100)/(s.mod===0?.51:.79))
        if(s.volts>=1||input.tap)discharge(s,api)
      }
    }else if(s.volts&&s.scope)discharge(s,api)

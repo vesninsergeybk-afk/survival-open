@@ -19,7 +19,7 @@ if ! test -s private/delta.p12; then
   keytool -genkeypair -keystore private/delta.p12 -alias delta -storetype PKCS12 -keyalg RSA -keysize 3072 -dname "CN=Survivor Delta Android, O=Survivor Delta" -validity 12000 -storepass:file private/password -startdate "2026/01/01 00:00:00" -noprompt
 fi
 )
-apk=../Survivor-0.9.6.apk
+apk=../Survivor-0.9.7.apk
 java -jar "$sdk/lib/apksigner.jar" sign --ks private/delta.p12 --ks-key-alias delta --ks-pass file:private/password --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "$apk" out/aligned.apk
 java -jar "$sdk/lib/apksigner.jar" verify --verbose --print-certs "$apk"
 "$sdk/zipalign" -c -P 16 4 "$apk"

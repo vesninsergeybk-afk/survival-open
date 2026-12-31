@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="ru.vesninmed.survivor.delta"
-    android:versionCode="90601" android:versionName="0.9.6">
+    android:versionCode="90701" android:versionName="0.9.7">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false"/>
-    <application android:label="Выживший 0.9.6" android:icon="@mipmap/launcher"
+    <application android:label="Выживший 0.9.7" android:icon="@mipmap/launcher"
         android:roundIcon="@mipmap/launcher" android:allowBackup="false"
         android:hardwareAccelerated="true" android:usesCleartextTraffic="false"
         android:category="game" android:enableOnBackInvokedCallback="true"

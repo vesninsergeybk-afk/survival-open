@@ -74,7 +74,7 @@ export function salvo(s,source,kind,target){
  const n=enemy?f.n:(kind==='hammer'?3:has(s,7,2)?9:6)+(has(s,7,3)?(kind==='hammer'?2:3):0)
  let goals=[target]
  if(!enemy){
-  const pool=s.ships.concat(s.hive.fly).filter(a=>a!==target&&!a.caught&&!a.roost&&a.hp>0&&D(source,a)<=824&&D(a,target)<320)
+  const pool=s.ships.concat(s.hive.fly).filter(a=>a!==target&&!a.caught&&!a.roost&&a.hp>0&&D(source,a)<=rackRange(s)&&D(a,target)<320)
   goals.push(...pool.sort((a,b)=>D(a,target)-D(b,target)).slice(0,2))
  }
  const duration=D(source,target)/f.speed+.13
@@ -87,15 +87,16 @@ export function salvo(s,source,kind,target){
   if(mark)s.barrages.push({x,y,z:a.z,at:at+duration,r:f.r})
  }
 }
+export const rackRange=s=>824+(s.found.includes(1)?95:0)
 export function rackTarget(s,i={}){
- const pool=s.ships.concat(s.hive.fly).filter(a=>a.hp>0&&!a.roost&&!a.caught&&D(a,s.p)<=824&&(!['core','carrier'].includes(a.type)||a.exposed))
+ const pool=s.ships.concat(s.hive.fly).filter(a=>a.hp>0&&!a.roost&&!a.caught&&D(a,s.p)<=rackRange(s)&&(!['core','carrier'].includes(a.type)||a.exposed))
  const rank=a=>D(a,s.p)+(i.aim==null?0:abs(turn(A(s.p,a)-i.aim))*382)
  return pool.sort((a,b)=>rank(a)-rank(b))[0]
 }
 export function fireRack(s,i,api){
  if(!s.rack||!s.armed||s.nextRack>s.t)return
  const target=rackTarget(s,i)
- if(!target){if(!(s.noLock>s.t)){api.say(s,'Нет цели в радиусе 824 м',1);s.noLock=s.t+1.2}return}
+ if(!target){if(!(s.noLock>s.t)){api.say(s,'Нет цели в радиусе '+rackRange(s)+' м',1);s.noLock=s.t+1.2}return}
  salvo(s,s.p,has(s,7,1)?'hammer':'lance',target)
  s.nextRack=s.t+5.4;s.lastShot=s.t;s.manual++
 }

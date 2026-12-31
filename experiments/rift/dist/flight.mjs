@@ -30,7 +30,9 @@ export function start(seed=1,hard=false){
 export function scene(save){
  const s={core:-1,captures:0,seams:0,mined:0,mod:-1,...save,volley:0,deflections:0,counter:0,mines:[],echo:0,focus:0,discoveries:0,rand:randomFor(save.seed+save.stage*4267),t:0,age:0,mode:'play',hitReason:'',events:[],ships:[],shots:[],rocks:[],drops:[],friends:[],marks:[],exit:null,timer:6.5,serial:0,
    p:{x:0,y:500,vx:0,vy:0,dir:-Math.PI/2,r:16,shield:45,hp:save.hull,dash:0,cd:0,inv:1.6,reload:0,charge:100,regen:0},wx:1060,wy:910}
- s.dashMax=s.kit===2?1.2:2.4
+ s.maxHp=s.transfer?.hull||100;s.maxShield=s.transfer?.shield||45
+ s.p.shield=s.maxShield
+ s.dashMax=(s.kit===2?1.2:2.4)/(s.transfer?.dash?1.15:1)
  s.home=point(0,-550)
  if(s.campaign&&s.stage===-1){prepare(s);initFront(s,tools);return s}
  if(s.roam){
@@ -92,7 +94,7 @@ function wing(s){
 }
 export function roam(seed){return {...start(seed),roam:true}}
 export function checkpoint(s,route,kit){
- return {...(s.campaign?{campaign:true,xp:Math.min(s.xp+1,available(s)),ranks:[...s.ranks],comet:s.comet,seedPod:s.seedPod,entryOre:s.mined}:{}),stage:s.stage+1,mined:s.mined,seams:s.land?0:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(100,s.p.hp+35),time:s.time,retries:s.retries}
+ return {...(s.campaign?{campaign:true,xp:Math.min(s.xp+1,available(s)),ranks:[...s.ranks],comet:s.comet,seedPod:s.seedPod,entryOre:s.mined,transfer:s.transfer}:{}),stage:s.stage+1,mined:s.mined,seams:s.land?0:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(s.transfer?.hull||100,s.p.hp+35),time:s.time,retries:s.retries}
 }
 export function objectives(s){
  if(s.river)return []
@@ -127,7 +129,7 @@ function pickup(s,o,amount=1){s.drops.push({...point(o.x,o.y),amount,life:19})}
 function pay(s,n){
  const old=s.ore
  s.ore+=n;s.points+=n*30
- s.p.shield=Math.min(45,s.p.shield+3*n)
+ s.p.shield=Math.min(s.maxShield,s.p.shield+3*n)
  s.p.charge=Math.min(100,s.p.charge+7*n)
  if(old<8&&s.ore>=8)effect(s,'note',s.p,color.gold,1,'Сплав ×8 · Урон увеличен')
  if(old<18&&s.ore>=18)effect(s,'note',s.p,color.gold,1,'Сплав ×18 · Пушки стреляют быстрее')
@@ -135,9 +137,14 @@ function pay(s,n){
 function hit(s,a,damage){
  if(a.type==='boss'&&s.shielded)return
  if(a.type==='boss'&&!s.second&&a.hp-damage<=a.max*.52){
+   // Even a charged shot must leave the shield phase playable.
+   damage=a.hp-Math.ceil(a.max*.52)
    s.shielded=true;s.second=true
    for(let i of [-1,1]){
      let o=spawn(s,'gun',i*385,-65+i*185)
+     // The first emitter tracks the pilot, the other covers the approach.
+     // Destroying the tracker silences guided fire until the next fight.
+     if(s.transfer&&i<0){o.backup=true;o.wait=1.2;effect(s,'warn',o,color.gold)}
      o.anchor=true;o.speed=0;o.r=31;o.hp=o.max=s.hard?350:270
      s.rocks=s.rocks.filter(r=>distance(o,r)>r.r+96)
    }
@@ -150,6 +157,13 @@ function hit(s,a,damage){
    effect(s,'boom',a,a.type==='boss'?color.gold:color.fire,a.type==='boss'?58:17)
    s.kills++;s.points+=a.type==='boss'?1500:a.speed===0?350:100
    pickup(s,a,a.r>30?3:1)
+   if(s.transfer&&a.type==='relay'&&s.route==='jam'){
+     const relay=s.ships.find(o=>o!==a&&o.type==='relay'&&o.hp>0)
+     if(relay){
+       relay.backup=true;relay.wait=.87
+       effect(s,'note',relay,color.gold,1,'Второй ретранслятор наводит ракеты')
+     }
+   }
  }
 }
 function wound(s,n,reason){
@@ -223,8 +237,8 @@ function pilot(s,dt,input){
  }
  s.mines=s.mines.filter(m=>m.life>0)
  for(const key of ['inv','cd','reload','dash','regen'])p[key]=Math.max(0,p[key]-dt)
- if(!p.regen)p.shield=Math.min(45,p.shield+dt*3.8)
- p.charge=Math.min(100,p.charge+dt*4.6)
+ if(!p.regen)p.shield=Math.min(s.maxShield,p.shield+dt*3.8)
+ p.charge=Math.min(100,p.charge+dt*(4.6+(s.transfer?.swarm||0)))
  const x=input.x||0,y=input.y||0,mag=Math.hypot(x,y),dir=mag>.08?Math.atan2(y,x):p.dir
  if(input.boost&&!p.cd){
    p.dir=dir;p.cd=s.dashMax;p.inv=.36;p.dash=.192;p.parried=false;p.hitSet=new Set()
@@ -236,7 +250,7 @@ function pilot(s,dt,input){
    move(p,p.dir,dt*(s.roam?1360:915));p.vx=Math.cos(p.dir)*280;p.vy=Math.sin(p.dir)*280
    for(const a of s.ships)if(a.hp>0&&distance(a,p)<a.r+30&&!p.hitSet.has(a.id)){
      hit(s,a,s.kit===2?165:55);p.hitSet.add(a.id)
-     if(s.kit===2)p.shield=Math.min(45,p.shield+13)
+     if(s.kit===2)p.shield=Math.min(s.maxShield,p.shield+13)
    }
  }else{
    const speed=s.drill&&s.mod!==1?151:293
@@ -266,7 +280,7 @@ function pilot(s,dt,input){
      const n=s.ore>=8?15:12
      if(s.kit===0){for(let z of [-.20,0,.20])shoot(s,p,a+z,742,n*.8,true,425)}
      else shoot(s,p,a,755,n,true,420)
-     p.reload=(s.ore>=18?.151:.192)*(s.high?1.52:1)
+     p.reload=(s.ore>=18?.151:.192)*(s.high?1.52:1)/(1+(s.transfer?.rack||0)/100)
      effect(s,'shot',p,color.ice)
    }
  }
@@ -280,7 +294,7 @@ function pilot(s,dt,input){
    let f=s.ally
    if(distance(f,p)>138)move(f,angle(f,p),dt*224)
    f.dir=angle(f,p);f.heal-=dt
-   if(f.heal<=0&&distance(f,p)<260){f.heal=6;p.hp=Math.min(100,p.hp+9);effect(s,'heal',p,color.mint,7)}
+   if(f.heal<=0&&distance(f,p)<260){f.heal=6;p.hp=Math.min(s.maxHp,p.hp+9);effect(s,'heal',p,color.mint,7)}
  }
 }
 function support(s,n){
@@ -318,7 +332,9 @@ function ai(s,a,dt){
      move(a,dir+1.57,dt*a.speed*a.side*(boss?.65:.59))
    }
    a.wait-=dt
-   if(a.wait<=0&&d<580){
+   if(boss&&s.transfer&&s.shielded&&a.wait<=0&&d>=580&&d<870){
+     a.lock=1.15;a.wait=1.55;effect(s,'warn',a,color.fire)
+   }else if(a.wait<=0&&d<(a.backup?710:580)){
      a.cycle++
      const lead=angle(a,{x:p.x+p.vx*Math.min(d/310,.72)*.67,y:p.y+p.vy*Math.min(d/310,.72)*.67})
      if(boss){
@@ -335,6 +351,13 @@ function ai(s,a,dt){
        shoot(s,a,dir,181,17,false,826,'missile');a.wait=2.92;effect(s,'warn',a,color.gold)
      }else if(a.type==='ram'){a.dir=lead;a.lock=.68;a.wait=1.72}
      else if(a.type==='dart'){shoot(s,a,lead,311,11);a.wait=1.36+s.rand()*.53}
+     else if(a.backup){
+       if(!a.volley){
+         for(const side of [-1,1])shoot(s,a,dir+side*.52,190,16,false,980,'missile')
+         effect(s,'warn',a,color.gold)
+       }else for(const side of [-1,0,1])shoot(s,a,lead+side*.26,264,11)
+       a.volley=!a.volley;a.wait=1.65
+     }
      else if(a.type==='node'||a.type==='relay'){
        for(let i=0;i<13;i++)shoot(s,a,dir+TAU*i/13,175,10)
        a.wait=2.56

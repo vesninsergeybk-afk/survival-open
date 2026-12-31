@@ -69,7 +69,7 @@ export function briefing(s){
  return (dist(s.p,s.home)>305?'Вернитесь к вратам':'Оборона · '+(s.siege<10?'I':'II'))+' · '+Math.ceil(21-s.siege)+' с'
 }
 export function prism(s,api){
- if(s.ranks[0]>=2)s.p.hp=min(100,s.p.hp+12)
+ if(s.ranks[0]>=2)s.p.hp=min(s.maxHp||100,s.p.hp+12)
  if(s.ranks[0]===3)for(const o of live(s).filter(a=>dist(s.p,a)<415).slice(0,3)){
   s.events.push({type:'arc',x:s.p.x,y:s.p.y,x2:o.x,y2:o.y,col:cyan})
   api.hit(s,o,110)
@@ -115,7 +115,7 @@ function batteries(s,dt,api){
     if(t.capture){
      s.events.push({type:'arc',x:t.x,y:t.y,x2:a.x,y2:a.y,col:mint})
      harm(s,a,34,api)
-    }else api.shoot(s,t,t.dir,643,17,true,490,'ally')
+    }else api.shoot(s,t,t.dir,643,s.transfer?.turret?19:17,true,490,'ally')
    }
   }
   if(s.ranks[2]>1&&!t.capture){
@@ -147,7 +147,7 @@ function batteries(s,dt,api){
   if(dist(o,o.target)<o.target.r+10||o.life<=0){
    o.life=0;fx(s,'nova',o,cyan,17)
    for(const a of targets)if(dist(a,o)<115+a.r&&a.hp>0){
-    harm(s,a,62,api)
+    harm(s,a,s.transfer?.comet?68:62,api)
     if(a!==b&&s.ranks[1]&&a.type!=='boss')a.stun=1.1
     if(s.ranks[1]===3&&a.hp<=0){
      fx(s,'nova',a,gold,15)
@@ -317,7 +317,7 @@ function ground(s,dt,api){
   if(t.capture===1||dist(t,s.p)>105||s.high||s.grab)continue
   t.capture=min(1,t.capture+dt/1.7)
   if(t.capture===1){
-   fx(s,'gate',t,mint,26);s.p.shield=45
+   fx(s,'gate',t,mint,26);s.p.shield=s.maxShield||45
    if(!s.comet){s.comet=true;s.xp++;note(s,'«Голубая комета» · Самонаведение включено',cyan)}
    else {s.xp++;note(s,'Обе батареи прикрывают врата',mint)}
    api.spawn(s,'dart',i?217:-335,-580)

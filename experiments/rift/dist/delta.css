@@ -330,3 +330,33 @@ nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
  .begin p{font-size:12px;line-height:1.28;margin:5px 0 8px}
  h1{font-size:min(7vw,12vh)}
 }
+
+.hangar .pilots{min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr);gap:12px;overflow:auto;touch-action:pan-y}
+.hangar .training{grid-column:1/-1;color:#c3dfec;font-size:14px;line-height:1.42}
+.career{border-radius:11px;padding:17px;border:1px solid #33586c;background:linear-gradient(145deg,#102f42,#061622);display:flex;flex-direction:column;gap:12px;min-height:min-content}
+.career.live{border-color:#69f7cf;background:linear-gradient(128deg,#125551,#081b28)}
+.career .info{color:#d2e7ec;line-height:1.48}
+.hangar .refund{flex-shrink:0;font-size:13px;border-color:#6390a1;color:#adf1fc;min-height:38px;padding:6px}
+.hangar .stepHint{font-size:12px;color:#acc3d4}
+.hangar .owned{color:#80f5d6}
+.hangar .details .learn{margin-top:4px}
+.hangar .tech.blocked{opacity:.82;border-style:dashed}
+.hangar .caution:empty{display:none}
+.hangar .systems button{flex-shrink:0}
+@media(max-height:600px),(max-width:880px){
+ .hangarbar button{padding:0 10px}
+ .hangar .pilots{gap:7px}
+ .hangar .training,.career .info,.hangar .refund{font-size:12px}
+ .career{padding:10px;gap:6px}
+ .career .info{line-height:1.33}
+}
+@media(max-width:680px),(max-height:349px){
+ .hangarbar{gap:4px}
+ .hangarbar button{padding:0 6px;font-size:11px}
+ .hangar .budget{font-size:10px}
+ .hangar .training,.career .info,.career .learn{font-size:11px}
+ .hangar .pilots{gap:4px}
+ .career{padding:6px}
+ .hangar .exit{width:32px}
+ .career .model{font-size:15px}
+}
