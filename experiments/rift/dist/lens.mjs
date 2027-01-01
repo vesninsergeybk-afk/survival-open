@@ -363,33 +363,46 @@ function software(canvas){
     a[i+4]=a[i+1]*.39-a[i]*.047-time*2.1
     a[i]=ox+k*(dx*l.u-dy*l.v);a[i+1]=oy+k*(D*l.c-h*l.d);a[i+2]=k*(D*l.d+h*l.c)
    }
+   const detailed=k>.76,phaseU=time*.61,phaseV=time*5.61
    for(let i=0;i<idx.length;i+=3){
     const j=idx[i]*10,r=idx[i+1]*10,s=idx[i+2]*10,x=a[j],y=a[j+1]
     const X=a[r],Y=a[r+1],A=a[s],B=a[s+1]
     const x0=max(0,Math.ceil(min(x,X,A))),x1=min(w-1,Math.floor(max(x,X,A)))
     const y0=max(0,Math.ceil(min(y,Y,B))),y1=min(h-1,Math.floor(max(y,Y,B)))
     const u=X-x,v=Y-y,p=A-x,q=B-y,det=u*q-v*p
-    if(det<=.00001)continue
+    if(det<=.00001||x0>x1||y0>y1)continue
+    const mask0=a[j+9],mask1=a[r+9],mask2=a[s+9]
+    const lo=min(mask0,mask1,mask2),hi=max(mask0,mask1,mask2)
+    // The covered weights may reach -1e-5. For masks in [3.5,4.5],
+    // the extrapolation across an edge is at most 2e-5 (plus rounding).
+    // Leave a wider margin and use the exact old test near the shoreline.
+    const bounded=lo>=3.5&&hi<=4.5
+    if(bounded&&hi<3.9999)continue
+    const wet=bounded&&lo>4.0001
+    const z0=a[j+2],z1=a[r+2],z2=a[s+2]
+    const u0=a[j+3],u1=a[r+3],u2=a[s+3],v0=a[j+4],v1=a[r+4],v2=a[s+4]
+    const r0=a[j+6],r1=a[r+6],r2=a[s+6],g0=a[j+7],g1=a[r+7],g2=a[s+7],b0=a[j+8],b1=a[r+8],b2=a[s+8]
+    const df=q/det,dt=v/det
     for(let b=y0;b<=y1;b++){
      let f=((x0-x)*q-(b-y)*p)/det,t=((b-y)*u-(x0-x)*v)/det
-     for(let m=x0,h0=b*w+m;m<=x1;m++,h0++,f+=q/det,t-=v/det){
+     for(let m=x0,h0=b*w+m;m<=x1;m++,h0++,f+=df,t-=dt){
       const o=1-f-t
-      if(f<-.00001||t<-.00001||o<-.00001||a[j+9]*o+a[r+9]*f+a[s+9]*t<4)continue
-      const d=a[j+2]*o+a[r+2]*f+a[s+2]*t
+      if(f<-.00001||t<-.00001||o<-.00001||(!wet&&mask0*o+mask1*f+mask2*t<4))continue
+      const d=z0*o+z1*f+z2*t
       if(d<depth[h0])continue
       depth[h0]=d
-      const base=o*a[j+6]+f*a[r+6]+t*a[s+6]
+      const base=o*r0+f*r1+t*r2
       let light=255,glow=0
-      if(k>.76){
-       const U=o*a[j+3]+f*a[r+3]+t*a[s+3],V=o*a[j+4]+f*a[r+4]+t*a[s+4]
-       const swell=windSample(wind,U,V),micro=windSample(wind,U*1.67+time*.61,V*1.85+time*5.61+swell*.44)
+      if(detailed){
+       const U=o*u0+f*u1+t*u2,V=o*v0+f*v1+t*v2
+       const swell=windSample(wind,U,V),micro=windSample(wind,U*1.67+phaseU,V*1.85+phaseV+swell*.44)
        const wave=swell+.58*micro
        light+=41*wave
        glow=480*min(.58,base)*max(0,wave-.35)
       }
       const red=min(255,light*base+glow)
-      const green=min(255,light*(o*a[j+7]+f*a[r+7]+t*a[s+7])+glow)
-      const blue=min(255,light*(o*a[j+8]+f*a[r+8]+t*a[s+8])+glow)
+      const green=min(255,light*(o*g0+f*g1+t*g2)+glow)
+      const blue=min(255,light*(o*b0+f*b1+t*b2)+glow)
       px[h0]=(red|0)|(green<<8)|(blue<<16)|0xff000000
      }
     }
