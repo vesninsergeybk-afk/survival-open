@@ -1,6 +1,6 @@
 import {exercise,toOrbit,decision,resumeLaunch} from './delta.mjs'
 import {missionPhase,options} from './expedition.mjs'
-import {drawChart} from './expedition-art.mjs'
+import {drawChart,preparePit,pitPrepared,cancelPitPreparation} from './expedition-art.mjs'
 import {profileSlot,chapterSlot,chapterSlotV2,validOrbitSave} from './orbit-profile.mjs'
 import {uplink,axes,tilt,steer,repairCost,patchHull} from './pilot.mjs'
 import {workshop,available} from './refit.mjs'
@@ -21,9 +21,9 @@ const drill=flight==='intercept',storm=flight==='wildfire',range=flight==='salvo
 const orbitSlot=radarTest?'radarOrbit':grottoTest?'grottoOrbit':drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
 const pitTest=flight==='pit',spaceTest=flight==='cosmos'
 const slot=pitTest?'pit098':spaceTest?'cosmos098':radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
-const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
+const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),captured=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
-let frameProbe=null
+let frameProbe=null,pitPending=null,pitError=null,pitResize=false,pitInputFrozen=false
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
 // Keep defence on the thumb that can release the gun, in either layout.
 if(touch){
@@ -32,11 +32,50 @@ if(touch){
  $('deck').classList.toggle('thumbs',true)
 }
 const text=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t}
+function pitBlocked(data=s){return !!(data?.mission&&!data.mission.orbit&&data.mission.phase!=='trip'&&!pitPrepared())}
+function warmPit(){
+ if(!s?.mission||s.mission.orbit||pitPrepared()||pitPending||pitError)return
+ const job=preparePit();pitPending=job
+ job.then(()=>{if(pitPending===job)pitPending=null},error=>{
+  if(pitPending===job){pitPending=null;if(error?.name!=='AbortError')pitError=error}
+ })
+}
+function abandonPit(){
+ pitPending=null;pitError=null;pitInputFrozen=false
+ cancelPitPreparation()
+}
+function capturePointer(element,id){element.setPointerCapture(id);captured.set(id,element)}
+function releaseInputPointers(){
+ const owners=[...captured];captured.clear()
+ for(const [id,element] of owners)try{if(element.hasPointerCapture(id))element.releasePointerCapture(id)}catch{}
+}
+addEventListener('lostpointercapture',e=>{if(captured.get(e.pointerId)===e.target)captured.delete(e.pointerId)})
+function resizeView(){
+ if(pitBlocked()){pitResize=true;return false}
+ pitResize=false;v.resize();return true
+}
+function waitPit(){
+ warmPit()
+ if(!pitBlocked()||s.mode!=='play'){pitInputFrozen=false;return false}
+ if(!pitInputFrozen){
+  // Loading is a real pause in simulation, not an input buffer. Preserve
+  // account/settings/calibration, but require a new gesture when ready.
+  pitInputFrozen=true;reset();releaseInputPointers();axis=[0,0];sampleAt=-Infinity
+ }
+ lag=0;if(frameProbe)frameProbe.cut()
+ if(pitError&&!opened){
+  const el=dialog('lost','Карта карьера','Подготовка прервана')
+  el('p','Не удалось подготовить карту. Повторите попытку.')
+  button(row(),'Повторить',()=>{pitError=null;resume();warmPit()},'main')
+  button(row(),'В меню',()=>location.replace('index.html'))
+ }else if(!opened)text('goal','Подготовка карьера…')
+ return true
+}
 const quality=['Авто','Высокая','Экономная']
 function setQuality(q){
  const eco=q===2||q===0&&!!v.render.cpu
  v.quality=q;v.slowFrames=0;v.detail=null;v.drawMs=0
- if(!!v.eco!==eco){v.eco=eco;v.resize()}
+ if(!!v.eco!==eco){v.eco=eco;resizeView()}
 }
 setQuality(Math.max(0,quality.indexOf(get('surfaceQuality'))))
 function header(){
@@ -150,8 +189,9 @@ function openUnified(data,chapter=false){
 function orbit(){location.href='classic.html#'+(radarTest||grottoTest||storm||range||clash||trial?orbitSlot:'orbit')}
 function enter(data){
  if(frameProbe)frameProbe.reset()
- s=data;lastId=s.saveId;$('menu').hidden=true;$('hud').hidden=false
+ s=data;pitError=null;pitInputFrozen=false;warmPit();lastId=s.saveId;$('menu').hidden=true;$('hud').hidden=false
  v.reset();v.zoom=storm?1.31:1.09;v.lens.state=null
+ if(pitResize&&!pitBlocked())resizeView()
  resume();orientation();v.draw(s,0);hud()
 }
 function nextChapter(data,north=false){
@@ -167,6 +207,7 @@ async function launch(fresh=false){
  try{
   if(!await loaded)throw Error('art')
   const data=!fresh&&saved?restore(saved):pitTest||spaceTest?exercise(spaceTest):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
+  if(pitBlocked(data))await preparePit()
   if(data.mode==='victory'){s=data;finish();return}
   if(data.mode==='won'){
    if(regularCampaign()||pitTest||spaceTest){
@@ -183,6 +224,7 @@ async function launch(fresh=false){
    }else orbit()
    return
   }
+  if(!data.mission||data.mission.orbit)abandonPit()
   enter(data)
   if(fresh||!saved)record()
  }catch(err){
@@ -281,7 +323,7 @@ function pause(focusDiagnostic=false){
  })
  diag.setAttribute('aria-pressed',String(!!frameProbe))
  frameReport(el)
- button(g,'В меню',()=>{if(!s.entryScene&&!scene(s.hive))record();s=null;resume();$('menu').hidden=false;$('hud').hidden=true;header()})
+ button(g,'В меню',()=>{if(!s.entryScene&&!scene(s.hive))record();s=null;abandonPit();resume();releaseInputPointers();if(pitResize)resizeView();$('menu').hidden=false;$('hud').hidden=true;header()})
  if(v.render.cpu)el('p','Браузер включил программную графику. Объёмные модели сохранены, отражения упрощены.')
  else if(v.quality===0&&v.eco)el('p','Графика упрощена для плавного полёта. Нажмите «Графика», чтобы вернуть высокую детализацию.')
  el('p','Игра запоминает ремонт, получение снаряжения, покупки и выполнение задач. При выходе в меню во время полёта игра сохраняет текущую позицию.')
@@ -383,6 +425,7 @@ function cancelPoint(){
  placing=null;v.bombSight=null;delete one.point
 }
 function choosePoint(){
+ if(pitBlocked())return
  if(placing){cancelPoint();return}
  if(!s.armed||s.grip||s.ending||s.entryScene||scene(s.hive)||nano(s.hive)||s.hive.stage==='flight')return
  if(s.hive.stage==='lesson'&&!s.hive.rig){tell('Сначала поставьте орудие на чашу');return}
@@ -419,10 +462,10 @@ function sendPoint(e){
 $('flight').oncontextmenu=e=>e.preventDefault()
 const cmd={KeyG:'siege',KeyV:'swarm',KeyE:'use',KeyQ:'pulse',KeyR:'height',KeyT:'tower',ShiftLeft:'dash',ShiftRight:'dash'}
 const panelKey={KeyM:map,KeyU:upgrade,KeyC:()=>camera(),Escape:pause,Equal:()=>zoom(1.2),Minus:()=>zoom(1/1.2)}
-function toggleUse(){if(s){s.latch=!s.latch;if(!context(s))s.latch=false}}
+function toggleUse(){if(s&&!pitBlocked()){s.latch=!s.latch;if(!context(s))s.latch=false}}
 let sensor=false,zero=null,axis=[0,0],sampleAt=-Infinity,rotation
 function sample(e){
- if(!sensor||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return
+ if(pitBlocked()||!sensor||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return
  const angle=screen.orientation?.angle??window.orientation??0
  const q=axes(e.beta,e.gamma,angle)
  if(!zero||angle!==rotation){zero=q;rotation=angle;axis=[0,0]}
@@ -449,11 +492,16 @@ async function sensors(){
  }catch{if(opened==='pause')panel.append('Датчик недоступен. Джойстик работает.') }
 }
 function zoom(k){v.zoom=Math.max(.65,Math.min(3.55,v.zoom*k))}
-$('camera').onclick=camera;$('plus').onclick=()=>zoom(1.22);$('minus').onclick=()=>zoom(1/1.22)
+$('camera').onclick=()=>{if(s&&!opened&&!pitBlocked())camera()};$('plus').onclick=()=>{if(s&&!opened&&!pitBlocked())zoom(1.22)};$('minus').onclick=()=>{if(s&&!opened&&!pitBlocked())zoom(1/1.22)}
 addEventListener('keydown',e=>{
  if(e.code==='Escape'&&opened&&!['lost','won'].includes(opened)){resume();return}
  if(!s||opened||!$('rotate').hidden)return
  if(e.repeat)return
+ if(pitBlocked()&&e.code!=='Escape'){
+  if(e.code==='KeyM'||e.code==='KeyU'){e.preventDefault();panelKey[e.code]()}
+  else if(cmd[e.code]||panelKey[e.code]||['KeyF','Space','Enter','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
+  return
+ }
  if(scene(s.hive)&&e.code!=='Escape'){
   if(e.code==='KeyE'||e.code==='Enter'){one.decision='enter';one.skip=true}
   if(e.code==='KeyX')one.decision='leave'
@@ -471,8 +519,8 @@ addEventListener('keyup',e=>keys.delete(e.code))
 function hold(name,fn){
  const b=$(name)
  b.onpointerdown=e=>{
-  if(!s||opened)return
-  e.preventDefault();b.setPointerCapture(e.pointerId)
+  if(!s||opened||pitBlocked())return
+  e.preventDefault();capturePointer(b,e.pointerId)
   holds.set(e.pointerId,name);fn(e)
  }
 }
@@ -487,9 +535,9 @@ hold('use',toggleUse)
 hold('switch',armPoint)
 hold('rig',()=>{cancelPoint();one.siege=true})
 hold('cloud',()=>one.swarm=true)
-$('enter').onclick=()=>one.decision='enter'
-$('leave').onclick=()=>one.decision='leave'
-$('skip').onclick=()=>one.skip=true
+$('enter').onclick=()=>{if(s&&!opened&&!pitBlocked())one.decision='enter'}
+$('leave').onclick=()=>{if(s&&!opened&&!pitBlocked())one.decision='leave'}
+$('skip').onclick=()=>{if(s&&!opened&&!pitBlocked())one.skip=true}
 for(let id of ['boost','pulse','height','tower'])hold(id,()=>one[id==='boost'?'dash':id]=true)
 function motion(e){
  if(!joy||joy.id!==e.pointerId)return
@@ -498,8 +546,8 @@ function motion(e){
  $('joy').firstElementChild.style.transform='translate('+joy.dx*23+'px,'+joy.dy*23+'px)'
 }
 function stick(e){
- if(joy||!s||opened)return
- e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)
+ if(joy||!s||opened||pitBlocked())return
+ e.preventDefault();capturePointer(e.currentTarget,e.pointerId)
  const j=$('joy').getBoundingClientRect()
  joy={x:e.clientX,y:e.clientY,dx:0,dy:0,id:e.pointerId}
  if(e.currentTarget===$('joy')){joy.x=j.left+j.width/2;joy.y=j.top+j.height/2;motion(e)}
@@ -507,23 +555,24 @@ function stick(e){
 }
 $('joy').onpointerdown=stick
 $('flight').onpointerdown=e=>{
- if(!s||opened)return
+ if(!s||opened||pitBlocked())return
  if(placing){
   e.preventDefault()
   if(e.button===2){cancelPoint();return}
-  if(placing.id==null){e.currentTarget.setPointerCapture(e.pointerId);placing.id=e.pointerId;setPoint(e)}
+  if(placing.id==null){capturePointer(e.currentTarget,e.pointerId);placing.id=e.pointerId;setPoint(e)}
   return
  }
  if(e.pointerType==='mouse'){
-  e.currentTarget.setPointerCapture(e.pointerId);aim={id:e.pointerId,world:true,x:e.clientX,y:e.clientY};one.fire=true;return
+  capturePointer(e.currentTarget,e.pointerId);aim={id:e.pointerId,world:true,x:e.clientX,y:e.clientY};one.fire=true;return
  }
  if(joy){
-  e.currentTarget.setPointerCapture(e.pointerId)
+  capturePointer(e.currentTarget,e.pointerId)
   pinch={id:e.pointerId,d:Math.hypot(e.clientX-joy.x,e.clientY-joy.y),z:v.zoom};return
  }
  stick(e)
 }
 addEventListener('pointermove',e=>{
+ if(pitBlocked())return
  // Tap then aim as before, or sweep directly from the weapon onto the field.
  const a=placing?.start
  if(a&&a.id===e.pointerId&&placing.id==null&&Math.hypot(e.clientX-a.x,e.clientY-a.y)>39)placing.id=a.id
@@ -542,6 +591,8 @@ addEventListener('pointermove',e=>{
  motion(e)
 })
 function end(e){
+ captured.delete(e.pointerId)
+ if(pitBlocked())return
  if(placing?.start?.id===e.pointerId){
   const a=placing.start
   if(e.type==='pointercancel'||(placing.id===e.pointerId&&Math.hypot(e.clientX-a.x,e.clientY-a.y)<32))cancelPoint()
@@ -556,8 +607,8 @@ function end(e){
   aim=null
  }
 }
-addEventListener('pointerup',end);addEventListener('pointercancel',e=>{if(holds.get(e.pointerId)==='use')s.latch=false;end(e)})
-addEventListener('wheel',e=>{if(s&&!opened)zoom(e.deltaY<0?1.13:1/1.13)})
+addEventListener('pointerup',end);addEventListener('pointercancel',e=>{if(s&&!pitBlocked()&&holds.get(e.pointerId)==='use')s.latch=false;end(e)})
+addEventListener('wheel',e=>{if(s&&!opened&&!pitBlocked())zoom(e.deltaY<0?1.13:1/1.13)})
 function aimAngle(){
  if(!aim)return
  if(aim.world){const o=v.lens.world(aim.x,aim.y);return Math.atan2(o.y-s.p.y,o.x-s.p.x)}
@@ -565,6 +616,7 @@ function aimAngle(){
  if(Math.hypot(dx,dy)>13){const q=v.lens.input(dx,dy);return Math.atan2(q[1],q[0])}
 }
 function input(){
+ if(pitBlocked())return {x:0,y:0,use:false,fire:false}
  const down=(...k)=>Number(k.some(a=>keys.has(a)))
  let x=joy?.dx??down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')
  let y=joy?.dy??down('KeyS','ArrowDown')-down('KeyW','ArrowUp')
@@ -662,6 +714,8 @@ function loop(now){
  requestAnimationFrame(loop)
  let dt=Math.min(.13,(now-clock)/1000);clock=now
  if(opened||!s||!$('rotate').hidden||dt<0){if(frameProbe)frameProbe.cut();return}
+ if(waitPit())return
+ if(pitResize)resizeView()
  const probe=frameProbe
  if(probe)probe.begin(now,s,v)
  const t0=probe?performance.now():0
@@ -675,7 +729,9 @@ function loop(now){
   if(s.saveId!==lastId&&s.mode==='play')record()
   if(s.mode==='play'&&s.mission&&(s.brief||s.decide)){dispatch();break}
   if(planner&&s.armed&&s.mode==='play'){map();break}
+  if(pitBlocked()){lag=0;break}
  }
+ if(waitPit())return
  const t1=probe?performance.now():0
  for(const e of s.events){event(e,s,v.lens);if(!['thunder','servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)}
  s.events.length=0;if(!opened)mix(s)
@@ -686,7 +742,8 @@ function loop(now){
  if(probe){if(opened||s.mode!=='play')probe.cut();else probe.add(s,v,t0,t1,t2,t3,performance.now())}
  if(s.mode!=='play')finish()
 }
-addEventListener('resize',()=>{if(frameProbe)frameProbe.cut();orientation();v.resize();if(s)v.draw(s,0)})
+addEventListener('resize',()=>{if(frameProbe)frameProbe.cut();orientation();if(resizeView()&&s)v.draw(s,0)})
+addEventListener('pagehide',abandonPit)
 addEventListener('blur',()=>{if(s&&!opened)pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&s&&!opened)pause()})
 requestAnimationFrame(loop)

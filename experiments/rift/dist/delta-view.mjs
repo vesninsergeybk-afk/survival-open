@@ -1,4 +1,4 @@
-import {expeditionArt,planet,preparePit} from './expedition-art.mjs'
+import {expeditionArt,planet,pitPrepared} from './expedition-art.mjs'
 import {localTrees,intensity} from './biosphere.mjs'
 import {daylight,shadows,gravel,caldera,localLights,strata,shafts,wreckage,flush} from './daylight.mjs'
 import {charcoal,fieldArt} from './wildland-art.mjs'
@@ -165,12 +165,10 @@ export class DeltaView extends View{
   super.add(e)
  }
  draw(s,dt){
+  // A restored quarry or an exceptionally slow preparation may arrive
+  // before the textures are ready. Keep the last complete frame untouched.
+  if(s.mission&&!s.mission.orbit&&s.mission.phase!=='trip'&&!pitPrepared())return false
   sampleDetail(this,dt)
-  if(s.mission&&!s.mission.orbit&&!this.pitWarming){
-   this.pitWarming=true
-   if(typeof requestIdleCallback==='function')requestIdleCallback(preparePit,{timeout:2000})
-   else setTimeout(preparePit,260)
-  }
   const drawStart=performance.now()
   camera(this,s,dt)
   const l=this.lens,c=this.c,g=this.sky,w=this.w,h=this.h,p=s.p,t=s.t,R=this.render,z=l.scale,H=p.z,e=s.ending||0
