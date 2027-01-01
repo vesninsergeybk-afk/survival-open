@@ -26,10 +26,21 @@ function floating(s,dt,hurt,damage){
  for(const a of s.slicks.slice()){
   a.life-=dt;a.fire=max(0,a.fire-dt*(1+.64*s.rain))
   a.r+=(a.limit-a.r)*(1-Math.exp(-.59*dt))
-  const y=a.y+dt*(3.25+.095*s.windY),x=a.x+dt*.11*s.windX
+  const age=s.t-a.t,wx=s.windX||0,wy=s.windY||0
+  const flow=2.8+1.6*sin(.0057*a.x+.33*age)+1.4*cos(a.y*.012)
+  const drag=1-Math.exp(-.84*dt)
+  a.vx=(a.vx||0)*(1-drag)+drag*(wx*.147+2.6*sin(a.y*.013+.69*age))
+  a.vy=(a.vy||0)*(1-drag)+drag*(flow+.146*wy)
+  a.stretch=min(.48,hypot(a.vx,a.vy)*.053)
+  const y=a.y+dt*a.vy,x=a.x+dt*a.vx
   if(shore(x,y)<-2){a.x=x;a.y=y}
   else if(shore(a.x,y)<-1)a.y=y
-  if(a.fire>1)exposure(s,a,a.r*.69,hurt,damage)
+  if(a.fire>1){
+   exposure(s,a,a.r*.79,hurt,damage)
+   for(const b of s.slicks)if(b!==a&&b.life>10&&b.fire===0&&!b.relit&&dist(a,b)<(a.r+b.r)*.81){
+    b.relit=true;b.fire=min(11,b.life-3)
+   }
+  }
  }
  s.slicks=s.slicks.filter(a=>a.life>0)
 }

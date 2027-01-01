@@ -1,3 +1,4 @@
+import {fly} from './expedition.test.mjs'
 // Full-length regression flights at 60 Hz. No inventory grants, position
 // edits or invulnerability. The pilot follows the in-game route marker.
 import assert from 'node:assert/strict'
@@ -10,7 +11,7 @@ import {secret} from './dist/systems.mjs'
 
 const {dist}=D
 function campaign(style){
- const s=D.create()
+ let s=D.create()
  const rockets=style==='rockets'
  let phase='',phaseAt=0
  for(let frame=0;frame<60*230&&s.mode==='play';frame++){
@@ -39,7 +40,7 @@ function campaign(style){
    i.height=!i.use&&s.high!==(d>650&&s.carrying>=0)
    i.rescue=true;i.cover=true
   }
-  D.step(s,i);s.events=[]
+  D.step(s,i);s.events=[];if(s.mission){s=fly(s,"jam","tug",false);break}
  }
  console.log(style,s.mode,D.task(s),Math.round(s.t),'seconds',s.kills,'kills',s.survivors,'rescued')
  assert.equal(s.mode,'won');assert.equal(D.count(s),3);assert.equal(s.survivors,3)
@@ -48,6 +49,16 @@ function campaign(style){
 }
 for(const style of ['rail','rockets']){
  const s=campaign(style)
+ const next=D.toOrbit(D.restore(D.snapshot(s)))
+ assert.deepEqual(next.mods,s.mods)
+ assert.deepEqual(next.training,s.training)
+ assert.equal(next.rack,s.rack)
+ assert.equal(next.hive.eaten,s.hive.eaten)
+ assert.equal(next.hive.memory,s.hive.memory)
+ assert.equal(next.hive.gift,true)
+ const end=fly(next,style==='rail'?'jam':'rescue',style==='rail'?'tug':'lens',false)
+ assert.equal(end.mode,'victory')
+ console.log(style,'Delta + orbit',Math.round(end.t),'seconds',end.mission.saved,'transports')
  for(const route of ['jam','rescue','ghost']){ 
   let save=orbitSave(s)
   for(let stage=0;stage<3;stage++){
@@ -80,3 +91,4 @@ for(const style of ['rail','rockets']){
   }
  }
 }
+

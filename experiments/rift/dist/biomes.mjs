@@ -203,7 +203,7 @@ export function drawTree(v,s,obj,a,j,f=0,fallAngle=a.a){
  const far=pixels<(low?38:19),near=pixels>(low?94:47)
  const age=s.t-(s.charred?.[j]??Infinity),burnt=age>1.7
  const scorch=Math.min(1,Math.max(0,age/1.7))
- if(!f&&!scorch&&v.lens.pitch<.98&&pixels<85){
+ if(!f&&!scorch){
   shade(g,a.x+r*.29,a.y+r*.41,r*1.11,r*.93,.81)
   shade(g,a.x,a.y,r*.73,r*.61,.74)
   canopyTile(v,s,g,a,j,leaf,r)

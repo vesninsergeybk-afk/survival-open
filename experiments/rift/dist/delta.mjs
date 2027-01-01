@@ -1,3 +1,4 @@
+import {missionAction,missionTarget,missionTask,missionUse,failLaunch,enterOrbit,choose,advanceMission,strikePart} from './expedition.mjs'
 import {cost,points,initProgress,practice,earn,recover,kitHit,trained} from './progress.mjs'
 import {approach as attackRun,lead,burst,fireBursts,evadeFlock} from './flight-ai.mjs'
 import {bodies} from './motion.mjs'
@@ -264,6 +265,7 @@ export function atRiver(s){
   s.way===1&&s.carrying<0&&s.hive.stage!=='battle'&&hypot(s.p.x-1770,s.p.y-500)<1040
 }
 export function target(s){
+ if(s.mission)return missionTarget(s)
  if(atRiver(s)){
   const a=near(s.p,s.ships.filter(a=>a.river&&a.hp>0))
   if(a)return {...a,label:a.heavy?'Шагоход':a.type==='gun'?'Батарея':'Дозор'}
@@ -281,6 +283,7 @@ export function target(s){
  return s.cells[s.way]
 }
 export function task(s,touch=true){
+ if(s.mission)return missionTask(s)
  if(s.fireDemo&&s.t<17&&atRiver(s))return s.t<5.5?'Следите за левым берегом':s.t<8?'Второй корабль падает в реку':s.scars.some(a=>a.burn)?'Держитесь выше огня':'Приготовьтесь к атаке дозора'
  if(atRiver(s))return 'Очистите переправу · '+s.crossing.kills+'/4'
  if(s.entryScene)return s.rescued?'Связь установлена · Дозор 07':s.entryScene<6.4?'Пожиратель схватил разведчика':'Сигнал потерян'
@@ -307,7 +310,8 @@ function selectNext(s){
 export function context(s){
  const p=s.p,d=o=>dist(p,o)
  if(s.ending||s.mode!=='play'||busy(s.hive)||scene(s.hive)||nano(s.hive))return null
- if(!s.grip&&approach(s))return {key:'iva',o:ivaPoint,label:'Слушать'}
+ if(s.mission&&s.mission.phase!=='return')return missionAction(s)
+ if(!s.grip&&!s.mission&&approach(s))return {key:'iva',o:ivaPoint,label:'Слушать'}
  if(s.beast&&d(s.beast)<(has(s,1)?254:174)&&(!s.high||s.grip))return {key:'cut',label:s.grip?'Освободиться':'Щупальце',o:s.beast}
  if(d(dock)<148&&(!s.fixed||s.p.hp<s.maxHp&&s.t>=s.served))return {key:'dock',o:dock,label:s.fixed?'Ремонт':'Запуск'}
  if(s.fixed){
@@ -329,6 +333,8 @@ function use(s,a){
  const {key,o,i}=a
  fx(s,'gate',o)
  switch(key){
+  case 'mission':missionUse(s,wingAPI);return
+  case 'mount':equip(s,!s.rack);return
   case 'iva':meet(s);return
   case 'dock':
    if(!s.fixed){s.fixed=true;s.patrol=s.t+1.6;s.entry=s.t;reward(s,1);say(s,'Связь восстановлена. Арсенал за перевалом.')}
@@ -341,7 +347,7 @@ function use(s,a){
    s.carrying=o.i;s.way=o.i;reward(s,1);repair(s,15);s.p.shield=min(s.maxShield,s.p.shield+12);s.p.inv=max(s.p.inv,1.3);s.nextWave=s.t+2;s.ambush=true
    say(s,'Груз закреплён. Скорость снижена. Возвращайтесь к столу.');break
   case 'pad':
-   if(s.carrying<0){s.strike=null;s.orbital=null;s.ending=.001;purge(s);s.shots=[];s.beast=null;s.p.x=pad.x;s.p.y=pad.y;s.p.vx=s.p.vy=0;fx(s,'lift',pad);return}
+   if(s.carrying<0){if(!s.quarryDone){failLaunch(s,wingAPI);return} s.mission=null;s.strike=null;s.orbital=null;s.ending=.001;purge(s);s.shots=[];s.beast=null;s.p.x=pad.x;s.p.y=pad.y;s.p.vx=s.p.vy=0;fx(s,'lift',pad);return}
    s.newPower=s.carrying;s.delivered[s.carrying]=true;s.carrying=-1;s.ambush=false;repair(s,27);s.p.shield=s.maxShield;earn(s,2,'Доставка');s.siegeUnlocked=true
    reward(s,2);selectNext(s);say(s,count(s)<3?powers[s.newPower]:'Стол заряжен. Можно взлетать или продолжить разведку.',6)
    if(count(s)===2&&!s.seen){s.entryScene=.001;purge(s);s.strike=null;s.shots=[]}
@@ -401,6 +407,7 @@ function forest(blocks){
 }
 
 function groundHit(s,o,r,burn,wreck=false){
+ if(s.mission?.orbit)return false
  const {x,y}=o
  if(shore(x,y)<=0)return false
  const mark={x,y,t:s.t,r,burn,wreck}
@@ -425,6 +432,7 @@ function clearPath(s,a){
  }
 }
 function crash(s,o,big){
+ if(s.mission?.orbit)return
  const z=o.z,gravity=big?89:107,up=19
  const life=(up+Math.sqrt(up*up+2*gravity*z))/gravity
  const vx=(o.vx||0)*.89,vy=(o.vy||0)*.89
@@ -544,6 +552,7 @@ function impact(s,a,n,by,source,blocked=false){
 const tetherReady=s=>!(s.tether>s.t)&&s.nextComet>s.t
 export function damage(s,a,n,by='auto',source=s.p){
  if(!a||a.hp<=0||a.roost)return
+ if(a.port&&strikePart(s,a,n,by,wingAPI))return
  if(a.type==='core'||a.type==='carrier'){
   if(a.type==='core'&&relays(s)||a.type==='carrier'&&!s.scan&&s.ships.some(o=>o.type==='jammer'&&o.escort&&o.hp>0)||by!=='comet'&&!a.exposed){
    impact(s,a,n,by,source,true);return
@@ -692,7 +701,7 @@ function hostiles(s,dt){
  }
  if(dist(s.p,zones[1])>1200)s.flockAt=null
  const birds=s.ships.filter(a=>a.type==='bird')
- net.members=s.ships.filter(a=>!['bird','walker','core'].includes(a.type))
+ net.members=s.ships.filter(a=>!a.port&&!['bird','walker','core'].includes(a.type))
  for(const a of net.members)if(s.jam>t)a.muted=s.jam
  receive(net,t)
  for(const ev of net.radioEvents)if(!ev.shown){
@@ -712,7 +721,7 @@ function hostiles(s,dt){
  s.routeTime+=t<s.convStopped?0:dt
  for(const a of s.ships){
   if(a.stun>t&&a.lock){a.lock=null;a.fire=max(a.fire,a.stun+.24)}
-  if(a.hp<=0||a.stun>t||a.caught||a.roost)continue
+  if(a.hp<=0||a.port||a.stun>t||a.caught||a.roost)continue
   if(a.recover>t){
    a.x+=a.vx*dt;a.y+=a.vy*dt;a.vx*=1-dt*4;a.vy*=1-dt*4;constrain(a);continue
   }
@@ -867,7 +876,7 @@ function hostiles(s,dt){
  }
 }
 function canTarget(s,a,manual){
- if(a.hp<=0||a.caught||a.roost)return false
+ if(a.hp<=0||a.caught||a.roost||a.port&&(!manual||!['rail','gun'].includes(a.method)))return false
  if(a.type==='core'&&relays(s))return false
  if(!manual&&(a.type==='core'||a.type==='carrier')&&!a.exposed)return false
  return (manual||abs(a.z-s.p.z)<57)&&visible(s.p,a)
@@ -879,7 +888,7 @@ export function lock(s,i,manual=true){
   const d=dist(p,a)
   if(d>range||!canTarget(s,a,manual))continue
   const theta=i.aim==null?0:abs(turn(dir(p,a)-i.aim))
-  const score=d+theta*274-(a.relay?117:0)
+  const score=d+theta*274-(a.port?450:a.relay?117:0)
   if(score<value){value=score;pick=a}
  }
  return pick
@@ -1007,13 +1016,14 @@ function hands(s,i,dt){
   else{s.high=!s.high;fx(s,'lift',p);say(s,s.high?'Высоко · Дозор видит дальше. Шагоходы не достанут.':'Низко · Доступны резак и стыковка',2.4)}
  }
  let a=context(s)
- if(a&&(i.use||s.latch)&&s.high){
+ if(a&&a.key!=='mount'&&(i.use||s.latch)&&s.high){
   if(!rockAt(p.x,p.y,43))s.high=false
   else say(s,'Закрыто скалой')
  }
  s.lift=clamp(s.lift+(s.high?1:-1)*dt*1.67);p.z=43+91*s.lift-26*s.hive.stand
  s.drill=null
- if((i.use||s.latch)&&a&&s.lift<.18){
+ if((i.use||s.latch)&&a&&(s.lift<.18||a.key==='mount')){
+  if(a.key==='mission')s.drill={x:a.o.x,y:a.o.y,dir:dir(p,a.o)}
   const o=a.o
   if(a.key==='mine'||a.key==='cut'){
    s.drill={x:o.x,y:o.y,dir:dir(p,o)}
@@ -1049,7 +1059,7 @@ function hands(s,i,dt){
    }
   }else{
    if(s.operation!==a.key){s.operation=a.key;s.progress=0}
-   const duration=a.key==='dock'?2.45:a.key==='pad'&&s.carrying<0?2:a.key==='scan'?1.9:.82
+   const duration=a.key==='mission'?s.mission.phase==='valve'?4.1:2.35:a.key==='mount'?.18:a.key==='dock'?2.45:a.key==='pad'&&s.carrying<0?2:a.key==='scan'?1.9:.82
    s.progress+=dt/duration
    if(s.progress>=1){s.progress=0;s.operation=null;s.latch=false;use(s,a)}
   }
@@ -1274,14 +1284,33 @@ function finale(s,dt,i){
  s.ending+=dt
  if(s.ending>=33){s.mode='won';checkpoint(s)}
 }
-const wingAPI={detonate,bomb,fall,fx,say,damage,hurt,demolish,blast,beginWave,rockAt,checkpoint}
+export function resumeLaunch(s){
+ if(s.mode!=='won'||s.quarryDone)return s
+ s.mode='play';s.ending=0;s.evac=null;s.high=false;s.lift=0;s.p.z=43
+ s.p.hp=s.maxHp;s.survivors=0;s.covered=false;s.held=false;s.wx=4100
+ failLaunch(s,wingAPI)
+ return s
+}
+export function toOrbit(s){return enterOrbit(s,wingAPI)}
+export function decision(s,key){return choose(s,key,wingAPI)}
+export function exercise(space=false){
+ const s=estuary()
+ Object.assign(s,{seen:true,delivered:[true,true,true],found:[0,1,2],ore:20,insight:6,maxHp:135,maxShield:65})
+ for(const a of s.cells)a.free=true
+ s.mods=[[0,1],[0],[0,1],[0,1],[0,2],[0],[0,1],[0,2]]
+ Object.assign(s.hive,{gift:true,won:true,stage:'done',eaten:12,marked:false})
+ Object.assign(s.p,{hp:135,shield:65,x:0,y:300})
+ if(space)return toOrbit(s)
+ s.ships=[];failLaunch(s,wingAPI);return s
+}
+const wingAPI={unit,purge,detonate,bomb,fall,fx,say,damage,hurt,demolish,blast,beginWave,rockAt,checkpoint}
 export function step(s,i={},dt=1/60){
  if(s.mode!=='play')return
  s.t+=dt;const start=s.events.length
- weatherStep(s,dt)
+ if(s.mission?.orbit){s.rain=0;s.windX=s.windY=0}else weatherStep(s,dt)
  const phase=s.t%75
  if(!scene(s.hive)&&!busy(s.hive)&&(phase>=17.37&&phase-dt<17.37||phase>=27.6&&phase-dt<27.6))fx(s,'thunder',s.p,cyan,0)
- settle(s,dt)
+ if(!s.mission?.orbit)settle(s,dt)
  if(s.mode!=='play')return
  if(s.ending){finale(s,dt,i);ripple(s,dt,start);return}
  if(s.entryScene){apparition(s,dt,i);return}
@@ -1297,8 +1326,8 @@ export function step(s,i={},dt=1/60){
   s.ambush=false;s.nextWave=s.t+31;beginWave(s,pad,4+count(s),2)
  }
  s.still=hypot(s.p.vx,s.p.vy)<55?(s.still||0)+dt:0
- if(s.scars?.length||s.slicks?.length||s.grass?.length)advanceFire(s,woodland(s),hurt,damage)
- if(s.scars?.length)firefront(s,shore,hurt,woodland(s),damage)
+ if(!s.mission?.orbit&&(s.scars?.length||s.slicks?.length||s.grass?.length))advanceFire(s,woodland(s),hurt,damage)
+ if(!s.mission?.orbit&&s.scars?.length)firefront(s,shore,hurt,woodland(s),damage)
  if(s.mode!=='play')return
  if(s.hive.stage==='battle'||s.acid||s.coat)corrosion(s,dt,shore,hurt,fx)
  if(s.mode!=='play')return
@@ -1311,7 +1340,10 @@ export function step(s,i={},dt=1/60){
   if(s.p.z<97&&dist(s.p,q)<188)hurt(s,58,{cause:'orbital'})
   if(s.mode!=='play')return
  }
- predator(s,dt);hostiles(s,dt);bodies(s,dt,constrain,!s.grip&&!nano(s.hive)&&!anchor(s.hive),clearPath);ballistics(s,dt)
+ if(s.mission)advanceMission(s,i,dt,wingAPI)
+ if(s.mode!=='play')return
+ if(!s.mission)predator(s,dt)
+ hostiles(s,dt);bodies(s,dt,constrain,!s.grip&&!nano(s.hive)&&!anchor(s.hive),clearPath);ballistics(s,dt)
  if(s.strike&&s.t>=s.strike.until){
   const b=s.strike;s.strike=null;s.lastStrike={...b,t:s.t}
   blast(s,b,true);fx(s,'cannon',b)
@@ -1326,5 +1358,5 @@ export function step(s,i={},dt=1/60){
   if(dist(o,s.p)<136){reward(s,1);recover(s);return false}
   return (o.ttl-=dt)>0
  })
- ripple(s,dt,start)
+ if(!s.mission?.orbit)ripple(s,dt,start)
 }

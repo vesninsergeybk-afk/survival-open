@@ -30,13 +30,20 @@ function cloud(){
  c.putImageData(img,0,0);return a
 }
 function haze(v,s,scale,factor,opacity,mode){
- const c=v.c,l=v.lens,t=v.reduce?0:s.t
- const a=v.mist??=cloud()
- const w=max(530,scale*l.scale),h=w*.71
- const x=wrap((-(l.x*l.u-l.y*l.v)*factor-t*27)*l.scale,w)-w
- const y=wrap((-(l.y*l.u+l.x*l.v)*factor+t*7)*l.scale*l.c,h)-h
+ const c=v.c,l=v.lens,a=v.mist??=cloud()
+ const layer=factor>1?1:0,depth=layer?233:88
+ const flow=v.mistDrift??=[]
+ let f=flow[layer]
+ if(!f||s!==f.state)f=flow[layer]={x:0,y:0,t:s.t,state:s}
+ const dt=v.reduce?0:max(0,min(s.t-f.t,.16));f.t=s.t
+ f.x+=dt*((s.windX||0)*factor+5);f.y+=dt*((s.windY||0)*factor+2)
+ // Camera rotation and zoom are applied to the complete horizontal plane.
+ const k=1+depth*.00093+s.lift*.07,z=l.scale*k
+ const w=scale,h=w*.71,X=(abs(l.u)*l.w+abs(l.v)*l.h/l.c)*.63/z,Y=(abs(l.v)*l.w+abs(l.u)*l.h/l.c)*.78/z
+ const dx=l.x-f.x+l.v*(depth-s.p.z)*l.d/l.c,dy=l.y-f.y+l.u*(depth-s.p.z)*l.d/l.c
  c.save();c.globalAlpha=opacity;c.globalCompositeOperation=mode
- for(let u=x;u<v.w;u+=w)for(let f=y;f<v.h;f+=h)c.drawImage(a,u,f,w+.5,h+.5)
+ c.translate(l.ox,l.oy);c.scale(z,z*l.c);c.rotate(l.yaw);c.translate(-dx,-dy)
+ for(let u=floor((dx-X)/w)*w;u<dx+X;u+=w)for(let y=floor((dy-Y)/h)*h;y<dy+Y;y+=h)c.drawImage(a,u,y,w+.28,h+.28)
  c.restore()
 }
 // Drops move with wind in the world frame. Different heights have different

@@ -1,4 +1,7 @@
-import {profileSlot,chapterSlot,validOrbitSave} from './orbit-profile.mjs'
+import {exercise,toOrbit,decision,resumeLaunch} from './delta.mjs'
+import {missionPhase,options} from './expedition.mjs'
+import {drawChart} from './expedition-art.mjs'
+import {profileSlot,chapterSlot,chapterSlotV2,validOrbitSave} from './orbit-profile.mjs'
 import {uplink,axes,tilt,steer,repairCost,patchHull} from './pilot.mjs'
 import {workshop,available} from './refit.mjs'
 import {flightTime,alertState,cause,defences} from './combat-ui.mjs'
@@ -16,7 +19,8 @@ const flight=new URLSearchParams(globalThis.location?.search||'').get('flight')
 const radarTest=flight==='radar',grottoTest=flight==='grotto'
 const drill=flight==='intercept',storm=flight==='wildfire',range=flight==='salvo'||drill,clash=flight==='breach',trial=flight==='estuary'
 const orbitSlot=radarTest?'radarOrbit':grottoTest?'grottoOrbit':drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
-const slot=radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
+const pitTest=flight==='pit',spaceTest=flight==='cosmos'
+const slot=pitTest?'pit098':spaceTest?'cosmos098':radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
 let frameProbe=null
@@ -68,11 +72,17 @@ function header(){
   text('story','Пожиратель схватил разведчика. Решите, спасать ли его. Затем включите «Рой» и ведите стаю прямо на чудовище. У вылета своё сохранение.')
   text('go','На перехват')
  }
+ if(pitTest||spaceTest){
+  const id=pitTest?'pitLink':'spaceLink'
+  $(id).href='index.html';text(id,'В кампанию')
+  text('go',pitTest?'Прерванный пуск':'Во Внешний пояс')
+  text('story',(pitTest?'На севере заработали древние машины. Выясните, куда уходит энергия стартового стола.':'Пять секторов за Дельтой. Сохраните караван и пробейте оборону Кольца.')+' У этого вылета своё сохранение.')
+ }
  if(saved){
   try{
    const a=restore(saved)
-   text('go',a.mode==='won'?'На орбиту':'Продолжить')
-   text('story',clash&&a.entryScene?'Перехват · У вас уже есть Рой и «Комета».':a.mode==='won'?'Старт состоялся. Впереди Внешний пояс.':task(a)+' · Аккумуляторы '+count(a)+'/3')
+   text('go',a.mode==='won'?(a.quarryDone?'На орбиту':'Выбрать главу'):'Продолжить')
+   text('story',a.mode==='victory'?'Кольцо пройдено':a.mission?missionPhase(a)+' · '+task(a):clash&&a.entryScene?'Перехват · У вас уже есть Рой и «Комета».':a.mode==='won'?(a.quarryDone?'Старт состоялся. Впереди Внешний пояс.':'Вы прошли Дельту. Ваш корабль готов к вылету в карьер или на орбиту.'):task(a)+' · Аккумуляторы '+count(a)+'/3')
   }catch{saved=null;$('new').hidden=true}
  }
 }
@@ -124,12 +134,14 @@ function openUnified(data,chapter=false){
   note.scrollIntoView({block:'nearest'})
  }
  // Never replace a different or more advanced experimental sortie automatically.
- const slot=chapter?chapterSlot:profileSlot,hash=chapter?'#chapterOrbit':'#unifiedOrbit'
+ const version=chapter==='v1'?1:chapter?2:null
+ const slot=version===2?chapterSlotV2:version===1?chapterSlot:profileSlot,hash=version===2?'#chapterOrbitV2':version===1?'#chapterOrbit':'#unifiedOrbit'
  const existing=get(slot)
  if(existing){
-  try{if(validOrbitSave(JSON.parse(existing))&&!!JSON.parse(existing).chapter===chapter){location.href='classic.html'+hash;return}}catch{}
+  try{const save=JSON.parse(existing);if(validOrbitSave(save)&&(save.chapter?.version??null)===version){location.href='classic.html'+hash;return}}catch{}
   fail('Сохранение нового вылета повреждено. Классическая Орбита доступна.');return
  }
+ if(version===1){fail('Прежний сюжетный вылет не найден.');return}
  try{
   if(store(slot,JSON.stringify(chapter?chapterOrbitSave(data):unifiedOrbitSave(data))))location.href='classic.html'+hash
   else fail('Не удалось записать новый вылет. Классическая Орбита доступна.')
@@ -142,19 +154,29 @@ function enter(data){
  v.reset();v.zoom=storm?1.31:1.09;v.lens.state=null
  resume();orientation();v.draw(s,0);hud()
 }
+function nextChapter(data,north=false){
+ if(!store(slot+'.launch098',snapshot(data))){
+  const hint=document.createElement('p');hint.textContent='Не хватает места для копии вылета. Освободите место и повторите переход.';panel.append(hint);return
+ }
+ enter(north?resumeLaunch(data):toOrbit(data));record()
+}
 async function launch(fresh=false){
  if(busy)return
  busy=true;void landscape();startSound(sound,music)
  const btn=$('go');btn.disabled=true;text('go','Загрузка…')
  try{
   if(!await loaded)throw Error('art')
-  const data=!fresh&&saved?restore(saved):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
+  const data=!fresh&&saved?restore(saved):pitTest||spaceTest?exercise(spaceTest):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
+  if(data.mode==='victory'){s=data;finish();return}
   if(data.mode==='won'){
-   if(regularCampaign()){
+   if(regularCampaign()||pitTest||spaceTest){
     const el=dialog('won','Орбита','Дельта пройдена')
-    el('p','Продолжите сохранённый вылет или испытайте отдельный Внешний пояс с наследием Дельты.')
+    el('p','На орбите вы сохраните корабль, вооружение, Рой и ангар. Старые вылеты доступны отдельно.')
     const g=row()
-    button(g,get(chapterSlot)?'Продолжить сюжетный вылет':'Испытать путь к Тёмной верфи',()=>openUnified(data,true),'main')
+    if(!data.quarryDone)button(g,'В карьер · мой корабль',()=>nextChapter(data,true),'main')
+    button(g,'На орбиту · мой корабль',()=>nextChapter(data),'main')
+    if(get(chapterSlotV2))button(g,'Архив · расширенная глава',()=>openUnified(data,true))
+    if(get(chapterSlot))button(g,'Продолжить прежний сюжет',()=>openUnified(data,'v1'))
     button(g,get(profileSlot)?'Продолжить вылет с Роем':'Внешний пояс с Роем',()=>openUnified(data))
     button(g,'Классическая Орбита',orbit)
     button(g,'В меню',()=>location.reload())
@@ -184,7 +206,7 @@ function button(root,t,fn,cls=''){
 function row(){const a=document.createElement('div');a.className='row';panel.append(a);return a}
 $('new').onclick=()=>{
  const el=dialog('fresh','Начать заново?','Дельта')
- el('p',storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только этот боевой вылет?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
+ el('p',pitTest||spaceTest?'Заново начнётся только выбранный вылет. Сохранение основной кампании останется на месте.':storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только этот боевой вылет?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
  const g=row();button(g,'Начать',()=>{resume();launch(true)},'main');button(g,'Отмена',resume)
 }
 function guide(){
@@ -229,7 +251,7 @@ function frameReport(el){
 }
 function pause(focusDiagnostic=false){
  if(!s||s.mode!=='play')return
- const el=dialog('pause','Пауза','Дельта  /  '+count(s)+' из 3')
+ const el=dialog('pause','Пауза',s.mission?missionPhase(s):'Дельта  /  '+count(s)+' из 3')
  if(s.fixed)el('p',defences(s))
  el('p',task(s,touch)+'. Цель — '+target(s).label+' · '+Math.round(dist(s.p,target(s)))+' м.')
  const g=row()
@@ -268,6 +290,23 @@ function pause(focusDiagnostic=false){
 $('pause').onclick=pause
 function map(){
  if(!s||s.ending||s.entryScene||scene(s.hive)||inMemory(s.hive))return
+ if(s.mission){
+  const el=dialog('map',missionPhase(s),task(s),true)
+  const opts=options(s)
+  if(opts.length){
+   for(const [key,title,desc] of opts){
+    const b=button(row(),title+' · '+desc,()=>{if(decision(s,key)){record();resume()}})
+    if(key==='ghost'&&s.ore<5)b.disabled=true
+   }
+  }else{
+   const group=el('div','');group.className='track'
+   const c=document.createElement('canvas');c.width=c.height=608;group.append(c);drawChart(c.getContext('2d'),s)
+   const t=document.createElement('p');group.append(t)
+   t.textContent=s.mission.goal.label+' · '+Math.round(dist(s.p,s.mission.goal))+' м. '+(s.mission.tip||'')+'\nЗолотой маяк указывает цель. Бирюзовый треугольник — ваш корабль.'
+  }
+  button(row(),'В полёт',resume,'main')
+  return
+ }
  const planner=s.armed&&s.carrying<0&&count(s)<3
  const el=dialog('map',planner?'Выберите маршрут':'Карта Дельты','Дельта  /  '+count(s)+' из 3',true)
  const grid=el('div','');grid.className='route'
@@ -318,21 +357,27 @@ function finish(){
   button(g,'В меню',()=>location.reload());frameReport(el)
   return
  }
- const a=orbitSave(s)
- const savedOrbit=store(orbitSlot,JSON.stringify(a))
- if(savedOrbit)record()
- const el=dialog('won','Орбита','Сигнал Дельты потерян')
- el('p','Вы успели. Корабль вышел из атмосферы за '+Math.floor(s.t/60)+' мин '+Math.floor(s.t%60)+' с. Исследовано руин — '+s.found.length+' из 4. Во Внешнем поясе откройте «Ветки». Вы сами выбираете, какую систему довести до III уровня.')
- el('p','Спасено транспортов · '+(s.survivors||0)+'/3. Каждый спасённый транспорт даёт 200 очков и 2 ед. сплава. На орбиту можно взять до 16 ед. сплава.')
- el('p','На орбите · '+equipmentNote(a))
- if(!savedOrbit)el('p','Не удалось записать вылет. Освободите место и повторите сохранение.')
- if(s.rescued)el('p','07 · Я шёл за тобой от самого дока. Спасибо, что вытащил.')
- if(regularCampaign()&&savedOrbit){
-  el('p','Новый Внешний пояс сохраняет приобретённые ветки и дар Ивы. Остальные системы пока работают по правилам классической Орбиты.')
-  button(row(),get(chapterSlot)?'Продолжить сюжетный вылет':'Испытать путь к Тёмной верфи',()=>openUnified(s,true),'main')
-  button(row(),get(profileSlot)?'Продолжить вылет с Роем':'Внешний пояс с Роем',()=>openUnified(s))
+ record()
+ const done=s.mode==='victory'
+ const el=dialog('won',done?'Кольцо открыто':'Курс на орбиту',done?'Караван прошёл через Кольцо':'Дельта · эвакуация')
+ if(done){
+  const m=s.mission
+  el('p','За Кольцо вышло транспортов — '+(m.saved||0)+' из 3.')
+  if(get(slot+'.launch098'))button(row(),'Снова на орбиту',()=>{const a=restore(get(slot+'.launch098'));enter(toOrbit(a));record()},'main')
+  el('p',(m.route==='rescue'?'«Искра» добралась до Кольца. ':m.route==='jam'?'Погоня потеряла след. ':'Подмена кода удалась. ')+'Сбито целей за вылет — '+s.kills+'.')
+ }else{
+  el('p','На связь вышла «Искра». Впереди пять секторов. Все улучшения, дар Ивы и управление кораблём остаются с вами.')
+  button(row(),'Во Внешний пояс',()=>nextChapter(s),'main')
  }
- button(row(),savedOrbit?'Классическая Орбита':'Повторить сохранение',savedOrbit?orbit:finish,'main');button(row(),'В меню',()=>location.reload());frameReport(el)
+ button(row(),'В меню',()=>location.replace('index.html'));frameReport(el)
+}
+function dispatch(){
+ if(s.brief){
+  const b=s.brief;delete s.brief
+  const el=dialog('brief',b.title,missionPhase(s))
+  el('p',b.body)
+  button(row(),'В полёт',resume,'main');record()
+ }else if(s.decide){s.decide=false;map()}
 }
 function cancelPoint(){
  placing=null;v.bombSight=null;delete one.point
@@ -543,7 +588,7 @@ function input(){
 }
 function hud(){
  const h=s.hive,film=scene(h),other=h.stage==='flight'||h.stage==='lesson',swarm=nano(h)
- const p=s.p,t=s.t,ctx=context(s),cinema=s.entryScene||s.ending||film
+ const p=s.p,t=s.t,ctx=context(s),cinema=s.entryScene||s.ending||film||s.mission?.phase==='trip'
  $('voice').hidden=!film
  $('mission').hidden=film
  if(film){
@@ -573,7 +618,8 @@ function hud(){
  const cleared=s.crossing?.cleared>t-3.2
  text('goal',cleared?'Переправа свободна · 4/4':task(s,touch))
  if(h.rig&&h.stand===1&&!placing&&h.stage!=='lesson'&&h.stage!=='battle')text('goal','«Залп» → точка на местности')
- text('phase',s.fireDemo&&s.t<17?'Крушение':cleared?'Прорыв · '+Math.round(s.crossing.cleared-s.crossing.since)+' с':atRiver(s)?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
+ $('boost').classList.toggle('wave',!!s.mission?.ring&&!s.mission.ring.safe)
+ text('phase',s.mission?missionPhase(s):s.fireDemo&&s.t<17?'Крушение':cleared?'Прорыв · '+Math.round(s.crossing.cleared-s.crossing.since)+' с':atRiver(s)?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
  text('hp',Math.ceil(Math.max(0,p.hp))+' / '+s.maxHp+'  ◇ '+Math.ceil(p.shield))
  $('power').classList.toggle('critical',p.hp<=s.maxHp*.32)
  $('power').classList.toggle('hit',s.hitLog?.at>t-.28)
@@ -627,6 +673,7 @@ function loop(now){
   step(s,input());lag-=1/60
   if(wasFilm!==scene(s.hive))reset()
   if(s.saveId!==lastId&&s.mode==='play')record()
+  if(s.mode==='play'&&s.mission&&(s.brief||s.decide)){dispatch();break}
   if(planner&&s.armed&&s.mode==='play'){map();break}
  }
  const t1=probe?performance.now():0

@@ -21,7 +21,7 @@ export function contact(a,b,dt){
 export function bodies(s,dt,constrain,free,clearPath){
  const p=s.p,near=[]
  for(const a of s.ships){
-  if(a.hp<=0||a.retired||a.roost||a.caught||abs(a.x-p.x)>1500||abs(a.y-p.y)>1500)continue
+  if(a.port||a.hp<=0||a.retired||a.roost||a.caught||abs(a.x-p.x)>1500||abs(a.y-p.y)>1500)continue
   const walker=a.type==='walker',bird=a.type==='bird',slow=a.type==='carrier'
   if(!bird){
    for(const b of near)contact(a,b,dt)

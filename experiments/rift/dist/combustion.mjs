@@ -11,6 +11,18 @@ if(atlas)atlas.src='art/combustion.webp'
 export const fireReady=atlas?atlas.decode().then(()=>ready=true,()=>false):Promise.resolve(false)
 const W=112,H=160,smokeRow=4*H
 
+export function tongue(c,age,seed,x,y,width,height,lean,opacity){
+ if(!ready||height<.1)return
+ const f=floor(age*(20+5*rand(seed))+32*rand(seed+1))&31
+ c.save();c.translate(x,y);c.transform(rand(seed+3)>.5?-1:1,0,-lean/height,1,0,0)
+ c.globalAlpha*=clip(opacity)
+ c.drawImage(atlas,(f%8)*W+1,(f>>3)*H+1,W-2,H-2,-width*.5,-height*.866,width,height)
+ c.restore()
+}
+export function soot(c,n,x,y,r,opacity){
+ if(!ready)return
+ c.save();tile(c,n,x,y,r,r,opacity);c.restore()
+}
 function tile(c,i,x,y,w,h,opacity){
  if(opacity<.004)return
  c.globalAlpha=opacity

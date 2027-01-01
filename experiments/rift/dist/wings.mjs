@@ -385,8 +385,8 @@ function cloud(s,i,dt,api){
  })
  let d=range,a=null
  for(const o of s.ships){
-  if(o.roost||o.caught||o.hp<=0||abs(o.z-p.z)>105||['core','carrier'].includes(o.type)&&!o.exposed)continue
-  if(D(p,o)<d){d=D(p,o);a=o}
+  if(o.port&&o.method!=='nano'||o.roost||o.caught||o.hp<=0||abs(o.z-p.z)>105||['core','carrier'].includes(o.type)&&!o.exposed)continue
+  if(D(p,o)<d||o.port&&D(p,o)<range){d=D(p,o);a=o;if(o.port)break}
  }
  if(h.nest?.open&&h.nest.fed>=h.nest.need&&D(p,h.nest)<range+44)a=h.nest
  if(s.beast&&D(p,s.beast)<range+49)a=s.beast

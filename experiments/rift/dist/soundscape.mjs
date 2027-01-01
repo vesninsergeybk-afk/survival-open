@@ -83,7 +83,7 @@ export function mix(s){
  }
  engine(utterance||h.left||h.rig?.01:s.sputter?.01:Math.min(1,.17+Math.hypot(p.vx,p.vy)/285))
  toolsFX(s.drill?.7:0,0);rainSound(utterance||stage==='flight'||stage==='lesson'?0:s.rain)
- const phase=s.ending?'end':utterance?'dialogue':stage==='lesson'||stage==='battle'&&h.marked?'war':stage==='flight'?'memory':s.t<18?'intro':''
+ const phase=s.ending?'end':utterance?'dialogue':stage==='lesson'||stage==='battle'&&h.marked?'war':stage==='flight'?'memory':s.t<18?'intro':s.mission?.phase==='boss'||s.mission?.orbit||s.mission&&s.mission.n<3?'war':'memory'
  const bed=['end','intro'].includes(phase)?buffers.ascent:buffers.iva
  if(phase===cue||!bed||!musicOn)return
  stopMusic()

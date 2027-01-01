@@ -4,6 +4,7 @@ import {chapterStart,validChapter} from './chapter.mjs'
 export const profileVersion=1
 export const profileSlot='unifiedOrbitV1'
 export const chapterSlot='chapterOrbitV1'
+export const chapterSlotV2='chapterOrbitV2'
 export function groundProfile(s){
  const mods=s.mods.map(a=>[...a])
  if(mods.length!==8)throw Error('profile branches')

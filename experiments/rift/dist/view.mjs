@@ -1,4 +1,4 @@
-import {isShipyard,serviceGap} from './chapter.mjs'
+import {isShipyard,isCaravan,serviceGap,trialGap,frameSocket,lensPreview} from './chapter.mjs'
 import {murmuration} from './murmuration.mjs'
 import {weather,spray} from './squall.mjs'
 import {landscape,combat} from './horizon.mjs'
@@ -359,6 +359,40 @@ export class View{
      line(c,-350,q.y,q.x-65,q.y,'#cfb26b',12);line(c,q.x+65,q.y,350,q.y,'#cfb26b',12)
      light(this.sky,q.x,q.y,95,'#74efff',.55);ring(c,q.x,q.y,65,'#74efff',2.5,progress)
    }
+   if(y.sockets&&y.phase!=='entry'){
+    for(const [name,o] of Object.entries(y.sockets)){
+      const selected=y.choice===name||y.device===name
+      R.object(name==='crane'?'gun':'node',o.x,o.y,name==='crane'?1.1:42,t*.3,0,0)
+      ring(c,o.x,o.y,o.r,selected?'#83ffbd':'#74efff55',3,selected?Math.max(.15,y.power):1)
+      if(selected)line(c,o.x,o.y,0,-550,'#75ffcda8',5)
+    }
+    if(y.phase==='trial'){
+     if(y.device==='crane'&&y.wreck)line(c,y.sockets.crane.x,y.sockets.crane.y,y.wreck.x,y.wreck.y,'#9ccddabe',4)
+     if(y.device==='lens'&&y.trial<1){
+      const o=trialGap(s);line(c,-480,o.y,o.x-o.r,o.y,'#74efff99',9);line(c,o.x+o.r,o.y,480,o.y,'#74efff99',9);ring(c,o.x,o.y,o.r,'#74efff',3,y.trial)
+     }
+     if(y.trial>=1)this.gate(y.workshop.x,y.workshop.y,110,true,t,0)
+    }
+   }
+ }
+ caravan(s){
+   const c=this.c,R=this.render,q=s.caravan,b=q.beacon
+   if(q.phase==='cross'){
+    c.save();c.setLineDash([12,11]);line(c,-s.wx,180,s.wx,180,'#74efff66',3);c.restore()
+   }
+   if(!q.fixed){
+    R.object('node',b.x,b.y,29,s.t*.75,0,0,0);light(this.sky,b.x,b.y,50,'#ffb65c',.85)
+    if(q.phase==='intercept'){
+     c.save();c.setLineDash([9,8]);line(c,b.x,b.y,b.x+Math.sign(b.vx)*180,-330-115*Math.sin((b.x+Math.sign(b.vx)*180+780)/390),'#ffbc588f',3);c.restore()
+    }
+    if(q.caught)line(c,s.p.x,s.p.y,b.x,b.y,'#9ccddabe',3)
+   }else R.object('node',b.x,b.y,30,.4,0,0,0)
+   if(q.caught||q.fixed){
+    const target=frameSocket(s);R.object('gun',target.x-120,target.y,.8,0,0,0);R.object('gun',target.x+120,target.y,.8,Math.PI,0,0)
+    ring(c,target.x,target.y,target.r,'#83ffbd',3,q.seal)
+    if(s.chapter.device==='lens'){c.save();c.setLineDash([10,8]);line(c,target.x,target.y+240,target.x,target.y-200,'#74efffaa',3);c.restore();line(c,target.x-22,target.y-165,target.x,target.y-200,'#74efff',3);line(c,target.x+22,target.y-165,target.x,target.y-200,'#74efff',3)}
+    else line(c,target.x-120,target.y,target.x+120,target.y,'#83ffbd',4)
+   }
  }
  draw(s,dt){
    if(!this.eco&&dt>0){
@@ -376,8 +410,10 @@ export class View{
    if(s.land){landscape(this,s,art,visible,line,light);spray(this,s)}
    if(s.campaign)combat(this,s,visible,line,ring,light)
    if(isShipyard(s))this.dock(s)
+   if(isCaravan(s))this.caravan(s)
+   const forecast=lensPreview(s);if(forecast){const u=forecast.dir;c.save();c.setLineDash([16,12]);line(c,forecast.x,forecast.y,forecast.x+990*Math.cos(u),forecast.y+990*Math.sin(u),'#74efff9a',4);c.restore()}
    c.setLineDash([6,14]);c.strokeStyle='#ffac6377';c.lineWidth=2/z;c.strokeRect(-s.wx-10,-s.wy-10,s.wx*2+20,s.wy*2+20);c.setLineDash([])
-   if(visible(s.home,240))this.gate(s.home.x,s.home.y,s.stage===2?160:110,s.exit||s.roam,s.t,s.land?14+91*s.lift:0)
+   if(visible(s.home,240))this.gate(s.home.x,s.home.y,s.stage===2?160:110,s.exit||s.roam||s.yard?.open,s.t,s.land?14+91*s.lift:0)
    if(s.roam&&!s.river){
     const [,a,b]=s.beacons
     R.object('relay',a.x,a.y,115,s.t*.24,0,.4)

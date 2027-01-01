@@ -138,14 +138,15 @@ export function murmuration(v,s,obj,point,dt){
  }
  swarm.flush(obj)
  if(h.screen&&live){
-  for(let j=0;j<4;j++){
-   let pts=[]
-   for(let i=0;i<60;i++){
-    const a=T*i/59,offset=a+sin(a*3+t)*.075,b=j*.74+t*.96,rx=cos(offset)*size*1.49,ry=sin(offset)*size*1.49
-    pts.push(point({x:p.x+rx*cos(b)-ry*sin(b)*.74,y:p.y+rx*sin(b)+ry*cos(b)*.74},p.z+ry*.73))
+  // Glowing outriders trace short wakes as the shield reforms.
+  for(let j=0;j<(v.eco?6:11);j++){
+   const pts=[],q=j*2.4+t*1.67
+   for(let i=0;i<=7;i++){
+    const u=q-i*.058,r=size*(1.12+.18*sin(u*3+j))
+    pts.push(point({x:p.x+r*cos(u),y:p.y+r*sin(u)*.91},p.z+sin(u*2.1+j)*r*.44))
    }
-   ribbon(c,pts,3.8/z,'#47fff536');ribbon(c,pts,.87/z,'#bcfffaab')
+   ribbon(c,pts,3.8/z,'#3eefff36');ribbon(c,pts,1.08/z,'#a4fff8b6')
+   light(c,...pts[0],14/z,'#41fdf9',.7);disk(c,...pts[0],1.46/z,'#edffff')
   }
  }
- if(!v.clean)ring(c,X,Y,18/z,'#d7fff5ba',1.63/z,h.left/h.duration)
 }

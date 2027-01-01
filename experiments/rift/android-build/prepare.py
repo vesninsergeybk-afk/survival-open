@@ -9,9 +9,11 @@ for folder in ('art','license'):
  shutil.copytree(dist/folder,assets/folder,dirs_exist_ok=True)
 if (dist/'fx').is_dir():
  shutil.copytree(dist/'fx',assets/'fx',dirs_exist_ok=True)
+if (dist/'score').is_dir():
+ shutil.copytree(dist/'score',assets/'score',dirs_exist_ok=True)
 if Path('extra').is_dir():
  shutil.copytree('extra',assets,dirs_exist_ok=True)
-for resource in ('art/cover.webp','art/river.webp','fx/comet.mp3','fx/iva1.mp3','fx/iva2.mp3','fx/iva3.mp3'):
+for resource in ('score/iva.mp3','score/ascent.mp3','art/cover.webp','art/river.webp','fx/comet.mp3','fx/iva1.mp3','fx/iva2.mp3','fx/iva3.mp3'):
  assert (assets/resource).is_file(),resource
 def patch(name,*pairs,tail=''):
  path=assets/name
@@ -20,12 +22,7 @@ def patch(name,*pairs,tail=''):
   assert a in text,a
   text=text.replace(a,b)
  path.write_text(text.rstrip()+'\n'+tail+'\n')
-patch('soundscape.mjs',
- ("'rupture','ascent','iva','iva1'","'rupture','iva1'"),
- ("const src=['ascent','iva'].includes(name)?'score/'+name+'.mp3':'fx/'+name+'.mp3'","const src='fx/'+name+'.mp3'"))
 patch('bridge.mjs',
- ("let music=get('deltaMusic')!=='0'","let music=false"),
- (" button(g,music?'Музыка включена':'Музыка выключена',()=>{music=!music;store('deltaMusic',music?'1':'0');pause()})",""),
  ("void landscape();",""),
  ("$('stormLink').href='./'","$('stormLink').href='index.html'"),
  ("$('ivaLink').href='./'","$('ivaLink').href='index.html'"),

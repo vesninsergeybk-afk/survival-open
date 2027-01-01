@@ -89,8 +89,8 @@ export function salvo(s,source,kind,target){
 }
 export const rackRange=s=>824+(s.found.includes(1)?95:0)
 export function rackTarget(s,i={}){
- const pool=s.ships.concat(s.hive.fly).filter(a=>a.hp>0&&!a.roost&&!a.caught&&D(a,s.p)<=rackRange(s)&&(!['core','carrier'].includes(a.type)||a.exposed))
- const rank=a=>D(a,s.p)+(i.aim==null?0:abs(turn(A(s.p,a)-i.aim))*382)
+ const pool=s.ships.concat(s.hive.fly).filter(a=>a.hp>0&&!a.roost&&!a.caught&&(!a.port||['rocket','gun'].includes(a.method))&&D(a,s.p)<=rackRange(s)&&(!['core','carrier'].includes(a.type)||a.exposed))
+ const rank=a=>D(a,s.p)-(a.port?420:0)+(i.aim==null?0:abs(turn(A(s.p,a)-i.aim))*382)
  return pool.sort((a,b)=>rank(a)-rank(b))[0]
 }
 export function fireRack(s,i,api){

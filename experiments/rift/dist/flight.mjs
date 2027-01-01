@@ -1,4 +1,4 @@
-import {isShipyard,setupShipyard,shipyardTarget,shipyardTask,tickShipyard,routeExit,nextChapter} from './chapter.mjs'
+import {isShipyard,isCaravan,setupShipyard,shipyardTargets,shipyardTask,tickShipyard,setupCaravan,caravanTarget,caravanTask,tickCaravan,routeExit,nextChapter} from './chapter.mjs'
 import {initOrbitSwarm,carriedProfile,updateOrbitSwarm} from './orbit-swarm.mjs'
 import {nano} from './swarm.mjs'
 import {available,initFront,frontGoals,briefing,before,after,intercept,strike} from './front.mjs'
@@ -38,6 +38,7 @@ export function scene(save){
  s.dashMax=(s.kit===2?1.2:2.4)/(s.transfer?.dash?1.15:1)
  s.home=point(0,-550)
  if(isShipyard(s)){prepare(s);initFront(s,tools);setupShipyard(s);restoreWing(s);initOrbitSwarm(s);return s}
+ if(isCaravan(s)){prepare(s);initFront(s,tools);setupCaravan(s);restoreWing(s);initOrbitSwarm(s);return s}
  if(s.campaign&&s.stage===-1){prepare(s);initFront(s,tools);return s}
  if(s.roam){
    s.wx=2250;s.wy=1680;s.p.y=200;s.home={x:780,y:-680}
@@ -89,6 +90,10 @@ export function scene(save){
  }
  prepare(s)
  if(s.campaign)initFront(s,tools)
+ if(s.chapter?.version===2&&s.chapter.sector==='ring'&&s.chapter.device==='crane'){
+  const cover={x:-290,y:275,vx:42,lane:368,r:65,a:1,spin:.1,idx:4,gold:false}
+  s.rocks=s.rocks.filter(r=>distance(cover,r)>cover.r+r.r+30);s.rocks.push(cover)
+ }
  initOrbitSwarm(s)
  return s
 }
@@ -105,7 +110,8 @@ export function checkpoint(s,route,kit){
  return {...carriedProfile(s),...(s.campaign?{campaign:true,xp:Math.min(s.xp+1,available(s)),ranks:[...s.ranks],comet:s.comet,seedPod:s.seedPod,entryOre:s.mined,transfer:s.transfer}:{}),stage:s.stage+1,mined:s.mined,seams:s.land?0:s.seams,mod:s.mod,core:s.core,captures:s.captures,seed:s.seed,hard:s.hard,kit:kit??s.kit,route:route??s.route,kills:s.kills,points:s.points,ore:s.ore,hull:Math.min(s.transfer?.hull||100,s.p.hp+(isShipyard(s)?0:35)),time:s.time,retries:s.retries,...nextChapter(s,route??s.route)}
 }
 export function objectives(s){
- if(isShipyard(s))return [shipyardTarget(s)]
+ if(isShipyard(s))return shipyardTargets(s)
+ if(isCaravan(s))return [caravanTarget(s)]
  if(s.river)return []
  if(s.land)return frontGoals(s)
  if(s.roam)return s.beacons.filter(o=>!o.found).map(o=>({...o,color:color.mint,r:83}))
@@ -117,6 +123,7 @@ export function objectives(s){
 }
 export function objectiveText(s){
  if(isShipyard(s))return shipyardTask(s)
+ if(isCaravan(s))return caravanTask(s)
  if(s.river)return 'Долина · '+['Смена погоды','Ливень','Ясно'][s.skyMode]
  if(s.land||s.grab)return briefing(s)
  if(s.roam)return s.discoveries<3?'Найдите маяки · '+s.discoveries+'/3':'Все маяки найдены'
@@ -263,7 +270,7 @@ function pilot(s,dt,input){
      if(s.kit===2)p.shield=Math.min(s.maxShield,p.shield+13)
    }
  }else{
-   const speed=nano(s.hive)?329:s.drill&&s.mod!==1?151:293
+   const speed=(nano(s.hive)?329:s.drill&&s.mod!==1?151:293)*(s.caravan?.caught?.79:1)
    p.vx+=(x/Math.max(1,mag)*speed-p.vx)*dt*7
    p.vy+=(y/Math.max(1,mag)*speed-p.vy)*dt*7
    p.x+=p.vx*dt;p.y+=p.vy*dt
@@ -405,7 +412,7 @@ function ballistics(s,dt){
    if(s.beast&&strike(s,b))continue
    let wall=b.high?null:s.rocks.find(r=>!r.dead&&distance(b,r)<r.r)
    if(wall){
-     if(wall.kind==='shipyardBrace'){b.life=0;effect(s,'spark',b,color.gold,2);continue}
+     if(['shipyardBrace','yardWreck'].includes(wall.kind)){b.life=0;effect(s,'spark',b,color.gold,2);continue}
      if((wall===s.cutter&&wall.cut>0)||(wall.vein&&s.stage===0&&s.t<8)){b.life=0;effect(s,'spark',b,color.gold,2);continue}
      wall.wear=(wall.wear||0)+b.damage
      if(wall.wear>(wall.gold?28:70)) {if(wall.gold)crack(s,wall);else{wall.dead=true;effect(s,'boom',wall,'#bcaddd',10)}}
@@ -473,6 +480,7 @@ export function step(s,input={},dt=1/60){
  if(!s.p.hp){s.mode='lost';effect(s,'boom',s.p,color.fire,32);return}
  if(s.land)return
  if(isShipyard(s)){tickShipyard(s,dt,{effect});return}
+ if(isCaravan(s)){tickCaravan(s,dt,{effect,spawn});return}
  if(s.ark){
    if(distance(s.ark,s.p)<182&&!s.ships.some(a=>a.decoder)){
      s.ark.repair=Math.min(1,s.ark.repair+dt/(s.route==='ghost'?9:17))
