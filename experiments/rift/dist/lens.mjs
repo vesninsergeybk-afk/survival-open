@@ -1,5 +1,6 @@
 import {clamp} from './flight.mjs'
 import {geometry} from './yard.mjs'
+import {stableWaterTopology} from './water.mjs'
 const {cos,sin,min,max,abs}=Math
 const mix=(a,b,t)=>a+(b-a)*t
 // The combat model measures a ship at its fuselage. Only the wing tips
@@ -237,7 +238,7 @@ function gpu(canvas){
   return o
  }
  const mirror=texture(),dummy=texture(),target=g.createFramebuffer(),depth=g.createRenderbuffer()
- let mw=0,mh=0,available=false
+ let mw=0,mh=0,available=false,uploadedIndex=null
  return {
   mirror(l,visible){
    if(!visible){
@@ -272,10 +273,17 @@ function gpu(canvas){
    g.viewport(0,0,canvas.width,canvas.height);g.clear(g.DEPTH_BUFFER_BIT|g.COLOR_BUFFER_BIT)
    g.uniform2f(screen,lens.w,lens.h)
   },
-  water({data,index,alt,time},l){
+  water({data,index,topology,alt,time},l){
    if(!index.length)return
    g.bindBuffer(g.ARRAY_BUFFER,flow);g.bufferData(g.ARRAY_BUFFER,data,g.STREAM_DRAW)
-   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,faces);g.bufferData(g.ELEMENT_ARRAY_BUFFER,index,g.STREAM_DRAW)
+   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,faces)
+   // Basin assigns a fresh array on each topology change. Other inputs may be
+   // mutable: upload every time, and invalidate the cached buffer identity.
+   const stable=stableWaterTopology(topology,index)
+   if(!stable||uploadedIndex!==index){
+    g.bufferData(g.ELEMENT_ARRAY_BUFFER,index,g.STREAM_DRAW)
+    uploadedIndex=stable?index:null
+   }
    for(let j=0;j<3;j++)g.vertexAttribPointer(attrs[j],j===2?4:3,g.FLOAT,false,40,j*12)
    g.uniformMatrix3fv(turn,false,l.matrix(0));g.uniform3fv(center,l.screen(0,0,-alt));g.uniform1f(scale,l.scale)
    g.uniform1f(uniform('seconds'),time);g.uniform1f(flash,0);g.uniform3fv(lighting,[1,1,1])
