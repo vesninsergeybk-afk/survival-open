@@ -1,6 +1,8 @@
 import {mixer,unlock,engine,toolsFX,rainSound,audio,sfx} from './sfx.mjs'
 let voice,spoken='',buffers={},started=false,bgm,retiring,cue='',musicOn=true,soundOn=true
-const samples={collect:'pickup',rebound:'cometfall',ripple:'ripple',decoy:'decoy',servo:'servo',siege:'siege',cometfall:'cometfall',contact:'plate',deflect:'shield',roar:'maw',dissolve:'gnaw',digest:'gnaw',flux:'flux',reform:'flux',shot:'bolt',enemy:'laser',rail:'laser',comet:'comet',dock:'dock',cough:'metal',radio:'alert',hurt:'metal',boom:'blast',alert:'alert',cannon:'cannon',lift:'lift',shield:'shield',gate:'shield',parry:'metal',dash:'comet',nova:'cannon'}
+const samples={'rock-cut':'rock-cut',seam:'seam',wake:'wake',resonator:'resonator',collect:'pickup',rebound:'cometfall',ripple:'ripple',decoy:'decoy',servo:'servo',siege:'siege',cometfall:'cometfall',contact:'plate',deflect:'shield',roar:'maw',dissolve:'gnaw',digest:'gnaw',flux:'flux',reform:'flux',shot:'bolt',enemy:'laser',rail:'laser',comet:'comet',dock:'dock',cough:'metal',radio:'alert',hurt:'metal',boom:'blast',alert:'alert',cannon:'cannon',lift:'lift',shield:'shield',gate:'shield',parry:'metal',dash:'comet',nova:'cannon'}
+const colossusFX=['rock-cut','seam','wake','resonator']
+let warmedColossus=false
 const last={}
 let waitingRoar
 export function startSound(enabled,music){
@@ -10,6 +12,7 @@ export function startSound(enabled,music){
  if(!ctx||started)return
  started=true
  for(const name of new Set([...Object.values(samples),'rupture','ascent','iva','iva1','iva2','iva3'])){
+  if(colossusFX.includes(name))continue
   const src=['ascent','iva'].includes(name)?'score/'+name+'.mp3':'fx/'+name+'.mp3'
   fetch(src).then(r=>{if(!r.ok)throw Error('audio '+r.status);return r.arrayBuffer()}).then(b=>ctx.decodeAudioData(b)).then(b=>{
    buffers[name]=b
@@ -21,8 +24,8 @@ export function startSound(enabled,music){
   }).catch(()=>{})
  }
 }
-const interval={pickup:.28,ripple:.071,servo:.58,decoy:.31,siege:.7,cometfall:.52,plate:.22,bolt:.14,maw:4.5,flux:1.2,gnaw:.46,rupture:1.2,metal:.31,alert:.77,cannon:.37,blast:.135,shield:.21}
-const power={pickup:.34,ripple:.95,servo:1.12,siege:1.31,decoy:1.07,cometfall:1.03,bolt:.61,plate:.64,rupture:1.34,maw:1.48,gnaw:.63,flux:1.09}
+const interval={'rock-cut':.95,seam:.95,wake:4,resonator:1.2,pickup:.28,ripple:.071,servo:.58,decoy:.31,siege:.7,cometfall:.52,plate:.22,bolt:.14,maw:4.5,flux:1.2,gnaw:.46,rupture:1.2,metal:.31,alert:.77,cannon:.37,blast:.135,shield:.21}
+const power={'rock-cut':1.06,seam:.87,wake:.79,resonator:.63,pickup:.34,ripple:.95,servo:1.12,siege:1.31,decoy:1.07,cometfall:1.03,bolt:.61,plate:.64,rupture:1.34,maw:1.48,gnaw:.63,flux:1.09}
 const speed={rebound:1.55,cough:.46,radio:1.75,enemy:1.27,rail:.59,cannon:.71,comet:.85,dash:1.36,alert:.87,reform:1.29,dissolve:.78}
 const volume={cough:.34,enemy:.66,radio:.62,rail:1.29,alert:1.02,comet:1.38,cannon:1.16}
 const playing=new Set()
@@ -33,16 +36,21 @@ export function positionSound(e,s,lens){
 export function event(e,s,lens){
  const {ctx,master}=mixer()
  if(!ctx||!soundOn)return
- const name=e.type==='boom'&&e.count>35?'rupture':samples[e.type],b=buffers[name]
+ const type=e.audioKey??e.type
+ if(type==='silent')return
+ const preferred=type==='boom'&&e.count>35?'rupture':samples[type]
+ // Preserve a meaningful previous cue if a new short sample cannot decode.
+ const replacement={'rock-cut':'shield',seam:'shield',wake:'dock',resonator:'pickup'}[type]
+ const name=!buffers[preferred]&&replacement?replacement:preferred,b=buffers[name]
  if(!b&&name==='maw'){waitingRoar={e,s,lens,until:ctx.currentTime+3};return}
- if(!b){sfx(e.type);return}
+ if(!b){sfx(replacement?type==='resonator'?'collect':'gate':type);return}
  const t=ctx.currentTime
- // Radio dialogue and the threat alarm use the same recording but have different priorities.
- const lane=e.type==='alert'?'threat-alert':name
- if(e.type!=='dissolve'&&((last[lane]??-2)>t||playing.size>21&&name!=='maw'&&name!=='flux'&&e.type!=='alert'))return
+ // Action feedback, radio, and threat alarms have distinct priorities.
+ const lane=type==='alert'?'threat-alert':replacement?type:name
+ if(type!=='dissolve'&&((last[lane]??-2)>t||playing.size>21&&name!=='maw'&&name!=='flux'&&type!=='alert'&&!replacement))return
  const {d,pan}=positionSound(e,s,lens)
  if(!s.ending&&d>1450&&name!=='maw')return
- last[lane]=t+(interval[name]||.105)
+ last[lane]=t+(interval[type]||interval[name]||.105)
  const n=ctx.createBufferSource(),g=ctx.createGain(),panner=ctx.createStereoPanner?.()
  const bite=e.type==='digest',finish=e.type==='dissolve'
  const vary=name==='plate'||name==='gnaw'?.15:name==='bolt'?.06:.035
@@ -141,9 +149,21 @@ function selectTrack(ctx,master,key,buffer,now){
 }
 function stopVoice(){if(voice)try{voice.stop()}catch{}voice=null;spoken=''}
 export function hush(){waitingRoar=null;for(const src of playing){try{src.stop()}catch{}}playing.clear();stopMusic();stopVoice();engine(0);rainSound(0);toolsFX(0,0)}
+// Warm only on entering the Colossus: all four together are about 2 MiB PCM.
+async function warmColossus(s,ctx){
+ if(warmedColossus||s.mission?.chapter!=='colossus-v1')return
+ warmedColossus=true
+ for(const name of colossusFX){
+  try{
+   const r=await fetch('fx/'+name+'.mp3')
+   if(r.ok)buffers[name]=await ctx.decodeAudioData(await r.arrayBuffer())
+  }catch{}
+ }
+}
 export function mix(s){
  const {ctx,master}=mixer(),p=s.p
  if(!ctx||!soundOn)return
+ void warmColossus(s,ctx)
  const h=s.hive,stage=h.stage,age=s.t-h.since
  const utterance=stage==='meet'?(age<6?'iva1':'iva2'):stage==='gift'?'iva3':''
  if(spoken!==utterance){

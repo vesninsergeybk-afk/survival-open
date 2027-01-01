@@ -338,7 +338,10 @@ function repair(s,n){s.p.hp=min(s.maxHp,s.p.hp+n)}
 function reward(s,n){s.ore+=n;s.gain={t:s.t,n};fx(s,'collect',s.p,gold)}
 function use(s,a){
  const {key,o,i}=a
- fx(s,'gate',o)
+ // The generic gate wave remains visual. These Colossus actions own a
+ // separate sound that is emitted only after the actual operation succeeds.
+ const ownCue=key==='mission'&&colActive(s)&&['basalt','dyke','pier','breach','wake'].includes(a.action)
+ fx(s,'gate',o,cyan,6,ownCue?{audioKey:'silent'}:{})
  switch(key){
   case 'mission':missionUse(s,wingAPI);return
   case 'mount':equip(s,!s.rack);return

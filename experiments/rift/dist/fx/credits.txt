@@ -67,3 +67,15 @@ confirmation_001.ogg, CC0 1.0. Взят из прежнего банка это�
 audio-lab/assets/sfx/pickup.ogg (Git blob 78f119c626bd8e9c18a19c0c9175d3e37d3a7a22).
 Перекодирован в MP3 для совместимости с Android; остальные записи не изменены.
 https://kenney.nl/assets/interface-sounds
+
+0.9.9 · Отдельные эффекты механических действий «Колосса», CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+seam.mp3 — bruno.auzet, metallic door contact mic, №718386,
+https://freesound.org/people/bruno.auzet/sounds/718386/ ; из HQ MP3-превью 8,67–11,85 с, один контактный микрофон.
+rock-cut.mp3 — AlanCat, rockfall2a.wav, №389303,
+https://freesound.org/people/AlanCat/sounds/389303/ ; из HQ MP3-превью 0,05–4,15 с, моно, уровень и ограничение пиков.
+wake.mp3 — EpicWizard, SFX-Zoom-MetalShedDoor-Impact_processed, №267284,
+https://freesound.org/people/EpicWizard/sounds/267284/ ; из HQ MP3-превью 33,70–37,25 с, моно.
+resonator.mp3 — base_resonance_link.ogg из прежнего банка игры
+(audio-lab/assets/sfx/base/SOURCES.md, авторы исходных CC0-библиотек указаны там).
+Эффекты адаптированы: отрывки, короткое затухание, уровень, моно MP3 80 кбит/с.

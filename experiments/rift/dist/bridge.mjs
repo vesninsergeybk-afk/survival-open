@@ -714,6 +714,7 @@ function hud(){
  const rank=s.promotion?.at>t-3.1?s.promotion.reason+' · Очки развития +'+s.promotion.n:''
  text('toast',film||s.entryScene||s.evac?'':signal||loss||feedback?signal||loss||feedback:s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?(s.hive.gift&&!s.hive.cool&&s.carrying<0?'Рой или резак · ':'Резак · ')+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:rank||change|| (t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):''))
 }
+let wakeCue=null
 function loop(now){
  requestAnimationFrame(loop)
  let dt=Math.min(.13,(now-clock)/1000);clock=now
@@ -742,8 +743,16 @@ function loop(now){
   if(planner&&s.armed&&s.mode==='play'){map();break}
  }
  const t1=probe?performance.now():0
- for(const e of s.events){event(e,s,v.lens);if(!['thunder','servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)}
- s.events.length=0;if(!opened)mix(s)
+ for(const e of s.events){
+  if(!opened)event(e,s,v.lens)
+  else if(opened==='brief'&&e.audioKey==='wake')wakeCue={owner:s,event:e}
+  if(!e.audioOnly&&!['thunder','servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)
+ }
+ s.events.length=0
+ if(!opened){
+  if(wakeCue?.owner===s)event(wakeCue.event,s,v.lens)
+  wakeCue=null;mix(s)
+ }
  const t2=probe?performance.now():0
  v.draw(s,dt)
  const t3=probe?performance.now():0

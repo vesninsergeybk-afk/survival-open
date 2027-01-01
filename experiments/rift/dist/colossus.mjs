@@ -118,10 +118,11 @@ export function use(s,api){
   s.until=s.t+4
  }else if(['basalt','dyke','pier'].includes(a.action)){
   c.broken.push(a.action);c.slide={x:s.p.x,y:s.p.y,t:s.t,id:a.action}
-  s.events.push({type:'gate',x:s.p.x,y:s.p.y,z:43,count:10,col:'#fba862'})
- }else if(a.action==='breach'){c.sealOpen=true;s.events.push({type:'gate',x:PANEL.x,y:PANEL.y,z:43,count:5,col:'#70d5de'});}
+  s.events.push({type:'gate',x:s.p.x,y:s.p.y,z:43,count:10,col:'#fba862',audioKey:'rock-cut'})
+ }else if(a.action==='breach'){c.sealOpen=true;s.events.push({type:'gate',x:PANEL.x,y:PANEL.y,z:43,count:5,col:'#70d5de',audioKey:'seam'});}
  else if(a.action==='wake'){
   c.stage='trial'
+  s.events?.push({type:'sound',audioOnly:true,audioKey:'wake',x:CORE.x,y:CORE.y,z:43})
   if(c.visitId){
    c.index=0;s.tacticalLab={version:1,reserve:8}
    s.brief={title:'Память Колосса',body:'Ива узнала в сигнале ваш собственный голос, на несколько секунд опережающий речь. Подлетите к западному узлу. Нажмите «Тактика» или Z, выберите узел, добавьте «Импульс» и исполните план. Следующий узел подскажет другую команду.'}
@@ -147,7 +148,9 @@ export function use(s,api){
 export function planExecuted(s,event){
  if(!active(s)||s.colossus.stage!=='trial'||s.colossus.visitId&&s.colossus.index!==2||!near(s.p,ARRAY,142)||
  event?.type!=='plan.executed'||event.source!=='player'||event.applied!==true||event.target!=='colossus.resonator')return false;
- s.colossus.planSeen=true;s.colossus.stage='extract';mark(s);return true
+ s.colossus.planSeen=true;s.colossus.stage='extract'
+ s.events?.push({type:'sound',audioOnly:true,audioKey:'resonator',x:ARRAY.x,y:ARRAY.y,z:43})
+ mark(s);return true
 }
 // Continuous segment vs Minkowski-expanded rectangle. Tangential motion survives contact.
 function hit(x,y,dx,dy,b,r){
