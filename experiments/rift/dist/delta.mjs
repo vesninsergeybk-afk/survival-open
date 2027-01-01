@@ -1,4 +1,4 @@
-import {missionAction,missionTarget,missionTask,missionUse,failLaunch,enterOrbit,choose,advanceMission,strikePart} from './expedition.mjs'
+import {missionAction,missionTarget,missionTask,missionUse,failLaunch,enterOrbit,choose,advanceMission,strikePart,restoreOrbitLock} from './expedition.mjs'
 import {cost,points,initProgress,practice,earn,recover,kitHit,trained} from './progress.mjs'
 import {approach as attackRun,lead,burst,fireBursts,evadeFlock} from './flight-ai.mjs'
 import {bodies} from './motion.mjs'
@@ -82,11 +82,14 @@ export function snapshot(s){
 export function restore(data){
  const s=JSON.parse(data)
  if(s.rev!==5||!s.p||!s.mods||!Array.isArray(s.ships))throw Error('save')
+ // Before the tether fix, a detached battery was also saved as still towed.
+ // The pickup in goal is authoritative; keep it and clear only the stale tether.
+ if(s.mission?.orbit&&s.mission.phase==='take'&&s.mission.cargo)s.mission.cargo=null
  if(!s.felled&&s.scars?.length){
   s.felled={}
   for(const a of s.scars)topple(s,a)
  }
- addWings(s);initProgress(s)
+ addWings(s);initProgress(s);restoreOrbitLock(s)
  for(const m of s.missiles)if(m.returning){m.kind='rebound';delete m.returning}
  s.net={};for(const a of s.ships)delete a._microSeenPackets
  s.latch=false
@@ -1025,7 +1028,13 @@ function hands(s,i,dt){
  if((i.use||s.latch)&&a&&(s.lift<.18||a.key==='mount')){
   if(a.key==='mission')s.drill={x:a.o.x,y:a.o.y,dir:dir(p,a.o)}
   const o=a.o
-  if(a.key==='mine'||a.key==='cut'){
+  if(a.key==='mission'&&o.port&&o.method==='cut'){
+   if(!i.dash&&!p.dash){
+    damage(s,o,146*dt,'cut',p)
+    s.operation='mission';s.progress=1-o.hp/o.max
+    if(o.hp<=0){s.latch=false;s.operation=null;s.progress=0}
+   }else{s.drill=null;s.operation=null;s.progress=0;s.latch=false}
+  }else if(a.key==='mine'||a.key==='cut'){
    s.drill={x:o.x,y:o.y,dir:dir(p,o)}
    if(a.key==='cut'){
     if(!(o.hitAt>t-.15)){
