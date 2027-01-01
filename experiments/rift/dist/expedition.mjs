@@ -12,10 +12,26 @@ const equipment=['Рой','Рельса','Ракеты','Комета']
 const methods=['nano','rail','rocket','comet']
 const channels=['Запад','Восток','Север']
 export const names=['Внешний пояс','Разорванная связь','Тёмная верфь','Караван обломков','Кольцо']
+const cutSealTip='Опуститесь к замку и включите резак.'
+const cutSealBrief='Подлетите к приводу в нижнем ярусе и включите резак. Держитесь рядом, пока он режет замок. Если придётся уйти рывком, вернитесь и закончите работу. За створкой вас ждёт «Страж». Лучше не задерживаться на линии его луча.'
 const home=pt(0,300,'Стартовый стол')
 const at=(s,x,y,label,r,z)=>pt(x,s.mission.cy+y,label,r,z)
 const act=(s,id)=>s.ships.find(a=>a.id===id&&a.hp>0)
 const part=(s)=>act(s,s.mission.actor)
+const orbitalLock=m=>m?.orbit&&m.sector===4&&(m.phase==='seal'||m.phase==='boss'&&m.part===2)
+const gateMethod=s=>s.hive.gift?'nano':'cut'
+// Only repair a contradictory live lock from a saved orbit. A recorded gift is never revoked.
+export function restoreOrbitLock(s){
+ if(s.hive.gift||!orbitalLock(s.mission))return
+ const a=part(s)
+ if(a?.port&&a.method==='nano'){
+  a.method='cut'
+  const m=s.mission,tip=m.phase==='seal'?cutSealTip:'Резак · '+a.label.toLowerCase()
+  if(s.notice===m.tip)s.notice=tip
+  m.tip=tip
+  if(m.phase==='seal'&&s.brief?.title==='V · Кольцо')s.brief.body=cutSealBrief
+ }
+}
 const notice=(s,text,sec=5)=>{s.notice=text;s.until=s.t+sec}
 const swarm=s=>s.hive.left>0
 const wing=(s,a,api,n=2)=>{
@@ -64,7 +80,7 @@ export function strikePart(s,a,n,by,api){
  if(a.weak&&s.t<a.unlock)return true
  if(a.method!==by&&!(a.method==='gun'&&['rail','rocket','comet','siege','rebound'].includes(by))){
   if(['rail','rocket','nano','comet'].includes(by)&&!(a.hint>s.t)){
-   notice(s,'Уязвимость · '+(equipment[methods.indexOf(a.method)]||'Ручное оружие'),2.1);a.hint=s.t+2.8
+   notice(s,'Уязвимость · '+(a.method==='cut'?'Резак':equipment[methods.indexOf(a.method)]||'Ручное оружие'),2.1);a.hint=s.t+2.8
    api.fx(s,'deflect',a,'#ffa365',0,{angle:s.p.dir})
   }
   return true
@@ -209,13 +225,14 @@ function weak(s,api){
  const p=m.orbit?[2,1,0,3]:[1,2,0,3]
  const j=p[i]
  const titles=m.orbit?['Блок наведения','Бронезамок','Сердце щита','Реактор']:['Шарнир','Пусковая шахта','Нервный узел','Сердце машины']
- const task=equipment[j]+' · '+titles[i].toLowerCase()
+ const method=m.orbit&&j===0?gateMethod(s):methods[j]
+ const task=(method==='cut'?'Резак':equipment[j])+' · '+titles[i].toLowerCase()
  checkpoint(s,'boss',b,task,15)
  m.volleyAt=s.t+.5;m.volleyN=m.orbit?0:i%2
- node(s,api,{...b,r:j===0?78:60,z:49},methods[j],[1100,430,330,244][j],titles[i],{weak:true,unlock:s.t+4.3})
+ node(s,api,{...b,r:j===0?78:60,z:49},method,[1100,430,330,244][j],titles[i],{weak:true,unlock:s.t+4.3})
  if(i===0)brief(s,m.orbit?'Страж Кольца':'Под карьером',m.orbit?'Сначала сбейте наведение ракетами. Фиолетовую волну можно пройти рывком. Когда он приблизится, нажмите «Рывок».':'Машина поворачивает уцелевший борт. Следите за меткой уязвимости. Орудие меняется в ангаре бесплатно. Уходите рывком поперёк красной полосы. Над свежими провалами поднимайтесь выше.')
 }
-const portWeapon=(a)=>equipment[methods.indexOf(a.method)]||'Орудие'
+const portWeapon=(a)=>a.method==='cut'?'Резак':equipment[methods.indexOf(a.method)]||'Орудие'
 function boss(s,dt,api){
  const m=s.mission,b=m.boss,t=s.t,p=s.p,a=part(s)
  if(!a){
@@ -296,6 +313,7 @@ export function missionTask(s){
  if(q==='boss'&&a&&a.unlock>s.t)return a.label+' · защита '+Math.ceil(a.unlock-s.t)+' с'
  if(q==='boss'&&a)return portWeapon(a)+' · '+a.label+' '+Math.ceil(a.hp*100/a.max)+'%'
  if(q==='machine'&&a)return (swarm(s)?'Сжать':'Рой → Сжать')+' · '+a.label+' '+Math.ceil(a.hp*100/a.max)+'%'
+ if(q==='seal'&&a?.method==='cut')return 'Срежьте замок · '+Math.ceil(a.hp*100/a.max)+'%'
  if(q==='scan')return 'Считайте код · '+m.index+'/2'
  if(q==='convoy')return (dist(s.p,m.train)>564?'Вернитесь к каравану':m.train.hp?'Транспорты '+m.train.hp+'/3':'Уцелел только буксир')+' · '+Math.floor(m.distance/54)+'%'
  if(q==='repair')return 'Держитесь у «Искры» · '+Math.floor(m.hold*100/(m.route==='ghost'?9:18))+'%'
@@ -312,6 +330,7 @@ export function missionAction(s){
  const m=s.mission,d=dist(m.goal,s.p)
  if(m.phase==='return')return
  const a=part(s)
+ if(a?.method==='cut'&&orbitalLock(m)&&!(a.unlock>s.t)&&!s.p.dash&&dist(a,s.p)<155)return {key:'mission',label:'Резак',o:a}
  if(a&&(a.method==='rail'&&s.rack||a.method==='rocket'&&!s.rack))return {key:'mount',label:'Взять · '+portWeapon(a),o:s.p}
  if(d<155&&['ferry','rim','valve','scan','socket','cross','dock','take','gate'].includes(m.phase))return {key:'mission',label:({ferry:'Сигнал',rim:'Связь',valve:'Резак',scan:'Считать',socket:'Захват',cross:'Пуск',dock:'Стыковка',take:'Забрать',gate:'Прыжок'})[m.phase],o:m.goal}
 }
@@ -355,7 +374,7 @@ export function choose(s,k,api){
 }
 function sector(s,n,api){
  const m=s.mission
- clear(s,api);s.hive.gift=true
+ clear(s,api)
  s.ships=[];s.blocks=[];s.rocks=[];s.drops=[];s.scars=[];s.slicks=[];s.grass=[]
  s.wx=4800;s.wy=20800;s.rain=0;s.windX=s.windY=0
  Object.assign(m,{cy:-17000,sector:n,index:0,stone:[],holes:[],warn:[],boss:null,ring:null,train:null,cargo:null,spawn:s.t+7})
@@ -380,16 +399,17 @@ function sector(s,n,api){
   checkpoint(s,'cross',at(s,-2500,2120,'Караван'),'Караван ожидает сигнала.')
   brief(s,'IV · Караван обломков','Держитесь рядом с транспортами, чтобы они шли за вашим маяком. Гасите мины импульсом или уничтожайте их «Кометой» до подхода колонны. За каждый уцелевший транспорт получите сплав. Можно отойти, остановить караван и расчистить путь.')
  }else{
-  checkpoint(s,'seal',at(s,0,1230,'Замок Кольца',86),'Рой может пройти сквозь замок.',18)
-  node(s,api,m.goal,'nano',730,'Замок Кольца')
-  brief(s,'V · Кольцо','За последней створкой стоит «Страж». Проникните в привод Роем. Используйте рывок против ударной волны и меняйте орудия по подсказке. Не оставляйте корабль на линии луча.')
+  const method=gateMethod(s)
+  checkpoint(s,'seal',at(s,0,1230,'Замок Кольца',86),method==='nano'?'Рой может пройти сквозь замок.':cutSealTip,18)
+  node(s,api,m.goal,method,730,'Замок Кольца')
+  brief(s,'V · Кольцо',method==='nano'?'За последней створкой стоит «Страж». Проникните в привод Роем. Используйте рывок против ударной волны и меняйте орудия по подсказке. Не оставляйте корабль на линии луча.':cutSealBrief)
  }
  if(n!==3)wing(s,m.goal,api,3)
 }
 export function enterOrbit(s,api){
  clear(s,api)
  s.mode='play';s.ending=0;s.entryScene=0;s.newPower=null;s.fireDemo=false;s.crossing=null;s.intercept=false;s.carried=null
- s.p.z=43;s.high=false;s.lift=0;s.breach=false;s.ore+=2*(s.survivors||0);s.hive.gift=true
+ s.p.z=43;s.high=false;s.lift=0;s.breach=false;s.ore+=2*(s.survivors||0)
  s.mission={orbit:true,sector:0,route:null,cy:-17000,holes:[],warn:[],stone:[],n:3}
  sector(s,0,api)
  return s

@@ -171,7 +171,7 @@ async function launch(fresh=false){
   if(data.mode==='won'){
    if(regularCampaign()||pitTest||spaceTest){
     const el=dialog('won','Орбита','Дельта пройдена')
-    el('p','На орбите вы сохраните корабль, вооружение, Рой и ангар. Старые вылеты доступны отдельно.')
+    el('p',data.hive.gift?'На орбите вы сохраните корабль, вооружение, Рой и ангар. Старые вылеты доступны отдельно.':'На орбиту вы отправитесь на своём корабле со всеми установленными модулями. Старые вылеты доступны отдельно.')
     const g=row()
     if(!data.quarryDone)button(g,'В карьер · мой корабль',()=>nextChapter(data,true),'main')
     button(g,'На орбиту · мой корабль',()=>nextChapter(data),'main')
