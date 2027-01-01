@@ -18,6 +18,13 @@ export function gate(s,j){
  const phase=(s.t-s.hive.since)*.88+j*2
  return {...g,x:g.x+sin(phase)*143,y:g.y+cos(phase)*63}
 }
+export const gardens=[
+ {x:1490,y:-2490,z:43,label:'Сад корней'},
+ {x:3340,y:-2120,z:134,label:'Ледяной свод'},
+ {x:1890,y:-446,z:134,label:'Певчая отмель'},
+ {x:3310,y:145,z:43,label:'Тихая заводь'}
+]
+export const secret={x:1200,y:302,z:43,label:'Потерянный голос'}
 export const perch={x:2410,y:-1900,z:30,r:96,label:'Чаша'}
 const extra=[
  ['Осада','Длинный ствол','Дальность 1540 м вместо 1220 м.','Шрапнель','Радиус удара 290 м вместо 208 м.','Затвор','Следующий залп через 1,25 с вместо 2,1 с.','Прорыв','При снятии с опор ударная волна отбрасывает врагов.'],
@@ -39,6 +46,11 @@ export function addWings(s){
 export function sideTarget(s){
  const h=s.hive
  if(!h)return
+ if(h.stage==='lesson'&&h.echoes){
+  const q=h.echoes
+  if(q.carry!=null)return perch
+  return gardens.filter((o,i)=>!q.saved.includes(i)&&!q.broken.includes(i)).sort((a,b)=>D(a,s.p)-D(b,s.p))[0]||perch
+ }
  if(h.stage==='flight'){let g=gate(s,h.rings);return {...g,z:g.z||s.p.z}}
  if(h.stage==='lesson'){
   if(!h.rig)return perch
@@ -68,6 +80,11 @@ export function sideGoal(s){
   if(!g.z)return 'Низко — укрытие · Высоко — охота'
   return 'Пройдите кольцо на '+g.z+' м · '+(h.rings+1)+'/4'
  }
+ if(h.stage==='lesson'&&h.echoes){
+  const q=h.echoes,a=sideTarget(s)
+  if(q.carry!=null)return 'Отнесите голос к чаше · '+(q.saved.length+1)+'/2'
+  return a.label+' · '+a.z+' м · '+(q.saved.length+q.broken.length)+'/2'
+ }
  if(h.stage==='lesson')return D(s.p,perch)>163&&!h.rig?'Летите к чаше':!h.rig?'Разверните орудие · Осада':'Разбейте стаю · '+min(h.siegeKills,30)+'/30'
  if(h.stage==='battle'&&h.marked&&D(s.p,iva)>1250)return 'Вернитесь в залив'
  if(h.stage==='battle'&&h.marked&&h.nest?.open&&h.nest.fed<h.nest.need&&!nano(h))return h.cool>0?'Бейте осадой, чтобы зарядить Рой':'Включите Рой рядом со стаей'
@@ -82,6 +99,7 @@ export function omen(s){
  if(!h||s.ending||s.entryScene)return ''
  if(h.stage==='flight'&&h.rings===3)return 'Низко — питание щита · Высоко — быстрый рост стаи'
  if(h.stage==='flight')return 'Справа — сплав за проход на другой высоте'
+ if(h.stage==='lesson'&&h.echoes)return h.rig?'Залп вскроет кристалл. Попадите в два разных.':h.echoes.carry!=null?'Алые нити крадут голос. Меняйте высоту.':'Спасите голоса у кристаллов или разбейте их осадой'
  if(h.stage==='lesson')return h.rig?'Нажмите «Залп», затем укажите точку':'Опоры раскроются на чаше'
  if(h.ghost&&h.ghost.age<1.6)return nano(h)?'Перехватите двойника на красной линии':'Двойник повторяет ваш полёт · Уходите с линии'
  if(h.stage==='battle'&&h.marked&&h.nest&&h.nest.open){
@@ -126,7 +144,7 @@ export function decide(s,action){
  h.manualRoute=false;h.marked=action==='enter'
  if(!h.marked){stage(s,'quiet');s.p.inv=3;return}
  h.back={x:s.p.x,y:s.p.y,dir:s.p.dir}
- h.echoRing=null;h.rings=0;h.siegeKills=0;h.route=[];h.fly=[];h.spawn=0
+ h.echoes=null;h.echoRing=null;h.rings=0;h.siegeKills=0;h.route=[];h.fly=[];h.spawn=0
  Object.assign(s.p,{x:2410,y:-50,dir:-1.95,z:43,inv:1})
  s.lift=0;s.high=false
  stage(s,'flight');s.saveId++
@@ -153,7 +171,7 @@ export function sequence(s,i,dt,api){
   if(age>8.5||i.skip){
    stage(s,'battle');h.gift=true;h.marked=true
    s.ore+=4;earn(s,2,'Ива');p.hp=s.maxHp;p.shield=s.maxShield;p.inv=4
-   h.next=s.t+1;api.fx(s,'alert',p);api.say(s,'Осада вскроет оболочку. Рой поглотит ядро.',5);s.saveId++
+   h.next=s.t+1+(h.remembered||0)*2;api.fx(s,'alert',p);api.say(s,'Осада вскроет оболочку. Рой поглотит ядро.',5);s.saveId++
   }
   return true
  }
@@ -204,10 +222,33 @@ export function fall(s,a,ate,api){
  else h.siegeKills++
  if(h.sparks.length>48)h.sparks.shift()
 }
+export function currents(t){
+ return Array.from({length:6},(_,j)=>({x:2410+Math.cos(t*.56+j*1.047)*(415+56*Math.sin(t)),y:-1900+Math.sin(t*.56+j*1.047)*506,z:j%2?134:43}))
+}
 function waves(s,dt,api){
  const h=s.hive,p=s.p,t=s.t
  if(h.stage==='lesson'){
   if(h.siegeKills>=30){
+   if(!h.echoes){
+    halt(s);h.fly=[];h.echoes={saved:[],broken:[],carry:null}
+    api.say(s,'Ива · В саду четыре голоса. Два из них откроют путь.',5);s.saveId++
+   }
+   const q=h.echoes
+   if(q.saved.length+q.broken.length<2){
+    if(!h.secretFound&&D(p,secret)<111&&p.z<75){h.secretFound=true;earn(s,1,'Потерянный голос');api.say(s,'Ива · Я вспомнила твоё имя. +1 очко',4);s.saveId++}
+    if(q.carry==null){
+     const idx=gardens.findIndex((a,i)=>!q.saved.includes(i)&&!q.broken.includes(i)&&D(a,p)<114&&abs(p.z-a.z)<31)
+     if(idx!==-1){q.carry=idx;q.grace=t+1.6;api.fx(s,'shield',p);s.saveId++}
+    }else if(D(p,perch)<148){
+     q.saved.push(q.carry);q.carry=null;s.ore+=3;api.fx(s,'dock',p);s.saveId++
+    }else if(t>q.grace){
+     for(const a of currents(t))if(D(a,p)<83&&abs(a.z-p.z)<37&&!p.dash){
+      q.carry=null;api.fx(s,'nova',p);api.say(s,'Голос вернулся в сад. Пройдите над нитью или рывком.',3);break
+     }
+    }
+    return
+   }
+   h.remembered=q.saved.length;h.echoes=null;h.cool=0
    halt(s);h.fly=[];s.high=false;s.lift=0
    Object.assign(p,{x:iva.x-176,y:iva.y+108,z:43,dir:-.46})
    stage(s,'gift');api.fx(s,'dock',p);return
@@ -285,6 +326,11 @@ function waves(s,dt,api){
 export function bomb(s,b,api){
  const h=s.hive
  api.fx(s,'nova',b,'#97fff5',15);api.fx(s,'cannon',b)
+ if(h.echoes&&!b.second){
+  const q=h.echoes
+  const i=gardens.findIndex((a,j)=>j!==q.carry&&!q.saved.includes(j)&&!q.broken.includes(j)&&D(a,b)<b.r)
+  if(i>=0){q.broken.push(i);s.saveId++;api.say(s,'Кристалл разрушен · голос погас',1.8)}
+ }
  let hits=0
  for(const a of h.fly)if(a.hp>0&&D(a,b)<b.r){fall(s,a,false,api);hits++}
  if(h.nest&&!h.nest.open&&D(h.nest,b)<b.r){
@@ -308,7 +354,7 @@ function deploy(s,i,dt,api){
  if(i.siege&&!s.grip&&s.armed&&!nano(h)&&h.stage!=='flight'){
   if(h.rig)h.rig=false
   else if(s.carrying>=0)api.say(s,'Сначала доставьте аккумулятор')
-  else if(h.stage==='lesson'&&D(p,perch)>163)api.say(s,'Развернитесь внутри золотого круга')
+  else if(h.stage==='lesson'&&!h.echoes&&D(p,perch)>163)api.say(s,'Развернитесь внутри золотого круга')
   else if(!busy(h)&&(shore(p.x,p.y)<6||api.rockAt(p.x,p.y,43)))api.say(s,'Для опор нужна ровная суша.')
   else{
    api.fx(s,'servo',p);h.rig=true;h.primed=false;p.dash=0;h.angle=p.dir;h.at=t;s.latch=false;s.high=false

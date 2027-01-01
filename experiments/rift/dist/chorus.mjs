@@ -1,6 +1,6 @@
 import {remains} from './wildland-art.mjs'
 import {landing} from './bastion-art.mjs'
-import {iva,flip,rings,gate,perch,busy,nano,scene,anchor} from './wings.mjs'
+import {gardens,currents,secret,iva,flip,rings,gate,perch,busy,nano,scene,anchor} from './wings.mjs'
 import {light,ring,disk,line,art} from './view.mjs'
 import {murmuration,host} from './murmuration.mjs'
 const {cos,sin,PI,abs,max,min,hypot,floor,atan2,pow}=Math,T=2*PI
@@ -176,6 +176,32 @@ export function otherSide(v,s,obj,point,beam){
    c.restore()
   }
  }else{
+  if(h.echoes){
+   const q=h.echoes
+   for(const [j,a] of gardens.entries()){
+    if(q.saved.includes(j)||q.broken.includes(j)||q.carry===j)continue
+    const tone=a.z===43?low:high
+    for(let i=0;i<9;i++){
+     const u=i*T/9+t*.17,b={x:a.x+132*cos(u),y:a.y+132*sin(u)}
+     obj('bud',b,44+21*cos(t+j+i),a.z-98,t*.16+i,.47)
+     beam(b,a,tone+'66',1.3)
+    }
+    obj('choir:3',a,75,a.z,t*.51)
+    light(c,...point(a),135,tone,.74)
+   }
+   if(!h.secretFound){obj('iris:1',secret,54,24,-t);light(c,...point(secret),105,'#c7aeff',.66)}
+   if(q.carry!=null){
+    const src={x:p.x-78*cos(p.dir),y:p.y-78*sin(p.dir),z:p.z}
+    obj('choir:3',src,33,p.z,t);beam(src,p,ivory,2);light(c,...point(src),61,low,.82)
+    for(const a of currents(t)){
+     light(c,...point(a),108,'#ff3159',abs(p.z-a.z)<37?.93:.34)
+     for(let k=0;k<8;k++){
+      const u=T*k/8+t*1.6,b={x:a.x+67*cos(u),y:a.y+67*sin(u),z:a.z}
+      beam(b,a,'#ff8297',1.6)
+     }
+    }
+   }
+  }
   obj('ivory:24',perch,171,-62,t*.1)
   ring(c,...point(perch,19),164,ivory,3/z,.9,t*.55)
   light(c,...point(perch,38),157,gold,.5)

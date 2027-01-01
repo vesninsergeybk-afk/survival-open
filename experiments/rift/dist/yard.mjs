@@ -1,3 +1,5 @@
+import {industrial} from './industry.mjs'
+import {buildColossus} from './colossus-art.mjs'
 // Meshes use world units. The bow points down local -y. z is height above the flight deck.
 import {buildSalvo} from './salvo-art.mjs'
 import {buildBastion} from './bastion-art.mjs'
@@ -516,68 +518,16 @@ function soften(a){
  }
 }
 // Modular crown, articulated lifting arms and independent cutter wheel.
-function drillingRig(h,type,id){
- if(!['excavator','borer','winch','auger'].includes(type))return
- const hull=0x304050,iron=0x65727b,lit=id===3?0x58eeff:0xff7b23,trim=id===3?0x426dc4:0xd19a48,dark=0x15222e
- if(type==='excavator'){
-  h.disc(0,0,0,.68,.19,dark,0,18)
-  h.disc(0,0,.18,.61,.09,trim,0,18)
-  for(let i=0;i<8;i++){
-   h.rot=i*PI/4
-   h.box(0,.61,.04,.24,.63,.24,hull,0,.85)
-   h.box(0,.95,0,.24,.24,.31,iron,0,.72)
-   h.box(0,.6,.28,.09,.47,.02,trim)
-   h.box(0,.94,.31,.12,.038,.018,lit,1)
-  }
-  h.disc(0,0,.27,.54,.11,hull,0,16)
- }else if(type==='winch'){
-  for(let i of [-1,1]){
-   h.box(i*.19,.21,0,.085,1.8,.12,iron)
-   h.box(i*.19,.15,.12,.053,1.6,.02,trim)
-   for(let j=0;j<6;j++)h.box(i*.19,j*.27-.47,.13,.06,.044,.02,lit,1)
-  }
-  for(let j=0;j<9;j++)h.box(0,j*.2-.58,.02,.37,.09,.04,hull)
-  h.box(0,-.55,0,.54,.45,.28,hull,0,.83)
-  h.box(0,-.54,.28,.34,.28,.05,trim)
-  h.disc(0,1.08,-.06,.22,.21,dark)
- }else if(type==='auger'){
-  h.disc(0,0,0,.87,.18,hull,0,20)
-  for(let i=0;i<14;i++){
-   h.rot=2*PI*i/14
-   h.box(0,.83,.03,.24,.34,.23,i%2?iron:trim,0,.73)
-   h.box(0,.58,.18,.07,.39,.05,lit,1)
-  }
-  h.disc(0,0,.18,.53,.18,dark,0,12)
-  h.disc(0,0,.36,.33,.06,lit,1,10)
- }else{
-  h.disc(0,0,0,.68,.26,dark,0,14)
-  for(let i=0;i<6;i++){
-   h.rot=i*PI/3
-   h.box(0,.6,.02,.26,.56,.27,hull,0,.69)
-   h.box(0,.65,.29,.12,.22,.045,trim,0,.85)
-   for(let j of [-1,1]){
-    h.box(.09*j,.93,-.14,.085,.32,.27,iron,0,.77)
-    h.box(.09*j,1.05,.13,.066,.075,.025,lit,1)
-   }
-   h.box(0,.39,.275,.26,.32,.13,iron,0,.71)
-   h.box(0,.34,.405,.21,.03,.012,lit,1)
-  }
-  h.disc(0,0,.26,.31,.21,trim,0,12)
-  h.disc(0,0,.47,.24,.07,dark)
-  h.disc(0,0,.54,.18,.055,lit,1)
- }
- return h.data
-}
 const cache=new Map()
 export function geometry(name){
  if(cache.has(name))return cache.get(name)
  let [type,id,level,skin]=name.split(':')
  const h=new Hull()
- let mesh=drillingRig(h,type,+id)??buildSalvo(h,type,+id)??buildBastion(h,type,+id)??buildAbyss(h,type,+id)??buildBiome(h,type,+id)??machine(h,type,+id,+level)??buildRelic(h,type,+id)??buildAsset(h,type,+id,+level)??landscape(type,+id,level)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
+ let mesh=buildColossus(h,type,+id)??industrial(h,type,+id,+level)??buildSalvo(h,type,+id)??buildBastion(h,type,+id)??buildAbyss(h,type,+id)??buildBiome(h,type,+id)??machine(h,type,+id,+level)??buildRelic(h,type,+id)??buildAsset(h,type,+id,+level)??landscape(type,+id,level)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
  if(mesh===h.data)detail(h,type,+id||0,+level)
  const vertices=new Float32Array(mesh)
  const glassHull=+level&&(type==='hero'||type==='corsair')
- if(type==='mantle'||type==='gullet'||type==='canopy'||type==='raptor'||glassHull)soften(vertices)
+ if(type==='rock'||type==='mantle'||type==='gullet'||type==='canopy'||type==='raptor'||glassHull)soften(vertices)
  cache.set(name,vertices)
  return vertices
 }

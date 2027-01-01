@@ -1,10 +1,13 @@
-import {missionAction,missionTarget,missionTask,missionUse,failLaunch,enterOrbit,choose,advanceMission,strikePart} from './expedition.mjs'
+import {inPit,fracture,shelf} from './bedrock.mjs'
+import {occluded,active as colActive,belongs as colBelongs,validate as colValid,sweep as colSweep,crossed as colCross} from './colossus.mjs'
+import {missionAction,missionTarget,missionTask,missionUse,failLaunch,enterOrbit,choose,advanceMission,strikePart,restoreOrbitLock} from './expedition.mjs'
+import {isLab,executeTactical,wingStep} from './nanotactics.mjs'
 import {cost,points,initProgress,practice,earn,recover,kitHit,trained} from './progress.mjs'
 import {approach as attackRun,lead,burst,fireBursts,evadeFlock} from './flight-ai.mjs'
 import {bodies} from './motion.mjs'
 import {localTrees,thicken,weatherStep,fall as fellTree,sweep} from './biosphere.mjs'
 import {corrosion,designate,firefront} from './pilot.mjs'
-import {salvo,comet,fireRack,purge,advance,reverseOne,pulseInput} from './salvo.mjs'
+import {salvo,comet,fireRack,purge,advance,reverseOne,pulseInput,spareReturn} from './salvo.mjs'
 import {bomb,fall,iva as ivaPoint,branches,need,addWings,anchor,nano,approach,busy,scene,meet,sideTarget,sideGoal,wings,sequence} from './wings.mjs'
 import {peaks,shore} from './atlas.mjs'
 import {microRadioPublish as send,microRadioAdvance as receive} from './network.mjs'
@@ -81,12 +84,16 @@ export function snapshot(s){
 }
 export function restore(data){
  const s=JSON.parse(data)
+ if(colBelongs(s)&&!colValid(s))throw Error('colossus save')
  if(s.rev!==5||!s.p||!s.mods||!Array.isArray(s.ships))throw Error('save')
+ // Before the tether fix, a detached battery was also saved as still towed.
+ // The pickup in goal is authoritative; keep it and clear only the stale tether.
+ if(s.mission?.orbit&&s.mission.phase==='take'&&s.mission.cargo)s.mission.cargo=null
  if(!s.felled&&s.scars?.length){
   s.felled={}
   for(const a of s.scars)topple(s,a)
  }
- addWings(s);initProgress(s)
+ addWings(s);initProgress(s);restoreOrbitLock(s)
  for(const m of s.missiles)if(m.returning){m.kind='rebound';delete m.returning}
  s.net={};for(const a of s.ships)delete a._microSeenPackets
  s.latch=false
@@ -409,6 +416,7 @@ function forest(blocks){
 function groundHit(s,o,r,burn,wreck=false){
  if(s.mission?.orbit)return false
  const {x,y}=o
+ if(s.mission&&inPit(x,y)){fracture(s,o,r,'hit');return false}
  if(shore(x,y)<=0)return false
  const mark={x,y,t:s.t,r,burn,wreck}
  s.scars.push(mark)
@@ -471,6 +479,9 @@ function settle(s,dt){
    if(hits)fx(s,'spark',q,'#bccd72',min(12,hits*4))
   }
   if(s.t-a.t<a.life){s.wrecks.push(a);continue}
+  if(s.mission&&inPit(q.x,q.y)){
+   fracture(s,q,a.big?113:64,'hit');fx(s,'boom',q,red,16);continue
+  }
   if(shore(q.x,q.y)<=0){splash(q,a.big);continue}
   const k=Math.exp(-.32*a.life)*.82,dx=k*a.vx,dy=k*a.vy
   const speed=hypot(dx,dy),radius=(a.big?72:31)+min(31,speed*.13)
@@ -552,6 +563,13 @@ function impact(s,a,n,by,source,blocked=false){
 const tetherReady=s=>!(s.tether>s.t)&&s.nextComet>s.t
 export function damage(s,a,n,by='auto',source=s.p){
  if(!a||a.hp<=0||a.roost)return
+ if(a.ancient){
+  if(a.barrier>s.t&&!(a.jammed>s.t)&&by!=='comet'&&by!=='cut'){impact(s,a,n,by,source,true);return}
+  if(by==='comet')a.barrier=0
+ }
+ if(by==='comet'&&s.tactical?.upgrades?.includes('pin'))a.jammed=s.t+4
+ if(by==='comet'&&s.tactical?.upgrades?.includes('pierce'))a.markedRail=s.t+5
+ if(by==='rail'&&a.markedRail>s.t){n*=1.8;a.markedRail=0;a.cracked=true}
  if(a.port&&strikePart(s,a,n,by,wingAPI))return
  if(a.type==='core'||a.type==='carrier'){
   if(a.type==='core'&&relays(s)||a.type==='carrier'&&!s.scan&&s.ships.some(o=>o.type==='jammer'&&o.escort&&o.hp>0)||by!=='comet'&&!a.exposed){
@@ -721,7 +739,7 @@ function hostiles(s,dt){
  s.routeTime+=t<s.convStopped?0:dt
  for(const a of s.ships){
   if(a.stun>t&&a.lock){a.lock=null;a.fire=max(a.fire,a.stun+.24)}
-  if(a.hp<=0||a.port||a.stun>t||a.caught||a.roost)continue
+  if(a.hp<=0||a.ancient||a.port||a.stun>t||a.caught||a.roost)continue
   if(a.recover>t){
    a.x+=a.vx*dt;a.y+=a.vy*dt;a.vx*=1-dt*4;a.vy*=1-dt*4;constrain(a);continue
   }
@@ -747,7 +765,7 @@ function hostiles(s,dt){
   if(!a.raid&&!a.escort&&d>1110)continue
   const high=p.z>95
   const heavy=walker&&a.heavy&&s.fixed
-  const sees=d<(a.breacher&&s.hive.rig?1430:heavy?690:walker?454:gun?730:type==='scout'?660:high?744:648)&&(!walker||!high)&&visible(a,p)
+  const sees=d<(a.breacher&&s.hive.rig?1430:heavy?690:walker?454:gun?730:type==='scout'?660:high?744:648)&&(!walker||!high)&&visible(a,p)&&!shelf(s,a,p)
   if(sees){
    a.microIntel={x:p.x,y:p.y,z:p.z,vx:p.vx,vy:p.vy,at:t}
    if(!walker&&t>a.next&&!(a.muted>t)){
@@ -792,7 +810,7 @@ function hostiles(s,dt){
      x=impact.x+345*cos(out);y=impact.y+345*sin(out);speed=268
     }
     const an=atan2(y-a.y,x-a.x)
-    if(rockAt(a.x+72*cos(an),a.y+72*sin(an),a.z)){
+    if(rockAt(a.x+72*cos(an),a.y+72*sin(an),a.z)||shelf(s,a,{x:a.x+99*cos(an),y:a.y+99*sin(an),z:a.z})){
      x=a.x+101*cos(an+1.3);y=a.y+101*sin(an+1.3)
     }
     steer(a,x,y,min(speed,hypot(x-a.x,y-a.y)*2.1),dt)
@@ -876,7 +894,7 @@ function hostiles(s,dt){
  }
 }
 function canTarget(s,a,manual){
- if(a.hp<=0||a.caught||a.roost||a.port&&(!manual||!['rail','gun'].includes(a.method)))return false
+ if(occluded(s,s.p,a)||a.hp<=0||a.caught||a.roost||a.port&&(!manual||!['rail','gun'].includes(a.method)))return false
  if(a.type==='core'&&relays(s))return false
  if(!manual&&(a.type==='core'||a.type==='carrier')&&!a.exposed)return false
  return (manual||abs(a.z-s.p.z)<57)&&visible(s.p,a)
@@ -901,7 +919,7 @@ function shoot(s,i){
  const end={x:p.x+d*cos(theta),y:p.y+d*sin(theta)}
  for(const b of s.ships){
   const dx=b.x-p.x,dy=b.y-p.y,k=dx*cos(theta)+dy*sin(theta)
-  if(k>=0&&k<=d&&abs(dx*sin(theta)-dy*cos(theta))<b.r+12&&visible(p,b))damage(s,b,s.fixed?43:14,'rail')
+  if(k>=0&&k<=d&&abs(dx*sin(theta)-dy*cos(theta))<b.r+12&&visible(p,b)&&!occluded(s,p,b))damage(s,b,s.fixed?43:14,'rail')
  }
  for(const b of s.blocks)if(b.hp>0&&dist(b,p)<d&&abs(turn(dir(p,b)-theta))*dist(b,p)<31)demolish(s,b)
  if(a&&has(s,4,3))detonate(s,a,99,49,'blast')
@@ -1025,7 +1043,13 @@ function hands(s,i,dt){
  if((i.use||s.latch)&&a&&(s.lift<.18||a.key==='mount')){
   if(a.key==='mission')s.drill={x:a.o.x,y:a.o.y,dir:dir(p,a.o)}
   const o=a.o
-  if(a.key==='mine'||a.key==='cut'){
+  if(a.key==='mission'&&o.port&&o.method==='cut'){
+   if(!i.dash&&!p.dash){
+    damage(s,o,146*dt,'cut',p)
+    s.operation='mission';s.progress=1-o.hp/o.max
+    if(o.hp<=0){s.latch=false;s.operation=null;s.progress=0}
+   }else{s.drill=null;s.operation=null;s.progress=0;s.latch=false}
+  }else if(a.key==='mine'||a.key==='cut'){
    s.drill={x:o.x,y:o.y,dir:dir(p,o)}
    if(a.key==='cut'){
     if(!(o.hitAt>t-.15)){
@@ -1102,12 +1126,14 @@ function pilot(s,i,dt){
   p.vx+=(x*speed/max(1,d)-p.vx)*dt*7
   p.vy+=(y*speed/max(1,d)-p.vy)*dt*7
  }
+ const colPrev=colActive(s)?{x:p.x,y:p.y,z:p.z}:null
  p.x=clamp(p.x+dt*p.vx,-s.wx,s.wx);p.y=clamp(p.y+dt*p.vy,-s.wy,s.wy)
  if(!busy(s.hive))constrain(p)
  else{
   p.x=clamp(p.x,1090,3730);p.y=clamp(p.y,-2910,540)
   return
  }
+ if(colPrev){colSweep(s,p,colPrev,p.r);colCross(s,colPrev)}
  if(!s.high)for(const b of s.blocks)if(b.hp>0&&dist(b,p)<b.r+14){
   if(p.dash)demolish(s,b)
   else{let u=dir(b,p);p.x=b.x+cos(u)*(b.r+14);p.y=b.y+sin(u)*(b.r+14)}
@@ -1118,7 +1144,11 @@ function pilot(s,i,dt){
   if(!s.high||s.carrying>=0||i.fire)s.trails.push({x:p.x,y:p.y,t})
   if(s.trails.length>38)s.trails.shift()
  }
- if(pulseInput(s,i.pulse)&&s.fixed&&t>=s.pulseAt){
+ const launchPulse=pulseInput(s,i.pulse)
+ if(launchPulse&&spareReturn(s)){
+  reverseOne(s,wingAPI)
+  if(s.returnAt===t){s.spareUsed=p.flareAt;s.singleReturn=t}
+ }else if(launchPulse&&s.fixed&&t>=s.pulseAt){
   s.pulseAt=t+9;s.pulseUntil=t+.93
   reverseOne(s,wingAPI)
   if(s.returnAt===t&&trained(s,1)){s.dashAt=t;s.pulseAt-=2.5}
@@ -1142,7 +1172,8 @@ function pilot(s,i,dt){
   for(const b of s.blocks)if(b.hp>0&&dist(b,p)<177)demolish(s,b)
  }
  if(nano(s.hive)||anchor(s.hive))return
- if(i.point)comet(s,i.point,wingAPI)
+ if(i.tactical&&isLab(s))executeTactical(s,i.tactical,wingAPI)
+ else if(i.point)comet(s,i.point,wingAPI)
  else if(i.fire&&t>=s.nextFire)shoot(s,i)
  if(t>s.nextAuto){
   const a=lock(s,{},false)
@@ -1303,7 +1334,7 @@ export function exercise(space=false){
  if(space)return toOrbit(s)
  s.ships=[];failLaunch(s,wingAPI);return s
 }
-const wingAPI={unit,purge,detonate,bomb,fall,fx,say,damage,hurt,demolish,blast,beginWave,rockAt,checkpoint}
+const wingAPI={occluded,shelf,fracture,unit,purge,detonate,bomb,fall,fx,say,damage,hurt,demolish,blast,beginWave,rockAt,checkpoint}
 export function step(s,i={},dt=1/60){
  if(s.mode!=='play')return
  s.t+=dt;const start=s.events.length
@@ -1319,6 +1350,7 @@ export function step(s,i={},dt=1/60){
  const command=wings(s,i,dt,wingAPI)
  if(scene(s.hive))return
  pilot(s,command,dt)
+ wingStep(s,dt,wingAPI)
  if(!s.entryScene&&!s.ending&&s.hive.stage!=='flight'&&!scene(s.hive))advance(s,dt,wingAPI)
  if(s.entryScene||s.ending||busy(s.hive)||scene(s.hive))return
  if(s.patrol&&s.t>=s.patrol){beginWave(s,dock,4,1);s.patrol=0}

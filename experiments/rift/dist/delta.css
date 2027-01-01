@@ -382,3 +382,15 @@ nav span{margin-left:auto;color:#a6bad1;font-size:12px;letter-spacing:.15em}
 #panel .track canvas{width:min(42vw,53vh);height:auto;max-width:380px}
 #panel .track p{max-width:270px;text-align:left}
 #boost.wave{color:#fff2be;box-shadow:0 0 16px #f80;border:2px solid #ffc95e}
+#deck #controls #pulse.slow{background:linear-gradient(145deg,#ecfff5,#67f5dd);box-shadow:0 0 0 3px #aaffe791,0 0 24px #31ecdfbd;color:#00242c;border-color:#fff}
+.schools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow-y:auto;gap:12px;min-height:0;padding:6px;touch-action:pan-y}
+.school{background:#0b2637;padding:8px;display:grid;gap:5px;border-top:2px solid #5ccdc6}
+.schoolName{color:#fbd092;font-weight:800}
+.school button{white-space:normal;text-align:left;height:auto;padding:8px;font-size:13px;border-radius:7px;touch-action:pan-y}
+.school button.active{opacity:1;color:#80fae5}
+.school button .skillNote{display:block;color:#c5dbe6;font-size:12px;line-height:1.35;font-weight:400;margin-top:3px}
+#tacticalPanel .tacActions{flex-wrap:wrap}
+#tacticalPanel .tacActions button{min-width:28%;font-size:12px}
+#tacticalPanel{max-height:93vh;overflow:auto;touch-action:pan-y}
+#tacticalPanel .tacActions button[hidden],#tacticalMarker[hidden]{display:none}
+@media(max-width:850px){.schools{grid-template-columns:repeat(2,minmax(0,1fr))}#middle:has(#tacticalMode:not([hidden])){flex-wrap:wrap;justify-content:center;max-width:40vw}#middle #tacticalMode{order:-1}}

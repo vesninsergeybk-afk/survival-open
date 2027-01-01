@@ -1,3 +1,5 @@
+import {floorZ,fracture,detach,shear,rubbleStep,inPit} from './bedrock.mjs'
+import {active as colActive,line as colLine,affordance as colAction,use as colUse,patrolDeck} from './colossus.mjs'
 // Both chapters run in the Delta fixed step. Mission state contains data
 // only. Part IDs, destroyed shelves and moving escorts survive JSON saves.
 import {feed} from './swarm.mjs'
@@ -12,10 +14,26 @@ const equipment=['Рой','Рельса','Ракеты','Комета']
 const methods=['nano','rail','rocket','comet']
 const channels=['Запад','Восток','Север']
 export const names=['Внешний пояс','Разорванная связь','Тёмная верфь','Караван обломков','Кольцо']
+const cutSealTip='Опуститесь к замку и включите резак.'
+const cutSealBrief='Подлетите к приводу в нижнем ярусе и включите резак. Держитесь рядом, пока он режет замок. Если придётся уйти рывком, вернитесь и закончите работу. За створкой вас ждёт «Страж». Лучше не задерживаться на линии его луча.'
 const home=pt(0,300,'Стартовый стол')
 const at=(s,x,y,label,r,z)=>pt(x,s.mission.cy+y,label,r,z)
 const act=(s,id)=>s.ships.find(a=>a.id===id&&a.hp>0)
 const part=(s)=>act(s,s.mission.actor)
+const orbitalLock=m=>m?.orbit&&m.sector===4&&(m.phase==='seal'||m.phase==='boss'&&m.part===2)
+const gateMethod=s=>s.hive.gift?'nano':'cut'
+// Only repair a contradictory live lock from a saved orbit. A recorded gift is never revoked.
+export function restoreOrbitLock(s){
+ if(s.hive.gift||!orbitalLock(s.mission))return
+ const a=part(s)
+ if(a?.port&&a.method==='nano'){
+  a.method='cut'
+  const m=s.mission,tip=m.phase==='seal'?cutSealTip:'Резак · '+a.label.toLowerCase()
+  if(s.notice===m.tip)s.notice=tip
+  m.tip=tip
+  if(m.phase==='seal'&&s.brief?.title==='V · Кольцо')s.brief.body=cutSealBrief
+ }
+}
 const notice=(s,text,sec=5)=>{s.notice=text;s.until=s.t+sec}
 const swarm=s=>s.hive.left>0
 const wing=(s,a,api,n=2)=>{
@@ -52,6 +70,11 @@ function node(s,api,o,method,hp,title,extra={}){
 }
 function breakGround(s,o,api,r){
  const m=s.mission
+ if(!m.orbit&&inPit(o.x,o.y)){
+  fracture(s,o,r)
+  api.fx(s,'cannon',o);api.fx(s,'boom',o,'#ffb24c',24)
+  return
+ }
  const hole={x:o.x,y:o.y,r,t:s.t,a:m.holes.length*1.89}
  m.holes.push(hole)
  if(m.holes.length>35)m.holes.shift()
@@ -64,7 +87,7 @@ export function strikePart(s,a,n,by,api){
  if(a.weak&&s.t<a.unlock)return true
  if(a.method!==by&&!(a.method==='gun'&&['rail','rocket','comet','siege','rebound'].includes(by))){
   if(['rail','rocket','nano','comet'].includes(by)&&!(a.hint>s.t)){
-   notice(s,'Уязвимость · '+(equipment[methods.indexOf(a.method)]||'Ручное оружие'),2.1);a.hint=s.t+2.8
+   notice(s,'Уязвимость · '+(a.method==='cut'?'Резак':equipment[methods.indexOf(a.method)]||'Ручное оружие'),2.1);a.hint=s.t+2.8
    api.fx(s,'deflect',a,'#ffa365',0,{angle:s.p.dir})
   }
   return true
@@ -78,6 +101,7 @@ export function strikePart(s,a,n,by,api){
  if(by==='nano')n=min(n,a.compressed?3.5:2.55)
  a.hp=max(0,a.hp-n);a.last=s.t;a.flash=s.t+.09
  if(a.hp>0)return true
+ if(!s.mission.orbit)shear(s,a,a.weak?104:a.r)
  s.kills++;api.fx(s,'nova',a,'#ffae43',14);api.fx(s,'cannon',a)
  if(by==='nano')feed(s,5)
  return true
@@ -155,7 +179,8 @@ function interlude(s,dt,api){
  if(p.z<101&&m.phase==='boss'&&!swarm(s)){
   for(let j=m.holes.length-1;j>=0;j--){
    const a=m.holes[j],age=t-a.t
-   if(age>4)break
+    if(age>4)break
+    if(a.harmless)continue
    const gap=dist(p,a)
    if(gap<a.r&&gap>0){
     const f=(1-gap/a.r)*(1-age/4)*dt*680
@@ -209,13 +234,14 @@ function weak(s,api){
  const p=m.orbit?[2,1,0,3]:[1,2,0,3]
  const j=p[i]
  const titles=m.orbit?['Блок наведения','Бронезамок','Сердце щита','Реактор']:['Шарнир','Пусковая шахта','Нервный узел','Сердце машины']
- const task=equipment[j]+' · '+titles[i].toLowerCase()
+ const method=m.orbit&&j===0?gateMethod(s):methods[j]
+ const task=(method==='cut'?'Резак':equipment[j])+' · '+titles[i].toLowerCase()
  checkpoint(s,'boss',b,task,15)
  m.volleyAt=s.t+.5;m.volleyN=m.orbit?0:i%2
- node(s,api,{...b,r:j===0?78:60,z:49},methods[j],[1100,430,330,244][j],titles[i],{weak:true,unlock:s.t+4.3})
+ node(s,api,{...b,r:j===0?78:60,z:49},method,[1100,430,330,244][j],titles[i],{weak:true,unlock:s.t+4.3})
  if(i===0)brief(s,m.orbit?'Страж Кольца':'Под карьером',m.orbit?'Сначала сбейте наведение ракетами. Фиолетовую волну можно пройти рывком. Когда он приблизится, нажмите «Рывок».':'Машина поворачивает уцелевший борт. Следите за меткой уязвимости. Орудие меняется в ангаре бесплатно. Уходите рывком поперёк красной полосы. Над свежими провалами поднимайтесь выше.')
 }
-const portWeapon=(a)=>equipment[methods.indexOf(a.method)]||'Орудие'
+const portWeapon=(a)=>a.method==='cut'?'Резак':equipment[methods.indexOf(a.method)]||'Орудие'
 function boss(s,dt,api){
  const m=s.mission,b=m.boss,t=s.t,p=s.p,a=part(s)
  if(!a){
@@ -248,10 +274,12 @@ function boss(s,dt,api){
  }
  if(m.ring){
   const r=m.ring
-  if(s.p.dash>0)r.safe=true
-  r.r=max(0,(t-r.at)*374)
-  if(dist(r,p)<r.r+11){
-   if(r.safe){p.shield=min(s.maxShield,p.shield+19);if(s.training?.rank===1)s.dashAt=t;notice(s,'Волна пройдена · Щит +19')}
+  r.r=max(0,(t-r.at)*waveSpeed)
+  const d=dist(r,p)
+  // The colour is transient, never a saved entitlement to a later dodge.
+  r.safe=t>=r.at&&p.dash>0&&d<r.r+waveEdge+(waveSpeed+boostSpeed)*cueLead
+  if(t>=r.at&&d<r.r+waveEdge){
+   if(p.dash>0){p.shield=min(s.maxShield,p.shield+19);if(s.training?.rank===1)s.dashAt=t;notice(s,'Волна пройдена · Щит +19')}
    else api.hurt(s,27,{cause:'wave'})
    m.ring=null
   }else if(r.r>1490)m.ring=null
@@ -276,17 +304,45 @@ function hazards(s,api){
  if(p.z<92&&!swarm(s))for(const o of m.stone){
   if(o.down||Math.abs(o.x-p.x)>o.r+19)continue
   const d=dist(o,p)
-  if(d>=o.r+12)continue
+  if(d>=o.r+12||o.crack)continue
+  const headroom=m.orbit?0:p.z-(floorZ(s,o.x,o.y)+o.r*.53)
+  if(headroom>o.r*.81)continue
+  const radius=headroom<0?o.r:o.r*Math.sqrt(1-(headroom/(o.r*.81))**2)
+  if(d>=radius+12)continue
   if(p.dash){breakGround(s,o,api,o.r+24);continue}
-  const angle=atan2(p.y-o.y,p.x-o.x)
-  p.x=o.x+(o.r+14)*cos(angle);p.y=o.y+(o.r+14)*sin(angle)
+  const angle=atan2(p.y-o.y,p.x-o.x),u=cos(angle),v=sin(angle)
+  p.x=o.x+(radius+14)*u;p.y=o.y+(radius+14)*v
+  const vn=min(0,p.vx*u+p.vy*v)
+  p.vx-=1.17*vn*u;p.vy-=1.17*vn*v
  }
+}
+// Match the fixed-step boost (793 units/s, active for .205 s). This lead
+// leaves about .09 s of the boost in reserve when flying into the front.
+const waveSpeed=374,waveEdge=11,boostSpeed=793,cueLead=.115
+export function waveDashCue(s){
+ const r=s.mission?.ring,p=s.p
+ if(!r||s.mode!=='play'||!s.fixed||p.dash>0||s.t<s.dashAt)return false
+ const d=dist(r,p),delay=r.at-s.t
+ const contact=max(delay,(d+waveSpeed*delay-waveEdge)/(boostSpeed+waveSpeed))
+ if(contact<0||contact>cueLead)return false
+ if(delay<=0)return true
+ // The front does not exist until emission. Near the emitter an inward
+ // boost can cross the centre between two game ticks and miss the front.
+ // Sample the same 60 Hz clock as step(), including the first input tick.
+ const tick=1/60
+ let time=s.t,along=d
+ for(let k=0;k<Math.ceil(cueLead/tick);k++){
+  time+=tick;along-=boostSpeed*tick
+  if(time>=r.at&&Math.abs(along)<waveSpeed*(time-r.at)+waveEdge)return true
+ }
+ return false
 }
 export function missionTarget(s){return s.mission.goal}
 export function missionTask(s){
+ if(colActive(s))return colLine(s)
  const m=s.mission,q=m.phase,a=part(s)
  if(q==='trip'&&s.t-m.since<2.1)return 'Запуск · набор тяги'
- if(m.ring&&!m.ring.safe)return 'Волна · нажмите «Рывок»'
+ if(m.ring)return waveDashCue(s)?'Рывок навстречу волне':'Следите за ударной волной'
  if(m.warn.some(a=>a.beam!=null&&!a.done))return 'Уйдите с линии луча'
  if(q==='railway')return (dist(m.goal,s.p)<485?'Прикрывайте челнок':'Догоните челнок')+' · '+Math.floor(m.travel*100)+'%'
  if(q==='split')return 'Выберите маршрут на карте'
@@ -296,6 +352,7 @@ export function missionTask(s){
  if(q==='boss'&&a&&a.unlock>s.t)return a.label+' · защита '+Math.ceil(a.unlock-s.t)+' с'
  if(q==='boss'&&a)return portWeapon(a)+' · '+a.label+' '+Math.ceil(a.hp*100/a.max)+'%'
  if(q==='machine'&&a)return (swarm(s)?'Сжать':'Рой → Сжать')+' · '+a.label+' '+Math.ceil(a.hp*100/a.max)+'%'
+ if(q==='seal'&&a?.method==='cut')return 'Срежьте замок · '+Math.ceil(a.hp*100/a.max)+'%'
  if(q==='scan')return 'Считайте код · '+m.index+'/2'
  if(q==='convoy')return (dist(s.p,m.train)>564?'Вернитесь к каравану':m.train.hp?'Транспорты '+m.train.hp+'/3':'Уцелел только буксир')+' · '+Math.floor(m.distance/54)+'%'
  if(q==='repair')return 'Держитесь у «Искры» · '+Math.floor(m.hold*100/(m.route==='ghost'?9:18))+'%'
@@ -303,15 +360,18 @@ export function missionTask(s){
  return ({trip:'Пуск прерван · питание падает',rim:'Свяжитесь с Ивой на севере',shunt:'Сбейте распределитель',valve:'Срежьте блокировку затвора',sync:'Импульс у мачты · '+m.sync+'/2',rise:'Возвращайтесь к центру карьера',sink:'Отойдите от остова',return:'Верните питание на стартовый стол',route:'Выберите путь на карте',breach:'Разбейте антенны · '+m.index+'/2',yard:'Разомкните замки рельсой · '+m.index+'/2',socket:'Подключите тягач',fork:'Запитайте систему на карте',cross:'Подготовьте караван',gate:'Пройдите через Кольцо',finish:'Путь открыт',seal:'Разберите замок Роем',take:'Снимите груз',dock:'Закрепите груз на верфи'})[q]||m.goal.label
 }
 export function missionPhase(s){
+ if(colActive(s))return 'Спящий колосс · разлом корпуса'
  const m=s.mission
  if(m.orbit)return (m.sector+1)+'/5 · '+names[m.sector]
  if(m.phase==='boss')return 'Землерой · '+(m.part+1)+'/4'
  return m.n<3?'Карьер · приводы '+m.n+'/3':'Северный карьер'
 }
 export function missionAction(s){
+ if(colActive(s))return colAction(s)
  const m=s.mission,d=dist(m.goal,s.p)
  if(m.phase==='return')return
  const a=part(s)
+ if(a?.method==='cut'&&orbitalLock(m)&&!(a.unlock>s.t)&&!s.p.dash&&dist(a,s.p)<155)return {key:'mission',label:'Резак',o:a}
  if(a&&(a.method==='rail'&&s.rack||a.method==='rocket'&&!s.rack))return {key:'mount',label:'Взять · '+portWeapon(a),o:s.p}
  if(d<155&&['ferry','rim','valve','scan','socket','cross','dock','take','gate'].includes(m.phase))return {key:'mission',label:({ferry:'Сигнал',rim:'Связь',valve:'Резак',scan:'Считать',socket:'Захват',cross:'Пуск',dock:'Стыковка',take:'Забрать',gate:'Прыжок'})[m.phase],o:m.goal}
 }
@@ -355,7 +415,7 @@ export function choose(s,k,api){
 }
 function sector(s,n,api){
  const m=s.mission
- clear(s,api);s.hive.gift=true
+ clear(s,api)
  s.ships=[];s.blocks=[];s.rocks=[];s.drops=[];s.scars=[];s.slicks=[];s.grass=[]
  s.wx=4800;s.wy=20800;s.rain=0;s.windX=s.windY=0
  Object.assign(m,{cy:-17000,sector:n,index:0,stone:[],holes:[],warn:[],boss:null,ring:null,train:null,cargo:null,spawn:s.t+7})
@@ -380,16 +440,17 @@ function sector(s,n,api){
   checkpoint(s,'cross',at(s,-2500,2120,'Караван'),'Караван ожидает сигнала.')
   brief(s,'IV · Караван обломков','Держитесь рядом с транспортами, чтобы они шли за вашим маяком. Гасите мины импульсом или уничтожайте их «Кометой» до подхода колонны. За каждый уцелевший транспорт получите сплав. Можно отойти, остановить караван и расчистить путь.')
  }else{
-  checkpoint(s,'seal',at(s,0,1230,'Замок Кольца',86),'Рой может пройти сквозь замок.',18)
-  node(s,api,m.goal,'nano',730,'Замок Кольца')
-  brief(s,'V · Кольцо','За последней створкой стоит «Страж». Проникните в привод Роем. Используйте рывок против ударной волны и меняйте орудия по подсказке. Не оставляйте корабль на линии луча.')
+  const method=gateMethod(s)
+  checkpoint(s,'seal',at(s,0,1230,'Замок Кольца',86),method==='nano'?'Рой может пройти сквозь замок.':cutSealTip,18)
+  node(s,api,m.goal,method,730,'Замок Кольца')
+  brief(s,'V · Кольцо',method==='nano'?'За последней створкой стоит «Страж». Проникните в привод Роем. Используйте рывок против ударной волны и меняйте орудия по подсказке. Не оставляйте корабль на линии луча.':cutSealBrief)
  }
  if(n!==3)wing(s,m.goal,api,3)
 }
 export function enterOrbit(s,api){
  clear(s,api)
  s.mode='play';s.ending=0;s.entryScene=0;s.newPower=null;s.fireDemo=false;s.crossing=null;s.intercept=false;s.carried=null
- s.p.z=43;s.high=false;s.lift=0;s.breach=false;s.ore+=2*(s.survivors||0);s.hive.gift=true
+ s.p.z=43;s.high=false;s.lift=0;s.breach=false;s.ore+=2*(s.survivors||0)
  s.mission={orbit:true,sector:0,route:null,cy:-17000,holes:[],warn:[],stone:[],n:3}
  sector(s,0,api)
  return s
@@ -404,6 +465,7 @@ function gate(s){
  earn(s,1,'Сектор')
 }
 export function missionUse(s,api){
+ if(colActive(s))return colUse(s,api)
  const m=s.mission
  switch(m.phase){
   case 'ferry':
@@ -426,7 +488,7 @@ export function missionUse(s,api){
    m.cargo={...s.p}
    checkpoint(s,'lift',at(s,0,-1900,'Шина верфи'),'Тяните батарею к шине. Не бросайте её рывком.')
    wing(s,m.goal,api,2);break
-  case 'take':m.cargo={...s.p};checkpoint(s,'lift',at(s,0,-1900,'Шина верфи'),'Трос закреплён.');break
+  case 'take':m.cargo={...m.goal};checkpoint(s,'lift',at(s,0,-1900,'Шина верфи'),'Трос закреплён.');break
   case 'dock':m.cargo=null;choice(s,'fork');break
   case 'cross':
    m.distance=0;m.train={...m.goal,hp:3}
@@ -497,8 +559,8 @@ function spaceStep(s,dt,api){
   case 'lift':{
    const a=m.cargo,u=dist(p,a)
    if(u>108){const k=min(.13,dt*2.2*(u-108)/u);a.x+=(p.x-a.x)*k;a.y+=(p.y-a.y)*k}
-   if(u>270&&p.dash)checkpoint(s,'take',{...a,label:'Батарея'},'Трос оборвался. Подберите груз.')
-   else if(d<146){checkpoint(s,'dock',m.goal,'Закрепите тягач.');m.cargo=null}
+   if(u>270&&p.dash){checkpoint(s,'take',{...a,label:'Батарея'},'Трос оборвался. Подберите груз.');m.cargo=null}
+   else if(dist(a,m.goal)<146){checkpoint(s,'dock',m.goal,'Закрепите груз на верфи.');m.cargo=null}
    break
   }
   case 'convoy':convoy(s,dt,api);break
@@ -506,12 +568,17 @@ function spaceStep(s,dt,api){
  }
 }
 export function advanceMission(s,i,dt,api){
+ if(colActive(s))return patrolDeck(s,dt,api)
  const m=s.mission,p=s.p,t=s.t
  if(!m||s.mode!=='play')return
  if(m.orbit)spaceStep(s,dt,api)
  if(s.mission!==m||s.mode!=='play')return
  if(!m.orbit)p.y=min(3400,p.y)
- if(!m.orbit)interlude(s,dt,api)
+ if(!m.orbit){
+  rubbleStep(s,dt,api)
+  if(s.mode!=='play')return
+  interlude(s,dt,api)
+ }
  if(m.field&&swarm(s)&&dist(p,engines[m.n])<383){
   s.hive.left=0;s.hive.cool=4;p.inv=1.6
   const a=engines[m.n],u=atan2(p.y-a.y,p.x-a.x)
@@ -547,7 +614,7 @@ export function advanceMission(s,i,dt,api){
     m.contact++;openContact(s,api)
     notice(s,'Цепь разомкнулась. Ведите Рой к следующему узлу.')
    }else{
-    const o=engines[m.n++];breakGround(s,o,api,301)
+    const o=engines[m.n++];detach(s,m.n-1,o,2.3*(m.n-1)+s.t*.19);breakGround(s,o,api,301)
     s.hive.left=0;s.hive.cool=0;s.hive.screen=false;s.hive.feast=null
     s.ships=s.ships.filter(a=>!a.response||dist(a,o)>920)
     earn(s,2,'Привод');s.ore+=7;s.p.shield=s.maxShield

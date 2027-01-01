@@ -1,3 +1,4 @@
+import {school} from './specialties.mjs'
 import {progress,total,tactics,specialize,refund,undo,swapReason,swap,retoolReason,initProgress} from './progress.mjs'
 import {rackRange} from './salvo.mjs'
 import {paths,cost,points,canBuy,buy,equip} from './delta.mjs'
@@ -41,14 +42,16 @@ export function workshop(s,panel,button,record,close,back){
   btn(top,'Развитие',()=>{gear=false;draw()},!gear?'active':'')
   btn(top,'Оснащение',()=>{gear=true;draw()},gear===true?'active':'')
   btn(top,'Пилот'+(total(s)>=3&&!s.training.rank?' ↑':''),()=>{gear='pilot';draw()},gear==='pilot'?'active':'')
+  if(s.tactical?.unlocked)btn(top,'Тактика',()=>{gear='tactics';draw()},gear==='tactics'?'active':'')
   label(top,'Сплав  '+s.ore+'    /    Очки  '+s.insight,'budget')
   btn(top,'×',close,'exit').setAttribute('aria-label','В полёт')
-  if(gear==='pilot')pilot()
+  if(gear==='tactics')school(s,panel,box,btn,label,commit)
+  else if(gear==='pilot')pilot()
   else if(gear)equipment()
   else research()
   const foot=box(panel,'hangarfoot')
   const track=progress(s)
-  label(foot,message||(track?track+'   ·   За каждый рубеж +1 очко':'Очки дают за аккумуляторы, руины и помощь Иве.'))
+  label(foot,message||(gear==='tactics'?'Выберите один из двух путей. В затишье его можно сменить бесплатно.':track?track+'   ·   За каждый рубеж +1 очко':'Очки дают за аккумуляторы, руины и помощь Иве.'))
   message=''
   btn(foot,back?'К маршруту':'В полёт',back||close)
  }

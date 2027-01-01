@@ -294,7 +294,18 @@ export class DeltaView extends View{
   if(e<23&&!scene(hq)&&ground){
    spray(this,s);spindrift(this,s);wreckage(this,s,obj,point);fieldArt(this,s,point,inView);fires(this,s,obj,point,dt);flush(this,s,point)
   }
-  for(const a of [...s.ships,...s.friends])if(!a.roost&&!a.port&&inView(a)){
+  if(s.wingEnd>t)for(const id of s.wingTargets||[]){
+   const a=s.ships.find(a=>a.hp>0&&a.id===id)
+   if(!a)continue
+   const age=t-s.wingEnd+3.3,k=Math.min(1,age*3)
+   for(let j=0;j<12;j++){
+    const u=j*2.4+t*4,r=34+15*Math.cos(u*2)
+    const o={x:p.x*(1-k)+a.x*k+r*Math.cos(u),y:p.y*(1-k)+a.y*k+r*Math.sin(u)}
+    obj('shard:1',o,9,a.z+18*Math.sin(t*7+j),u)
+    light(c,...point(o,a.z),13,'#5fffee',.66)
+   }
+  }
+  for(const a of [...s.ships,...s.friends])if(!a.ancient&&!a.roost&&!a.port&&inView(a)){
    const {body,turn,roll,pitch,flash:F}=reaction(this,s,a,point),kind=a.type
    const tint=a.stun>t?[.46,1.4,1.9]:a.escort?[1.38,.8,.58]:undefined
    if(kind==='walker'){

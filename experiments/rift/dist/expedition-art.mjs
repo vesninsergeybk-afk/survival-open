@@ -2,79 +2,10 @@ import {pit,engines,rim} from './expedition.mjs'
 import {disk,ring,light,line,art} from './view.mjs'
 const {cos,sin,max,min,PI,floor,hypot}=Math,T=2*PI,sat=x=>max(0,min(1,x))
 const hash=i=>{const a=sin(i*112.23+19)*9841.78;return a-floor(a)}
-function edge(c,x,y,r,n=128,a=0,w=.03){
- c.beginPath()
- for(let i=0;i<n;i++){
-  const u=T*i/n,k=r*(1+w*(cos(3*u+a)+sin(7*u-2*a)+.52*cos(19*u+a)+.43*hash(i+3*a)))
-  c.lineTo(x+k*cos(u)*1.074,y+k*sin(u))
- }
- c.closePath()
-}
-let rockTile
-function stoneSurface(){
- if(rockTile)return rockTile
- const a=document.createElement('canvas'),n=512
- a.width=a.height=n
- const c=a.getContext('2d'),img=c.createImageData(n,n),d=img.data
- const noise=Float32Array.from({length:65536},(_,i)=>hash(i))
- function val(x,y,k){
-  const u=x*k/n,v=y*k/n,i=floor(u),j=floor(v)
-  const X=(i+1)%k,Y=((j+1)%k)*256,z=j*256
-  const p=u-i,q=v-j
-  return ((1-p)*noise[i+z]+p*noise[X+z])*(1-q)+((1-p)*noise[i+Y]+p*noise[X+Y])*q
- }
- for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-  const i=4*(y*n+x)
-  const f=val(x,y,8)*.26+val(x,y,16)*.2+val(x,y,32)*.15+val(x,y,64)*.16+val(x,y,128)*.13+val(x,y,256)*.1
-  const z=127+(f-.5)*530+hash(i)*69-32
-  d[i]=z*1.04;d[i+1]=z;d[i+2]=z*.91;d[i+3]=255
- }
- c.putImageData(img,0,0);rockTile=a;return a
-}
-function quarry(){
- const tile=document.createElement('canvas');tile.width=tile.height=1536
- const c=tile.getContext('2d')
- c.scale(.32,.32);c.translate(2400,2400)
-for(let j=0;j<12;j++){
-  const r=2020-154*j,x=sin(j*.8)*83,y=138-j*12
-  for(let k=0;k<8;k++){
-   edge(c,x,y+33-k*7,r-k*9,372,j*.1+k*.013,.034)
-   const wall=c.createLinearGradient(-r*.76,-r*.55,r*.7,r*.65)
-   wall.addColorStop(0,['#1d1919','#232020','#291f1d','#231e1f','#3a2a27','#473832','#9c7d5e','#6b5b4e'][k])
-   wall.addColorStop(1,['#211a1b','#583b32','#745944','#6e5346','#966c54','#ac805f','#cb9f6b','#64534b'][k])
-   c.fillStyle=wall;c.fill()
-  }
-  for(let i=0;i<2200;i++){
-   const u=hash(i+1)*T,d=r-160*hash(i+194),h=1+hash(i+76)*15
-   c.fillStyle=i%2?'#e1ba7635':'#130f1044'
-   disk(c,x+cos(u)*d*1.075,y+sin(u)*d,h*.7,c.fillStyle)
-  }
-  for(let i=0;i<104;i++){
-   const u=T*i/104
-   if((i+j*2)%17===0)disk(c,x+cos(u)*r*1.067,y+sin(u)*r,5,'#ffb95a')
-  }
- }
- for(const [w,col] of [[85,'#211b1a'],[69,'#92755b'],[48,'#493f39'],[6,'#d7a765']]){
-  c.beginPath()
-  for(let i=0;i<800;i++){
-   const u=i*.023+1.54,r=2110-i*2.35
-   c.lineTo(r*cos(u),r*sin(u))
-  }
-  c.strokeStyle=col;c.lineWidth=w;c.stroke()
- }
- const q=c.createRadialGradient(0,0,45,0,0,2080)
- for(const [r,a] of [[0,'#0e1114'],[.46,'#12172196'],[.8,'#25131e38'],[1,'#e1a17524']])q.addColorStop(r,a)
- c.fillStyle=q;c.fillRect(-2400,-2400,4800,4800)
- const mask=c.createRadialGradient(0,0,1900,0,0,2320)
- mask.addColorStop(0,'#fff');mask.addColorStop(1,'#fff0')
- c.globalCompositeOperation='destination-in';c.fillStyle=mask;c.fillRect(-2400,-2400,4800,4800)
- return tile
-}
-let pitTexture
-export function preparePit(){
- if(!pitTexture)pitTexture=quarry()
- stoneSurface()
-}
+import {active as colActive} from './colossus.mjs'
+import {paint as colPaint,mapDeck} from './colossus-art.mjs'
+import {renderGround,floorZ} from './bedrock.mjs'
+export {primeRock as preparePit} from './bedrock.mjs'
 export function planet(g,x,y,r,id=0){
  g.save();g.translate(x,y)
  const rim=g.createRadialGradient(0,0,r*.988,0,0,r*1.055)
@@ -111,10 +42,10 @@ function smoke(v,o,e,point){
  for(let j=0;j<(v.eco?3:6);j++){
   const age=(e-j*.25)/5.8
   if(age<0||age>1)continue
-  const i=floor(7+age*22),r=o.r*(.64+age*1.18)
-  const [x,y]=point(o,42+age*320)
+  const i=floor(7+age*22),r=o.r*(.58+age*.98)
+  const [x,y]=point(o,(o.h??0)+42+age*320)
   c.save();c.translate(x+age*140+cos(4*j)*r*.41,y+sin(4*j)*r*.44)
-  c.globalAlpha=.63*(1-age);c.rotate(o.a+j+age*.64)
+  c.globalAlpha=.34*(1-age);c.rotate(o.a+j+age*.64)
   c.drawImage(art.plume,i%6*180,floor(i/6)*180,180,180,-r,-r,2*r,2*r)
   c.restore()
  }
@@ -140,6 +71,8 @@ function dome(v,s,a,point){
 }
 export function expeditionArt(v,s,obj,point,beam,visible){
  const m=s.mission,t=s.t,g=v.sky,c=v.c,l=v.lens,z=l.scale,b=m.boss,e=t-m.since
+ if(colActive(s)){space(v,s);colPaint(v,s,obj,visible,point,beam);return}
+ const lod=v.eco||v.render.cpu||z<.48?':0':':1'
  if(m.phase==='trip'){
   const power=e<2?e/2:max(0,1-(e-2)*.74)
   for(let i=0;i<12;i++){
@@ -155,66 +88,76 @@ export function expeditionArt(v,s,obj,point,beam,visible){
  g.save();g.translate(l.v*s.p.z*l.d/l.c,l.u*s.p.z*l.d/l.c)
  if(!m.orbit&&l.y< -2200){
   if(l.y< -4200){g.fillStyle='#353632';g.fillRect(-8800,-12500,17600,12300)}
-  g.drawImage(pitTexture??=quarry(),-2400,pit.y-2400,4800,4800)
+  renderGround(v,s,[...m.stone,...engines,...(m.rubble||[])])
   obj('mast',rim,115)
   if(m.phase==='ferry'||m.phase==='railway'){
    for(let j=0;j<=60;j++){
     const f=j/60,x=-2050+3930*f,y=-5110-1040*sin(f*PI)+225*sin(f*PI*3)
     if(j%6===0&&visible({x,y}))obj('relay',{x,y},29,23)
-    light(g,x,y,23,'#70fffa',.75)
+    light(c,...point({x,y},29),23,'#70fffa',.75)
    }
   }
   if(m.phase==='regulator'){
-   g.save();g.translate(0,pit.y);g.scale(1,.66)
-   ring(g,0,0,1370,'#1e181a',36)
-   for(let r of [1364,1376])ring(g,0,0,r,'#f4af62',3.3)
-   g.restore()
+   let last
+   for(let j=0;j<=96;j++){
+    const a={x:1370*cos(j*T/96),y:pit.y+905*sin(j*T/96),z:0}
+    if(last&&visible(a,140)){beam(last,a,'#15141c',10);beam(last,a,'#dbad6c',2)}
+    last=a
+   }
    const u=(t-m.since)*.197
    obj('winch:0',m.goal,92,18,Math.atan2(1370*sin(u),905*cos(u)))
-   for(let j=1;j<=6;j++)light(g,1370*cos(u+.022*j),pit.y+905*sin(u+.022*j),23,'#79ffff',.97-j*.11)
+   for(let j=1;j<=6;j++)light(c,...point({x:1370*cos(u+.022*j),y:pit.y+905*sin(u+.022*j)},23),23,'#79ffff',.97-j*.11)
   }
   engines.forEach((a,i)=>{
    const u=2.3*i+t*.19,k=i===0?215:i===1?257:232
    const alive=i>=m.n
-   if(alive){
-    for(let n of [-1,0,1])line(g,a.x+n*12,a.y,pit.x+n*12,pit.y,n?'#211d1c':'#d78336',n?11:8)
-    for(let n=0;n<12;n++){
-     const f=(t*.33+n/12)%1
-     light(g,a.x*f,pit.y*(1-f)+a.y*f,32,'#ff922d',.87)
-    }
+   const floor=floorZ(s,a.x,a.y)
+   const theta=Math.atan2(a.y-pit.y,a.x)-PI/2,L=hypot(a.x,a.y-pit.y)
+   for(let n=0;n<12;n++){
+    const f=(n+.5)/12,o={x:a.x*f,y:pit.y+(a.y-pit.y)*f}
+    if(!visible(o,148))continue
+    const h=floorZ(s,o.x,o.y)
+    obj('conduit:'+Number(alive),o,L/23,h+12,theta)
+    if(alive)light(c,...point(o,h+24),33,'#ff912a',.51+.45*sin(5*t+n*1.6))
    }
    if(!visible(a,540))return
-   if(!alive){obj('wreck',a,177);return}
-   obj('excavator:'+i,a,k)
-   obj('winch:'+i,a,k*1.4,87,u)
-   if(m.phase!=='machine'||m.n!==i||m.contact===0)obj('auger:'+i,{x:a.x-1.51*k*sin(u),y:a.y+1.51*k*cos(u)},k*.47,77,-t*1.22,u*.14,i===2?.14:.88)
+   if(!alive){
+    const d=m.fallen?.[i],age=d?t-d.t:10,q=sat(age*age*.52),w=(d?.angle||0)+q*.29
+    obj('wreck',a,177,floor)
+    obj('winch:'+i+lod,{x:a.x-sin(w)*80*q,y:a.y+cos(w)*80*q},k*1.4,87+(floor-80)*q,w,q*.38,-.24*sin(q*PI),0,[.4,.33,.31])
+    if(age<6)smoke(v,{...a,r:143,a:w,h:floor},age,point)
+    return
+   }
+   obj('excavator:'+i+lod,a,k,floor)
+   obj('winch:'+i+lod,a,k*1.4,87,u)
+   if(m.phase!=='machine'||m.n!==i||m.contact===0)obj('auger:'+i+lod,{x:a.x-1.51*k*sin(u),y:a.y+1.51*k*cos(u)},k*.47,77,-t*1.22,u*.14,i===2?.14:.88)
    if(i===2)obj('auger:2',a,125,133,t*.73)
    if(i===1)obj('mast',a,154,91)
    if(m.field&&m.n===i)dome(v,s,a,point)
   })
  }
  for(const a of m.stone)if(!a.down&&visible(a)){
-  if(!m.orbit)disk(g,a.x+9,a.y+18,a.r,'#100d10a6')
-  obj('rock:'+floor(a.r%5)+((v.eco||v.render.cpu)&&a.r*z<38?':1':':2'),a,a.r,m.orbit?32:1,a.x+(m.orbit?t*.07:0),m.orbit?t*.04:0)
+  const q=a.crack?sat((t-a.crack)/.32):0
+  const level=v.eco||v.render.cpu?a.r*z<38?1:2:a.r*z>90?4:a.r*z>35?3:2
+  obj('rock:'+floor(a.r%5)+':'+level,a,a.r,m.orbit?32:floorZ(s,a.x,a.y)+a.r*(.53-q*q*.36),a.x+(m.orbit?t*.07:q),m.orbit?t*.04:q*.8)
  }
- for(const o of m.holes)if(visible(o,530)){
-  const age=t-o.t,r=o.r*min(1,.24+age*1.87)
-  if(!m.orbit){
-   for(const [k,col] of [[1.14,'#291c19b0'],[1,'#8e5434'],[.91,'#352623'],[.75,'#160f13'],[.59,'#080a0f']]){
-    edge(g,o.x,o.y,r*k,31,o.a,.086);g.fillStyle=col;g.fill()
-   }
-   if(age<7)light(g,o.x,o.y,r*1.81,'#ff5612',.8*sat(1-age/7))
-  }
-  if(age<7.2)smoke(v,o,age,point)
+ let budget=v.eco||v.render.cpu?4:9
+ for(let j=m.holes.length-1;j>=0&&budget;j--){
+  const o=m.holes[j]
+  if(t-o.t>=7.2||!visible(o,530))continue
+  budget--
+  const age=t-o.t
+  if(!m.orbit&&age<1)light(c,...point(o,floorZ(s,o.x,o.y)+12),o.r*1.4,'#ff5410',.69*(1-age))
+  smoke(v,o,age,point)
  }
- if(!m.orbit&&l.y<-3000){
-  g.save();g.globalCompositeOperation='overlay'
-  const tile=stoneSurface(),w=v.eco?768:530
-  const rr=s.viewRange+180
-  g.globalAlpha=.87
-  for(let x=floor((l.x-rr)/w)*w;x<l.x+rr;x+=w)
-   for(let y=floor((l.y-rr)/w)*w;y<min(-3380,l.y+rr);y+=w)g.drawImage(tile,x,y,w+.31,w+.31)
-  g.restore()
+ for(const pile of [m.fragments,m.rubble])if(pile)for(const a of pile){
+  if(!visible(a,90)||a.r*z<(v.eco?3:1.3))continue
+  obj(a.type?'scrap:'+a.type:'rock:3:1',a,a.r,a.z??floorZ(s,a.x,a.y)+a.r*.4,a.rot,a.tilt)
+ }
+ for(const o of m.dust||[])if(t-o.t<1.6&&visible(o,105)){
+  const age=(t-o.t)/1.6,r=o.r*(.5+age)
+  c.save();c.translate(...point(o,o.z+age*83));c.rotate(o.a)
+  c.globalAlpha=.46*(1-age);c.drawImage(art.plume,0,540,180,180,-r,-r,2*r,2*r);c.restore()
  }
  if(b&&visible(b,610)){
   const rise=m.phase==='rise'?sat((e-2)/8):m.phase==='sink'?sat(1-e/6):1
@@ -222,12 +165,12 @@ export function expeditionArt(v,s,obj,point,beam,visible){
   const id=m.orbit?3:0
   if(!m.orbit)disk(g,b.x,b.y,max(35,300*rise),'#120e0f9f')
   if(rise>0){
-   obj('borer:'+id,b,255*rise,h,u,0,m.phase==='sink'?e*.16:0)
-   obj('auger:'+id,b,83*rise,h+121*rise,-t*.86)
+   obj('borer:'+id+lod,b,255*rise,h,u,0,m.phase==='sink'?e*.16:0)
+   obj('auger:'+id+lod,b,83*rise,h+121*rise,-t*.86)
    for(let j=0;j<3;j++){
     const w=u+j*T/3+PI/2
     const a={x:b.x-sin(w)*246*rise,y:b.y+cos(w)*246*rise}
-    obj('auger:'+id,a,61*rise,h+45,w+t*1.6,.41)
+    obj('auger:'+id+lod,a,61*rise,h+45,w+t*1.6,.41)
    }
   }
  }
@@ -282,12 +225,13 @@ export function expeditionArt(v,s,obj,point,beam,visible){
   }else{
    const danger=s.p.z<104
    const color=danger?'#ff6029':'#86f5ff'
-   light(g,a.x,a.y,a.r*1.35,color,.35+.29*k)
+   const [X,Y]=point(a,0)
+   light(c,X,Y,a.r*1.35,color,.35+.29*k)
    for(let j=0;j<6;j++){
     const u=j*PI/3
-    ring(g,a.x,a.y,a.r,color,3/z,.102,u)
+    ring(c,X,Y,a.r,color,3/z,.102,u)
     const r=a.r*(1-k)
-    line(g,a.x+cos(u)*r,a.y+sin(u)*r,a.x+cos(u)*(r+14),a.y+sin(u)*(r+14),color,2/z)
+    line(c,X+cos(u)*r,Y+sin(u)*r,X+cos(u)*(r+14),Y+sin(u)*(r+14),color,2/z)
    }
   }
  }
@@ -298,6 +242,7 @@ export function expeditionArt(v,s,obj,point,beam,visible){
  g.restore()
 }
 export function drawChart(c,s){
+ if(colActive(s))return mapDeck(c,s)
  const m=s.mission,space=m.orbit,cy=space?m.cy:-3560,k=space?.062:.061
  c.fillStyle='#051625';c.fillRect(0,0,608,608)
  c.save();c.translate(304,304);c.scale(k,k);c.translate(0,-cy)

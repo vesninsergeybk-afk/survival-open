@@ -508,6 +508,25 @@ function countermeasure(v,s,a,obj){
  obj('sparkSeed',a,r*.65/z,a.z??43,atan2(a.vy,a.vx)+PI/2,age*8,age*5)
  let X=x,Y=y
  const list=a.trail||[]
+ if(!a.enemy&&!v.reduce){
+  const cloud=smokeTiles()
+  if(cloud)for(let j=0;j<list.length;j+=v.eco?4:2){
+   const b=list[j],dt=t-b.t
+   if(dt>.77)continue
+   const [u,h]=l.screen(b.x+dt*(s.windX||0),b.y+dt*(s.windY||0),b.z+14*dt-s.p.z)
+   haze(c,cloud,(a.id+j)%9,u,h,(10+dt*34)*z,.61*sat(1-dt/.77)*end)
+  }
+  const burst=a.drawn?sat(1-(t-a.catchAt)/.35):sat(1-age*4)
+  glow(c,x,y,9*r,'#ff630d',.29+burst*.6)
+  for(let i=0;i<(v.eco?6:15);i++){
+   const j=i*2.4+a.id*3.1,q=fract(age*1.72+rand(j)),R=(.3+rand(j+1)*1.4)*38*q
+   const [u,h]=l.screen(a.x+(cos(j)*R-a.vx*.12*q),a.y+(sin(j)*R-a.vy*.12*q),a.z+q*23-62*q*q-s.p.z)
+   c.globalAlpha=k*(1-q)
+   line(c,u,h,u+sin(j)*4,h-4-q*6,'#ffe49e',1.45)
+   glow(c,u,h,6,'#ff9223',.52*(1-q)*end)
+  }
+  c.globalAlpha=1
+ }
  for(let j=list.length-1;j>=0;j-=v.eco?2:1){
   const b=list[j],f=1-sat((t-b.t)/.47)
   if(f<=0)break
@@ -600,6 +619,16 @@ export function salvoArt(v,s,obj,point,dt){
  for(const a of s.missiles||[])wake(v,s,a,styles[a.kind]||styles.dart)
  for(const a of s.missiles||[])ribbon(v,s,a)
  for(const a of s.missiles||[])rocket(v,s,a,obj)
+ const burst=s.flareBurst
+ if(burst&&s.t-burst.t<.39&&!v.reduce){
+  const f=(s.t-burst.t)/.39
+  for(const d of [-1,1]){
+   const u=burst.dir+PI+d*.51
+   const [x,y]=v.lens.screen(burst.x+(17+f*62)*cos(u),burst.y+(17+f*62)*sin(u),burst.z-s.p.z+15*f)
+   glow(c,x,y,43*(1+f),'#ff770f',.73*(1-f))
+   glow(c,x,y,20,'#fffada',.87*(1-f))
+  }
+ }
  for(const a of s.decoys||[])countermeasure(v,s,a,obj)
  for(const a of s.comets||[])comet(v,s,a,obj)
  for(const a of s.ships||[])if(a.sacrifice)sacrifice(v,s,a)

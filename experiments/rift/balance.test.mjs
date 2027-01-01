@@ -101,7 +101,17 @@ for(const alt of [false,true]){
    let g=w.gate(s,h.rings);if(alt&&g.z)g=w.flip(g)
    steer(g);i.height=s.high!==(g.z?g.z>88:alt)
   }
-  if(h.stage==='lesson'){
+  if(h.stage==='lesson'&&h.echoes){
+   const g=w.sideTarget(s)
+   if(alt){
+    if(h.rig&&d.dist(p,g)>800)i.siege=true;else if(!h.rig)steer(g,435)
+    if(d.dist(p,g)<510&&!h.rig)i.siege=true
+    if(h.stand===1&&h.volley<=s.t)i.point=g
+   }else{
+    steer(g,70);i.height=s.high!==(g.z>88)
+    if(h.echoes.carry!=null&&w.currents(s.t).some(a=>d.dist(p,a)<164))i.dash=true
+   }
+  }else if(h.stage==='lesson'){
    steer(w.perch,90)
    if(d.dist(p,w.perch)<130&&!h.rig)i.siege=true
    if(h.stand===1&&h.fly.length&&h.volley<=s.t){

@@ -1,5 +1,6 @@
 import {clamp} from './flight.mjs'
 import {geometry} from './yard.mjs'
+import {stableWaterTopology} from './water.mjs'
 const {cos,sin,min,max,abs}=Math
 const mix=(a,b,t)=>a+(b-a)*t
 // The combat model measures a ship at its fuselage. Only the wing tips
@@ -140,6 +141,26 @@ void main(){
    gl_FragColor=vec4(tint,1.);
    return;
  }
+ if(C.w>6.9){
+   // Weathered cleavage, sediment and seams in world units.
+   vec3 q=P*vec3(.042,.042,.083);
+   float mass=noise(q*.49);
+   float shard=noise(q*1.73+mass*1.8);
+   float grain=hash(floor(P*1.62));
+   float sand=noise(q*6.4+shard);
+   float cut=smoothstep(.03,.24,C.w-7.);
+   float ledge=P.z*.11+P.x*.009+P.y*.018+mass*.79+shard*.21;
+   float bed=smoothstep(.26,.64,fract(ledge));
+   float seam=1.-smoothstep(.0,.041,abs(fract(ledge)-.43));
+   float crack=1.-smoothstep(.0,.025,abs(shard+.17*mass+.08*sand-.632));
+   vec3 grit=C.rgb*(.37+.52*shard+.48*sand+.27*grain+.16*bed-.21*seam-.25*crack);
+   float slope=1.-clamp(dot(n,vertical),0.,1.);
+   grit*=.87+.31*max(0.,dot(n,L));
+   grit+=vec3(.063,.044,.026)*bed*slope;
+   grit+=vec3(.72,.19,.029)*cut*crack*smoothstep(.61,.85,mass);
+   gl_FragColor=vec4(grit+skyState.y*.26,1.);
+   return;
+ }
  vec3 base=C.rgb;
  float sun=max(dot(n,L),0.);
  float rim=pow(1.-clamp(n.z,0.,1.),2.3);
@@ -237,7 +258,7 @@ function gpu(canvas){
   return o
  }
  const mirror=texture(),dummy=texture(),target=g.createFramebuffer(),depth=g.createRenderbuffer()
- let mw=0,mh=0,available=false
+ let mw=0,mh=0,available=false,uploadedIndex=null
  return {
   mirror(l,visible){
    if(!visible){
@@ -272,10 +293,17 @@ function gpu(canvas){
    g.viewport(0,0,canvas.width,canvas.height);g.clear(g.DEPTH_BUFFER_BIT|g.COLOR_BUFFER_BIT)
    g.uniform2f(screen,lens.w,lens.h)
   },
-  water({data,index,alt,time},l){
+  water({data,index,topology,alt,time},l){
    if(!index.length)return
    g.bindBuffer(g.ARRAY_BUFFER,flow);g.bufferData(g.ARRAY_BUFFER,data,g.STREAM_DRAW)
-   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,faces);g.bufferData(g.ELEMENT_ARRAY_BUFFER,index,g.STREAM_DRAW)
+   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,faces)
+   // Basin assigns a fresh array on each topology change. Other inputs may be
+   // mutable: upload every time, and invalidate the cached buffer identity.
+   const stable=stableWaterTopology(topology,index)
+   if(!stable||uploadedIndex!==index){
+    g.bufferData(g.ELEMENT_ARRAY_BUFFER,index,g.STREAM_DRAW)
+    uploadedIndex=stable?index:null
+   }
    for(let j=0;j<3;j++)g.vertexAttribPointer(attrs[j],j===2?4:3,g.FLOAT,false,40,j*12)
    g.uniformMatrix3fv(turn,false,l.matrix(0));g.uniform3fv(center,l.screen(0,0,-alt));g.uniform1f(scale,l.scale)
    g.uniform1f(uniform('seconds'),time);g.uniform1f(flash,0);g.uniform3fv(lighting,[1,1,1])
@@ -354,42 +382,58 @@ function software(canvas){
    depth.fill(-Infinity);px.fill(0)
   },
   end(){c.putImageData(img,0,0)},
-  water({data:a,index:idx,alt,time},l){
+  water({data:a,index:idx,alt,time,rock},l){
    wind??=windTile()
    const k=l.scale*dpr,ox=l.ox*dpr-.5,oy=l.oy*dpr-.5
    for(let i=0;i<a.length;i+=10){
     const dx=a[i]-l.x,dy=a[i+1]-l.y,h=a[i+2]-alt,D=dx*l.v+dy*l.u
-    a[i+3]=a[i]*.125+a[i+1]*.03+time*.88
-    a[i+4]=a[i+1]*.39-a[i]*.047-time*2.1
+    a[i+3]=a[i]*.125+a[i+1]*.03+(rock?0:time*.88)
+    a[i+4]=a[i+1]*.39-a[i]*.047-(rock?0:time*2.1)
     a[i]=ox+k*(dx*l.u-dy*l.v);a[i+1]=oy+k*(D*l.c-h*l.d);a[i+2]=k*(D*l.d+h*l.c)
    }
+   const detailed=k>.76,phaseU=time*.61,phaseV=time*5.61
    for(let i=0;i<idx.length;i+=3){
     const j=idx[i]*10,r=idx[i+1]*10,s=idx[i+2]*10,x=a[j],y=a[j+1]
     const X=a[r],Y=a[r+1],A=a[s],B=a[s+1]
     const x0=max(0,Math.ceil(min(x,X,A))),x1=min(w-1,Math.floor(max(x,X,A)))
     const y0=max(0,Math.ceil(min(y,Y,B))),y1=min(h-1,Math.floor(max(y,Y,B)))
     const u=X-x,v=Y-y,p=A-x,q=B-y,det=u*q-v*p
-    if(det<=.00001)continue
+    if(det<=.00001||x0>x1||y0>y1)continue
+    const mask0=a[j+9],mask1=a[r+9],mask2=a[s+9]
+    const lo=min(mask0,mask1,mask2),hi=max(mask0,mask1,mask2)
+    // The covered weights may reach -1e-5. For masks in [3.5,4.5],
+    // the extrapolation across an edge is at most 2e-5 (plus rounding).
+    // Leave a wider margin and use the exact old test near the shoreline.
+    const bounded=lo>=3.5&&hi<=4.5
+    if(bounded&&hi<3.9999)continue
+    const wet=rock||bounded&&lo>4.0001
+    const z0=a[j+2],z1=a[r+2],z2=a[s+2]
+    const u0=a[j+3],u1=a[r+3],u2=a[s+3],v0=a[j+4],v1=a[r+4],v2=a[s+4]
+    const r0=a[j+6],r1=a[r+6],r2=a[s+6],g0=a[j+7],g1=a[r+7],g2=a[s+7],b0=a[j+8],b1=a[r+8],b2=a[s+8]
+    const df=q/det,dt=v/det
     for(let b=y0;b<=y1;b++){
      let f=((x0-x)*q-(b-y)*p)/det,t=((b-y)*u-(x0-x)*v)/det
-     for(let m=x0,h0=b*w+m;m<=x1;m++,h0++,f+=q/det,t-=v/det){
+     for(let m=x0,h0=b*w+m;m<=x1;m++,h0++,f+=df,t-=dt){
       const o=1-f-t
-      if(f<-.00001||t<-.00001||o<-.00001||a[j+9]*o+a[r+9]*f+a[s+9]*t<4)continue
-      const d=a[j+2]*o+a[r+2]*f+a[s+2]*t
+      if(f<-.00001||t<-.00001||o<-.00001||(!wet&&mask0*o+mask1*f+mask2*t<4))continue
+      const d=z0*o+z1*f+z2*t
       if(d<depth[h0])continue
       depth[h0]=d
-      const base=o*a[j+6]+f*a[r+6]+t*a[s+6]
+      const base=o*r0+f*r1+t*r2
       let light=255,glow=0
-      if(k>.76){
-       const U=o*a[j+3]+f*a[r+3]+t*a[s+3],V=o*a[j+4]+f*a[r+4]+t*a[s+4]
-       const swell=windSample(wind,U,V),micro=windSample(wind,U*1.67+time*.61,V*1.85+time*5.61+swell*.44)
+      if(rock){
+       const U=o*u0+f*u1+t*u2,V=o*v0+f*v1+t*v2
+       light=246+74*windSample(wind,U*.48,V*.21)+52*windSample(wind,U*2.18,V*1.6)
+      }else if(detailed){
+       const U=o*u0+f*u1+t*u2,V=o*v0+f*v1+t*v2
+       const swell=windSample(wind,U,V),micro=windSample(wind,U*1.67+phaseU,V*1.85+phaseV+swell*.44)
        const wave=swell+.58*micro
        light+=41*wave
        glow=480*min(.58,base)*max(0,wave-.35)
       }
       const red=min(255,light*base+glow)
-      const green=min(255,light*(o*a[j+7]+f*a[r+7]+t*a[s+7])+glow)
-      const blue=min(255,light*(o*a[j+8]+f*a[r+8]+t*a[s+8])+glow)
+      const green=min(255,light*(o*g0+f*g1+t*g2)+glow)
+      const blue=min(255,light*(o*b0+f*b1+t*b2)+glow)
       px[h0]=(red|0)|(green<<8)|(blue<<16)|0xff000000
      }
     }

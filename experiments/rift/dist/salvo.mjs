@@ -97,8 +97,19 @@ export function fireRack(s,i,api){
  if(!s.rack||!s.armed||s.nextRack>s.t)return
  const target=rackTarget(s,i)
  if(!target){if(!(s.noLock>s.t)){api.say(s,'Нет цели в радиусе '+rackRange(s)+' м',1);s.noLock=s.t+1.2}return}
+ commitRack(s,target)
+}
+function commitRack(s,target){
  salvo(s,s.p,has(s,7,1)?'hammer':'lance',target)
  s.nextRack=s.t+5.4;s.lastShot=s.t;s.manual++
+}
+// Explicit primary target for the opt-in tactical lab. The ordinary salvo's
+// secondary targets and post-launch flight remain exactly the same.
+export function fireRackAt(s,id,api){
+ if(!s.rack||!s.armed||s.nextRack>s.t)return false
+ const target=s.ships.find(a=>a.id===id&&a.hp>0&&!a.roost&&!a.caught&&!a.retired&&(!a.port||['rocket','gun'].includes(a.method))&&D(a,s.p)<=rackRange(s)&&(!['core','carrier'].includes(a.type)||a.exposed))
+ if(!target)return false
+ commitRack(s,target);return true
 }
 function seek(s,b){
  if(b.mark||b.miss)return null
@@ -138,6 +149,7 @@ function counter(s,a,m,api){
  }
  if(a.flareAt>s.t||player&&(cos(a.dir-u)<.65||hypot(a.vx,a.vy)<55)||!player&&d<105)return
  const basic=player&&!has(s,7,0)
+ if(player)s.flareBurst={x:a.x,y:a.y,z:a.z,dir:a.dir,t:s.t}
  a.flareAt=s.t+(player?(basic?11:6.6):8.8)
  const limit=player?(basic?.5:2):1
  for(let j=-limit;j<=limit;j++){
@@ -159,7 +171,7 @@ function divert(s,m,a){
   if(signal>heat){choice=b;heat=signal}
  }
  if(choice){
-  m.bait=choice.id;choice.drawn=true
+  m.bait=choice.id;choice.drawn=true;choice.catchAt=s.t
   if(m.enemy){
    s.luredAt=s.t;s.lures++
    if(has(s,3,1)&&s.capacitor!==m.serial&&!(s.suppressed>s.t)){
@@ -233,8 +245,13 @@ export function returnTarget(s,only){
  }
  return best
 }
+// A spent flare bank can power exactly one single-target return.
+// It never grants the radial blast, stun or strike cancellation.
+export function spareReturn(s){
+ return s.fixed&&s.p.flareAt>s.t&&s.spareUsed!==s.p.flareAt&&s.pulseAt>s.t&&!(s.pulseUntil>s.t)&&!s.hive.stand&&!s.grip&&!s.hive.left
+}
 export function approachWarning(s,only){
- if(!s.fixed||s.hive.left>0||s.grip||s.t<s.pulseAt)return
+ if(!s.fixed||s.hive.left>0||s.grip||s.t<s.pulseAt&&!spareReturn(s))return
  const near=returnTarget(s,only)
  if(near)return {id:near.source.id,time:0}
  let best
@@ -260,12 +277,13 @@ export function pulseInput(s,tap){
  }
  if(!tap)return false
  const warn=approachWarning(s)
- if(!warn||returnTarget(s)||s.strike&&s.strike.until-s.t<1.1)return true
+ if(!warn||returnTarget(s)||s.t>=s.pulseAt&&s.strike&&s.strike.until-s.t<1.1)return true
  s.catchId=warn.id;s.catchUntil=s.t+2.85
  return false
 }
-export function reverseOne(s,api){
- const q=returnTarget(s)
+export function reverseOne(s,api,chosen){
+ const q=chosen?{m:chosen,source:s.ships.find(a=>a.id===chosen.src&&a.hp>0)}:returnTarget(s)
+ if(!q?.source)return
  if(!q)return
  const {m,source}=q
  if(m.trail.length>1)s.plumes.push({kind:m.kind,enemy:true,trail:m.trail})
@@ -296,6 +314,13 @@ function flight(s,m,dt,api){
  }
  if(m.enemy&&s.hive.left>0&&!m.mark&&!m.bait)m.miss=true
  let a=seek(s,m)
+ if(a&&!m.bait&&!m.enemy&&!m.fly&&!m.miss&&m.kind!=='rebound'&&(a.heavy||a.sentry||a.type==='interceptor'||a.type==='jammer')&&!(a.jammed>s.t)&&!(a.stun>s.t)&&!(a.pdAt>s.t)&&D(a,m)<211){
+  a.pdAt=s.t+(a.heavy||a.sentry?.225:.39)
+  s.links.push({x:a.x,y:a.y,z:a.z,x2:m.x,y2:m.y,z2:m.z,col:'#ff9c54',life:.18})
+  api.fx(s,'parry',m);s.pdKills=(s.pdKills||0)+1
+  if(!(s.pdHint>s.t)){api.say(s,'ПРО сбивает ракеты · подавите цель',1.4);s.pdHint=s.t+6}
+  return false
+ }
  if(a&&!m.bait){
   counter(s,a,m,api);divert(s,m,a)
   if(m.bait)a=seek(s,m)
@@ -317,6 +342,14 @@ function flight(s,m,dt,api){
  const ox=m.x,oy=m.y,oz=m.z
  m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt
  trace(s,m)
+ if(s.mission){
+  const before={x:ox,y:oy,z:oz}
+  const wall=api.shelf?.(s,before,m)
+  if(wall||api.occluded?.(s,before,m)){
+   if(wall)api.fracture(s,m,Math.min(96,f.r),'hit')
+   api.fx(s,'nova',m,'#ef9261',4);return false
+  }
+ }
  if(api.rockAt(m.x,m.y,m.z)){api.blast(s,m);return false}
  if(m.z<65&&s.blocks.some(b=>b.hp>0&&D(b,m)<b.r+4)){
   impact(s,m,f,api);return false
