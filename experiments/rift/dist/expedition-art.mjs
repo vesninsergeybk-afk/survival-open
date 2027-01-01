@@ -1,3 +1,5 @@
+import {active as colActive} from './colossus.mjs'
+import {paint as colPaint,mapDeck} from './colossus-art.mjs'
 import {pit,engines,rim} from './expedition.mjs'
 import {disk,ring,light,line,art} from './view.mjs'
 const {cos,sin,max,min,PI,floor,hypot}=Math,T=2*PI,sat=x=>max(0,min(1,x))
@@ -186,6 +188,7 @@ function dome(v,s,a,point){
  }
 }
 export function expeditionArt(v,s,obj,point,beam,visible){
+ if(colActive(s)){space(v,s);colPaint(v,s,obj,visible);return}
  const m=s.mission,t=s.t,g=v.sky,c=v.c,l=v.lens,z=l.scale,b=m.boss,e=t-m.since
  if(m.phase==='trip'){
   const power=e<2?e/2:max(0,1-(e-2)*.74)
@@ -345,6 +348,7 @@ export function expeditionArt(v,s,obj,point,beam,visible){
  g.restore()
 }
 export function drawChart(c,s){
+ if(colActive(s))return mapDeck(c,s)
  const m=s.mission,space=m.orbit,cy=space?m.cy:-3560,k=space?.062:.061
  c.fillStyle='#051625';c.fillRect(0,0,608,608)
  c.save();c.translate(304,304);c.scale(k,k);c.translate(0,-cy)

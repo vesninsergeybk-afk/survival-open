@@ -1,3 +1,4 @@
+import {active as colActive,belongs as colBelongs,validate as colValid,sweep as colSweep,crossed as colCross} from './colossus.mjs'
 import {missionAction,missionTarget,missionTask,missionUse,failLaunch,enterOrbit,choose,advanceMission,strikePart,restoreOrbitLock} from './expedition.mjs'
 import {cost,points,initProgress,practice,earn,recover,kitHit,trained} from './progress.mjs'
 import {approach as attackRun,lead,burst,fireBursts,evadeFlock} from './flight-ai.mjs'
@@ -81,6 +82,7 @@ export function snapshot(s){
 }
 export function restore(data){
  const s=JSON.parse(data)
+ if(colBelongs(s)&&!colValid(s))throw Error('colossus save')
  if(s.rev!==5||!s.p||!s.mods||!Array.isArray(s.ships))throw Error('save')
  // Before the tether fix, a detached battery was also saved as still towed.
  // The pickup in goal is authoritative; keep it and clear only the stale tether.
@@ -1111,12 +1113,14 @@ function pilot(s,i,dt){
   p.vx+=(x*speed/max(1,d)-p.vx)*dt*7
   p.vy+=(y*speed/max(1,d)-p.vy)*dt*7
  }
+ const colPrev=colActive(s)?{x:p.x,y:p.y,z:p.z}:null
  p.x=clamp(p.x+dt*p.vx,-s.wx,s.wx);p.y=clamp(p.y+dt*p.vy,-s.wy,s.wy)
  if(!busy(s.hive))constrain(p)
  else{
   p.x=clamp(p.x,1090,3730);p.y=clamp(p.y,-2910,540)
   return
  }
+ if(colPrev){colSweep(s,p,colPrev,p.r);colCross(s,colPrev)}
  if(!s.high)for(const b of s.blocks)if(b.hp>0&&dist(b,p)<b.r+14){
   if(p.dash)demolish(s,b)
   else{let u=dir(b,p);p.x=b.x+cos(u)*(b.r+14);p.y=b.y+sin(u)*(b.r+14)}

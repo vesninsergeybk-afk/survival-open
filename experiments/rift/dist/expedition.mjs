@@ -1,3 +1,4 @@
+import {active as colActive,line as colLine,affordance as colAction,use as colUse} from './colossus.mjs'
 // Both chapters run in the Delta fixed step. Mission state contains data
 // only. Part IDs, destroyed shelves and moving escorts survive JSON saves.
 import {feed} from './swarm.mjs'
@@ -324,6 +325,7 @@ export function waveDashCue(s){
 }
 export function missionTarget(s){return s.mission.goal}
 export function missionTask(s){
+ if(colActive(s))return colLine(s)
  const m=s.mission,q=m.phase,a=part(s)
  if(q==='trip'&&s.t-m.since<2.1)return 'Запуск · набор тяги'
  if(m.ring)return waveDashCue(s)?'Рывок навстречу волне':'Следите за ударной волной'
@@ -344,12 +346,14 @@ export function missionTask(s){
  return ({trip:'Пуск прерван · питание падает',rim:'Свяжитесь с Ивой на севере',shunt:'Сбейте распределитель',valve:'Срежьте блокировку затвора',sync:'Импульс у мачты · '+m.sync+'/2',rise:'Возвращайтесь к центру карьера',sink:'Отойдите от остова',return:'Верните питание на стартовый стол',route:'Выберите путь на карте',breach:'Разбейте антенны · '+m.index+'/2',yard:'Разомкните замки рельсой · '+m.index+'/2',socket:'Подключите тягач',fork:'Запитайте систему на карте',cross:'Подготовьте караван',gate:'Пройдите через Кольцо',finish:'Путь открыт',seal:'Разберите замок Роем',take:'Снимите груз',dock:'Закрепите груз на верфи'})[q]||m.goal.label
 }
 export function missionPhase(s){
+ if(colActive(s))return 'Спящий колосс · разлом корпуса'
  const m=s.mission
  if(m.orbit)return (m.sector+1)+'/5 · '+names[m.sector]
  if(m.phase==='boss')return 'Землерой · '+(m.part+1)+'/4'
  return m.n<3?'Карьер · приводы '+m.n+'/3':'Северный карьер'
 }
 export function missionAction(s){
+ if(colActive(s))return colAction(s)
  const m=s.mission,d=dist(m.goal,s.p)
  if(m.phase==='return')return
  const a=part(s)
@@ -447,6 +451,7 @@ function gate(s){
  earn(s,1,'Сектор')
 }
 export function missionUse(s,api){
+ if(colActive(s))return colUse(s)
  const m=s.mission
  switch(m.phase){
   case 'ferry':
@@ -549,6 +554,7 @@ function spaceStep(s,dt,api){
  }
 }
 export function advanceMission(s,i,dt,api){
+ if(colActive(s))return undefined
  const m=s.mission,p=s.p,t=s.t
  if(!m||s.mode!=='play')return
  if(m.orbit)spaceStep(s,dt,api)

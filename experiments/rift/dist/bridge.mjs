@@ -1,3 +1,4 @@
+import {begin as beginCol} from './colossus.mjs'
 import {exercise,toOrbit,decision,resumeLaunch} from './delta.mjs'
 import {missionPhase,options,waveDashCue} from './expedition.mjs'
 import {drawChart,preparePit,pitPrepared,cancelPitPreparation} from './expedition-art.mjs'
@@ -20,7 +21,8 @@ const radarTest=flight==='radar',grottoTest=flight==='grotto'
 const drill=flight==='intercept',storm=flight==='wildfire',range=flight==='salvo'||drill,clash=flight==='breach',trial=flight==='estuary'
 const orbitSlot=radarTest?'radarOrbit':grottoTest?'grottoOrbit':drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
 const pitTest=flight==='pit',spaceTest=flight==='cosmos'
-const slot=pitTest?'pit098':spaceTest?'cosmos098':radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
+const colTest=flight==='colossus';
+const slot=colTest?'colossusLab098':pitTest?'pit098':spaceTest?'cosmos098':radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),captured=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
 let frameProbe=null,frameReportView=null,pitPending=null,pitError=null,pitResize=false,pitInputFrozen=false
@@ -79,6 +81,7 @@ function setQuality(q){
 }
 setQuality(Math.max(0,quality.indexOf(get('surfaceQuality'))))
 function header(){
+ if(colTest){$('spaceLink').href='index.html';text('spaceLink','В кампанию');text('story','Внутри древнего крейсера уцелели два прохода. Найдите зал памяти через боковую галерею или разберите шов резаком. Этот вылет сохраняется отдельно.');text('go','Войти в корпус')}
  $('deck').classList.toggle('swap',swap)
  $('new').hidden=!saved
  if(radarTest||grottoTest){
@@ -161,7 +164,7 @@ function resume(){
  opened='';$('shade').hidden=true;$('hud').inert=false;reset();clock=performance.now()
  if(s)startSound(sound,music)
 }
-const regularCampaign=()=>orbitSlot==='deltaOrbit'
+const regularCampaign=()=>!colTest&&orbitSlot==='deltaOrbit'
 function openUnified(data,chapter=false){
  const fail=t=>{
   if(s&&opened!=='won'){tell(t);return}
@@ -207,7 +210,7 @@ async function launch(fresh=false){
  const btn=$('go');btn.disabled=true;text('go','Загрузка…')
  try{
   if(!await loaded)throw Error('art')
-  const data=!fresh&&saved?restore(saved):pitTest||spaceTest?exercise(spaceTest):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
+  const data=!fresh&&saved?restore(saved):colTest?(()=>{const w=toOrbit(estuary());beginCol(w);return w})():pitTest||spaceTest?exercise(spaceTest):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
   if(pitBlocked(data))await preparePit()
   if(data.mode==='victory'){s=data;finish();return}
   if(data.mode==='won'){
@@ -249,8 +252,8 @@ function button(root,t,fn,cls=''){
 }
 function row(){const a=document.createElement('div');a.className='row';panel.append(a);return a}
 $('new').onclick=()=>{
- const el=dialog('fresh','Начать заново?','Дельта')
- el('p',pitTest||spaceTest?'Заново начнётся только выбранный вылет. Сохранение основной кампании останется на месте.':storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только этот боевой вылет?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
+ const el=dialog('fresh','Начать заново?',colTest?'Спящий колосс':'Дельта')
+ el('p',colTest?'Начнётся новый вылет к крейсеру. Основная кампания сохранится.':pitTest||spaceTest?'Заново начнётся только выбранный вылет. Сохранение основной кампании останется на месте.':storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только этот боевой вылет?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
  const g=row();button(g,'Начать',()=>{resume();launch(true)},'main');button(g,'Отмена',resume)
 }
 function guide(){
@@ -319,6 +322,7 @@ function pause(focusDiagnostic=false){
    if(sensor)button(g,'Задать нейтральное положение',()=>{view(2);resume()})
   }
  }
+ if(colTest)button(g,'В кампанию',()=>location.assign('index.html'))
  if(storm||range)button(g,'Повторить испытание',()=>$('new').onclick())
  if(clash)button(g,'Повторить перехват',()=>$('new').onclick())
  button(g,'Продолжить',resume,'main');button(g,'Управление',guide)
