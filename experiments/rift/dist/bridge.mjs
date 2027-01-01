@@ -42,8 +42,47 @@ function startLab(){
 }
 const tactical=tacticalTest?new TacticalPlan():null,tacticalKey=slot+'.budget'
 const tacticalUI=tactical?new TacticalUI($('deck'),tactical,{toggle:toggleTactical,cycle:()=>{tactical.cycle(s);hud()},add:kind=>{tactical.add(s,kind);hud()},commit:commitTactical,cancel:()=>{reset();hud()}}):null
-function readTacticalLedger(){try{const raw=get(tacticalKey);return raw==null?null:JSON.parse(raw)}catch{return {}}}
-function writeTacticalLedger(data=s,pending=false){const q=labLedger(data,pending);return !!q&&store(tacticalKey,JSON.stringify(q))}
+// Optimistic same-origin guard for the Nano lab only. localStorage is not
+// an atomic compare-and-swap; this prevents sequential stale writes, and
+// invalidates a displaced session, without pretending to lock two processes.
+const tacticalStorageKey='survivor.rift.v1.'+tacticalKey
+const staleTacticalMessage='Испытание изменилось в другой вкладке. Обновите страницу или вернитесь в меню.'
+let ledgerSeen,ledgerStale=false,ledgerSerial=0
+function rawTacticalLedger(){try{return localStorage.getItem(tacticalStorageKey)}catch{return undefined}}
+function parseTacticalLedger(raw){try{return raw==null?null:JSON.parse(raw)}catch{return {}}}
+function readTacticalLedger(){return parseTacticalLedger(rawTacticalLedger())}
+function captureTacticalLedger(){ledgerSeen=rawTacticalLedger();ledgerStale=false}
+function invalidateTacticalLedger(){
+ if(ledgerStale)return
+ ledgerStale=true
+ if(tactical?.busy){tactical.cancel(s,performance.now(),staleTacticalMessage);releaseInputPointers()}
+ if(s&&isLab(s))tell(staleTacticalMessage)
+}
+function tacticalLedgerCurrent(){
+ if(ledgerStale||ledgerSeen===undefined)return false
+ const raw=rawTacticalLedger()
+ if(raw===undefined)return false
+ if(raw!==ledgerSeen){invalidateTacticalLedger();return false}
+ return true
+}
+function ledgerStamp(){
+ try{return Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('')}
+ catch{return Date.now().toString(36)+'-'+Math.random().toString(36)+'-'+(++ledgerSerial)}
+}
+function writeTacticalLedger(data=s,pending=false,force=false){
+ const q=labLedger(data,pending)
+ if(!q||!tacticalLedgerCurrent())return false
+ const old=parseTacticalLedger(ledgerSeen)
+ // A passive close with an unchanged budget must not displace another tab.
+ if(!force&&old?.version===q.version&&old.reserve===q.reserve&&old.pending===q.pending)return true
+ const raw=JSON.stringify({...q,stamp:ledgerStamp()})
+ if(!store(tacticalKey,raw))return false
+ if(rawTacticalLedger()!==raw){invalidateTacticalLedger();return false}
+ ledgerSeen=raw;return true
+}
+if(tactical)addEventListener('storage',e=>{
+ if(ledgerSeen!==undefined&&(e.key===tacticalStorageKey||e.key===null)&&!tacticalLedgerCurrent()&&ledgerStale&&s&&!opened)hud()
+})
 function stopTactical(reason='План отменён'){
  if(!tactical?.busy)return false
  const done=tactical.cancel(s,performance.now(),reason)
@@ -55,13 +94,14 @@ function toggleTactical(){
  if(tactical.busy){reset();hud();return}
  if(!canPlan(s)||tactical.charge(s)<=labConfig.entry)return
  // Do not admit a plan if its interrupted-use debit cannot survive reload.
- if(!writeTacticalLedger(s,true)){tell('Не удалось сохранить запас испытания');return}
+ if(!writeTacticalLedger(s,true)){tell(ledgerStale?staleTacticalMessage:'Не удалось сохранить запас испытания');return}
  reset();releaseInputPointers();axis=[0,0];sampleAt=-Infinity
  if(!tactical.start(s,performance.now()))writeTacticalLedger()
  hud()
 }
 function commitTactical(){
  if(!tactical?.planning||!s||opened||pitBlocked())return
+ if(!tacticalLedgerCurrent()){tactical.cancel(s,performance.now(),ledgerStale?staleTacticalMessage:'Не удалось сохранить запас испытания');hud();return}
  tactical.commit(s,performance.now())
  if(!tactical.busy)writeTacticalLedger()
  hud()
@@ -177,6 +217,9 @@ function header(){
 header()
 function record(){
  if(s.mode==='lost'||s.ending&&s.mode!=='won')return
+ // A displaced Nano tab must not overwrite the snapshot either: an old
+ // smaller snapshot could otherwise discard a legitimate newer budget.
+ if(tactical&&(tactical.busy?!tacticalLedgerCurrent():!writeTacticalLedger())){lastId=s.saveId;return}
  if(saved&&!drill&&!get(slot+'.pre091')){
   try{if(!JSON.parse(saved).ballistics91&&!store(slot+'.pre091',saved)){lastId=s.saveId;tell('Освободите место для копии вылета. Прежнее сохранение осталось на месте.');return}}catch{}
  }
@@ -243,7 +286,12 @@ function enter(data,freshLab=false){
  if(frameProbe)frameProbe.reset()
  if(tactical){
   stopTactical()
-  if(!isLab(data)||!freshLab&&!recoverLab(data,readTacticalLedger()))throw Error('tactical save')
+  if(!isLab(data))throw Error('tactical save')
+  if(!tacticalLedgerCurrent()&&ledgerStale){
+   if(s&&opened){if(!panel.querySelector('[data-ledger-stale]')){const note=document.createElement('p');note.dataset.ledgerStale='';note.textContent=staleTacticalMessage;panel.append(note)}return}
+   throw Error('tactical ledger changed')
+  }
+  if(!freshLab&&!recoverLab(data,parseTacticalLedger(ledgerSeen)))throw Error('tactical save')
   if(!freshLab&&s&&isLab(s)&&s.mode==='lost')data.tacticalLab.reserve=Math.min(data.tacticalLab.reserve,s.tacticalLab.reserve)
   tactical.bind(data)
  }
@@ -264,11 +312,25 @@ async function launch(fresh=false){
  const btn=$('go');btn.disabled=true;text('go','Загрузка…')
  try{
   if(!await loaded)throw Error('art')
+  // Continue is a new, explicit read of the shared Nano slot; a tab left
+  // on the menu must not assume its cached absence means a new trial.
+  let freshNano=false
+  if(tactical){
+   captureTacticalLedger()
+   if(!fresh){saved=get(slot);if(saved)try{if(!acceptsMode(restore(saved)))throw Error('flight save')}catch{saved=null}}
+   freshNano=fresh||(!saved&&ledgerSeen==null)
+  }
   const data=!fresh&&saved?restore(saved):labMode?startLab():pitTest||spaceTest?exercise(spaceTest):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
   if(!acceptsMode(data))throw Error('flight save')
   if(tacticalTest){
    if(!isLab(data))throw Error('tactical save')
-   if(fresh||!saved)writeTacticalLedger(data)
+   if(freshNano)writeTacticalLedger(data,false,true)
+   else if(parseTacticalLedger(ledgerSeen)?.pending===true){
+    // As before, interrupted plans never resume or restore charge. Settle
+    // the recovered zero explicitly; another live tab is displaced, not
+    // silently allowed to write its old pending transaction later.
+    recoverLab(data,parseTacticalLedger(ledgerSeen));writeTacticalLedger(data,false,true)
+   }
   }
   if(pitBlocked(data))await preparePit()
   if(data.mode==='victory'){s=data;finish();return}
@@ -289,7 +351,7 @@ async function launch(fresh=false){
    return
   }
   if(!data.mission||data.mission.orbit)abandonPit()
-  enter(data,tacticalTest&&(fresh||!saved))
+  enter(data,freshNano)
   if(fresh||!saved)record()
  }catch(err){
   console.error(err);text('story','Не удалось открыть вылет. Обновите страницу или начните сначала.');text('go','Повторить')
@@ -712,7 +774,14 @@ function aimAngle(){
 }
 function input(){
  if(pitBlocked())return {x:0,y:0,use:false,fire:false}
- if(tactical?.busy){const cmd=tactical.take(s);return {x:0,y:0,use:false,fire:false,...(cmd?{tactical:cmd}:{})}}
+ if(tactical?.busy){
+  // Recheck the shared revision before each actual command, not on every
+  // neutral simulation tick. A queued command from a displaced tab dies.
+  if(tactical.executing&&!tacticalLedgerCurrent()){
+   tactical.cancel(s,performance.now(),ledgerStale?staleTacticalMessage:'Не удалось сохранить запас испытания');return {x:0,y:0,use:false,fire:false}
+  }
+  const cmd=tactical.take(s);return {x:0,y:0,use:false,fire:false,...(cmd?{tactical:cmd}:{})}
+ }
  const down=(...k)=>Number(k.some(a=>keys.has(a)))
  let x=joy?.dx??down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')
  let y=joy?.dy??down('KeyS','ArrowDown')-down('KeyW','ArrowUp')
@@ -805,7 +874,11 @@ function hud(){
  const change=s.gain&&s.gain.t>t-2.8?'Сплав +'+s.gain.n+' · В запасе '+s.ore+(countReady?' · Доступно улучшение':''):''
  const rank=s.promotion?.at>t-3.1?s.promotion.reason+' · Очки развития +'+s.promotion.n:''
  text('toast',film||s.entryScene||s.evac?'':signal||loss||feedback?signal||loss||feedback:s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?(s.hive.gift&&!s.hive.cool&&s.carrying<0?'Рой или резак · ':'Резак · ')+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:rank||change|| (t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):''))
- if(tacticalUI)tacticalUI.update(s,v)
+ if(tacticalUI){
+  tacticalUI.update(s,v)
+  if(ledgerStale){tacticalUI.mode.disabled=true;tacticalUI.mode.title=staleTacticalMessage;if(tacticalUI.modeNote.textContent!=='Другая вкладка · обновите')tacticalUI.modeNote.textContent='Другая вкладка · обновите'}
+  else tacticalUI.mode.title='Нанотактика · Z'
+ }
 }
 function loop(now){
  requestAnimationFrame(loop)

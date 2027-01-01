@@ -34,15 +34,23 @@ export function begin(s){
  s.colossus={v:1,stage:'approach',sealOpen:false,route:null,planSeen:false,receipt:null,visitId:null};
  Object.assign(s.mission,{chapter:'colossus-v1',sector:0,cy:CY,phase:'colossus',tip:'',warn:[],stone:[],holes:[],actor:null,boss:null,ring:null,train:null,cargo:null,spawn:1e12});
  s.ships=[];s.blocks=[];s.rocks=[];s.pods=[];s.shots=[];s.missiles=[];s.trails=[];s.brief=null;s.decide=false;s.high=false;s.lift=0;
+ // A new physical section starts in flight; only the copied sortie loses deployed supports.
+ s.hive.stand=0;s.hive.rig=false;
  Object.assign(s.p,ENTRY,{label:undefined,vx:0,vy:0,dir:-Math.PI/2});mark(s);return true
 }
 export function belongs(s){return s?.mission?.chapter==='colossus-v1'}
 export function validate(s){
  if(!belongs(s))return true;
- const c=s.colossus,p=s.p;
- if(!p||![p.x,p.y,p.z,p.vx,p.vy,p.r].every(Number.isFinite)||p.r!==R||
+ const c=s.colossus,p=s.p,lift=s.lift,stand=s.hive?.stand;
+ // Delta.hands updates height with continuous lift and siege support.
+ // A saved z must describe that same physical state, not clear a ceiling
+ // the ship cannot actually fly over. high is a direction, not a height band.
+ if(typeof s.high!=='boolean'||!Number.isFinite(lift)||lift<0||lift>1||
+    !Number.isFinite(stand)||stand<0||stand>1)return false;
+ const height=43+91*lift-26*stand;
+ if(!p||![p.x,p.y,p.z,p.vx,p.vy,p.r].every(Number.isFinite)||p.r!==R||Math.abs(p.z-height)>1e-6||
     Math.abs(p.x)>557-R||p.y<CY-852+R||p.y>CY+652-R||
-    sections(s).some(b=>p.z-R<b.h&&Math.abs(p.x-b.x)<b.w/2+R-.01&&Math.abs(p.y-b.y)<b.d/2+R-.01))return false;
+    sections(s).some(b=>height-R<b.h&&Math.abs(p.x-b.x)<b.w/2+R-.01&&Math.abs(p.y-b.y)<b.d/2+R-.01))return false;
  if(!active(s)||(c.stage==='approach'&&p.y<CY-.01)||s.mission.phase!=='colossus'||!s.mission.orbit||s.mission.cy!==CY||
     !(c.visitId==null||goodId(c.visitId))||typeof c.sealOpen!=='boolean'||typeof c.planSeen!=='boolean'||
     ![null,'service','seam'].includes(c.route)||c.route==='seam'&&!c.sealOpen||
@@ -112,6 +120,9 @@ export function crossed(s,previous){
 }
 // Campaign and sortie are distinct objects; the caller persists the returned bundle atomically.
 // A single opaque instance ID isolates branches of the same playthrough; this is game state, not an access token.
+// The host MUST generate a new globally unique visit ID per attempt (e.g. crypto.randomUUID)
+// and persist the paired anchor and sortie atomically. Legacy rev-5 saves have no
+// unique campaign identity; reusing an ID on two anchors defeats this linkage.
 const goodId=id=>typeof id==='string'&&/^[a-zA-Z0-9._-]{12,96}$/.test(id);
 export function prepareVisit(campaign,id,snapshot,restore){
  if(!goodId(id)||!campaign||campaign.colossusVisit||campaign.tactical?.receipt===RECEIPT||
@@ -135,7 +146,9 @@ export function abortVisit(campaign,sortie){
 // No profile write in the preparation build. Host supplies its specific grant function, or declines.
 // Both receipt writes must be committed with the same campaign snapshot, not a second localStorage key.
 export function applyReceipt(campaign,sortie,applyOnce){
- if(!linked(campaign,sortie)||!active(sortie)||!validate(sortie)||sortie.colossus.stage!=='complete'||sortie.colossus.receipt!==RECEIPT||
+ if(!linked(campaign,sortie)||!active(sortie)||!validate(sortie)||sortie.mode!=='play'||
+ !Number.isFinite(sortie.p.hp)||sortie.p.hp<=0||sortie.high||sortie.lift>=.18||!near(sortie.p,ENTRY,115)||
+ sortie.colossus.stage!=='complete'||sortie.colossus.receipt!==RECEIPT||
  !campaign||campaign.tactical?.receipt===RECEIPT||(campaign.tactical!=null&&campaign.tactical.version!==1)||typeof applyOnce!=='function')return false;
  // The adapter gets a private draft; false, exception, missing schema or a different receipt cannot mutate the campaign.
  const draft={tactical:campaign.tactical==null?undefined:structuredClone(campaign.tactical)};
