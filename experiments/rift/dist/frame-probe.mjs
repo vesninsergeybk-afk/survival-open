@@ -1,7 +1,62 @@
 // Optional local diagnostic. No timers, DOM or samples exist until the player
 // enables it. A result is calculated only on demand in the pause menu.
 const cap=240, stride=5
+// Only stable, named mission stages define a workload. Never key the window
+// by a moving target, coordinates, progress, saveId or the current HUD prompt.
+const sectors=['Внешний пояс','Разорванная связь','Тёмная верфь','Караван обломков','Кольцо']
+const drives=['Дробилка','Элеватор','Бур']
+const pitParts=['шарнир','пусковая шахта','нервный узел','сердце машины']
+const orbitParts=['блок наведения','бронезамок','сердце щита','реактор']
+const at=(list,i,fallback)=>Number.isInteger(i)&&i>=0&&i<list.length?list[i]:fallback
+const chapter=s=>s.mission?(s.mission.orbit?'Орбита':'Карьер'):'Дельта'
+function quarryStage(m){
+ switch(m.phase){
+ case 'trip':return 'сорванный пуск'
+ case 'rim':return 'станция связи'
+ case 'split':return 'выбор маршрута'
+ case 'ferry':return 'шахтёрская платформа'
+ case 'railway':return 'сопровождение челнока'
+ case 'batteries':return m.towers===0?'западная батарея':m.towers===1?'восточная батарея':'батареи'
+ case 'shunt':return 'распределитель'
+ case 'valve':return 'затвор'
+ case 'sync':return m.sync===0?'первая мачта':m.sync===1?'вторая мачта':'мачты питания'
+ case 'machine':{
+  const drive=at(drives,m.n,'привод')
+  return drive+(m.n>0&&m.contact===0?' — ротор':m.n===2&&m.contact===1?' — противовес':' — основной узел')
+ }
+ case 'regulator':return 'вагонетка'
+ case 'rise':return 'подъём Землероя'
+ case 'boss':return 'Землерой — '+at(pitParts,m.part,'бой')
+ case 'sink':return 'разрушение Землероя'
+ case 'return':return 'возвращение к старту'
+ default:return 'этап не определён'
+ }
+}
+function orbitalStage(m){
+ switch(m.phase){
+ case 'scan':return m.index===0?'обломок А':m.index===1?'обломок Б':'чёрный ящик'
+ case 'route':return 'выбор маршрута'
+ case 'repair':return m.route==='ghost'?'связь с «Искрой»':'прикрытие «Искры»'
+ case 'breach':return m.index===0?'западная антенна':m.index===1?'восточная антенна':'ретрансляторы'
+ case 'yard':return m.index===0?'восточный замок':m.index===1?'западный замок':'замки верфи'
+ case 'socket':return 'захват батареи'
+ case 'lift':return 'буксировка батареи'
+ case 'take':return 'подбор батареи'
+ case 'dock':return 'стыковка батареи'
+ case 'fork':return 'выбор системы'
+ case 'cross':return 'подготовка каравана'
+ case 'convoy':return 'сопровождение каравана'
+ case 'gate':return 'переход через врата'
+ case 'seal':return 'замок Кольца'
+ case 'boss':return 'Страж — '+at(orbitParts,m.part,'бой')
+ case 'sink':return 'разрушение Стража'
+ case 'finish':return 'завершение вылета'
+ default:return 'этап не определён'
+ }
+}
 function phase(s){
+ const m=s.mission
+ if(m)return m.orbit?'Орбита · '+at(sectors,m.sector,'сектор не определён')+' · '+orbitalStage(m):'Карьер · '+quarryStage(m)
  if(s.ending)return 'выход на орбиту'
  if(s.entryScene)return 'встреча с транспортом'
  switch(s.hive?.stage){
@@ -20,6 +75,7 @@ function section(id){
  case 'salvo':return 'Стрельбы'
  case 'breach':return 'Пожиратель'
  case 'estuary':return 'Ива'
+ case 'pit': case 'cosmos':return 'Отдельный вылет'
  default:return 'Кампания'
  }
 }
@@ -38,7 +94,7 @@ export class FrameProbe{
   const zoom=Number.isFinite(v.zoom)?v.zoom:1,w=v.w,h=v.h,cw=c.width,ch=c.height,hw=v.canvas.width,hh=v.canvas.height
   const bw=v.back.width,bh=v.back.height
   if(scene===this.scene&&camera===this.camera&&cpu===this.cpu&&q===this.q&&tier===this.tier&&w===this.w&&h===this.h&&c===this.surface&&cw===this.cw&&ch===this.ch&&hw===this.hw&&hh===this.hh&&bw===this.bw&&bh===this.bh&&zoom===this.zoom)return false
-  this.scene=scene;this.camera=camera;this.cpu=cpu;this.q=q;this.tier=tier
+  this.scene=scene;this.chapter=chapter(s);this.camera=camera;this.cpu=cpu;this.q=q;this.tier=tier
   this.w=w;this.h=h;this.surface=c;this.cw=cw;this.ch=ch;this.hw=hw;this.hh=hh;this.bw=bw;this.bh=bh;this.zoom=zoom
   this.reset();return true
  }
@@ -70,7 +126,7 @@ export class FrameProbe{
   }
   const name=['Интервал кадров (rAF)','Симуляция','События и звук','Вызов отрисовки','HUD','Вся работа JS']
   return [
-   'Диагностика кадров · Дельта'+(this.version?' · '+this.version:''),
+   'Диагностика кадров · '+this.chapter+(this.version?' · '+this.version:''),
    this.scenario+' · '+this.scene+' · '+this.camera+' · приближение ×'+this.zoom.toFixed(2).replace('.',','),
    (this.cpu?'Canvas3D (CPU)':'WebGL')+' · '+labels[this.q]+' ('+detail[this.tier]+')',
    'Экран '+this.w+'×'+this.h+' CSS px; модели '+this.cw+'×'+this.ch,
@@ -81,7 +137,7 @@ export class FrameProbe{
    ...cols.map((c,i)=>name[i]+': '+stat(c)),
    ...(this.n<100?['Малая выборка: p95/p99 пока ориентировочны.']:[]),
    'rAF — интервал вызовов браузера, не замер завершения команд GPU.',
-   'Последние 240 интервалов или меньше; смена сцены, камеры, приближения или графики начинает новое окно.'
+   'Последние 240 интервалов или меньше; смена главы, этапа, камеры, приближения или графики начинает новое окно.'
   ].join('\n')
  }
 }

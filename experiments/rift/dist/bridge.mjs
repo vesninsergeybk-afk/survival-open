@@ -23,7 +23,7 @@ const pitTest=flight==='pit',spaceTest=flight==='cosmos'
 const slot=pitTest?'pit098':spaceTest?'cosmos098':radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),captured=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
-let frameProbe=null,pitPending=null,pitError=null,pitResize=false,pitInputFrozen=false
+let frameProbe=null,frameReportView=null,pitPending=null,pitError=null,pitResize=false,pitInputFrozen=false
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
 // Keep defence on the thumb that can release the gun, in either layout.
 if(touch){
@@ -62,7 +62,7 @@ function waitPit(){
   // account/settings/calibration, but require a new gesture when ready.
   pitInputFrozen=true;reset();releaseInputPointers();axis=[0,0];sampleAt=-Infinity
  }
- lag=0;if(frameProbe)frameProbe.cut()
+ lag=0;if(frameProbe){syncFrameProbe();frameProbe.cut()}
  if(pitError&&!opened){
   const el=dialog('lost','Карта карьера','Подготовка прервана')
   el('p','Не удалось подготовить карту. Повторите попытку.')
@@ -156,7 +156,8 @@ async function landscape(){
  try{await screen.orientation.lock('landscape')}catch{}
 }
 function resume(){
- if(frameProbe)frameProbe.cut()
+ if(frameProbe){if(s)frameProbe.configure(s,v);frameProbe.cut()}
+ frameReportView=null
  opened='';$('shade').hidden=true;$('hud').inert=false;reset();clock=performance.now()
  if(s)startSound(sound,music)
 }
@@ -233,7 +234,8 @@ async function launch(fresh=false){
 }
 $('go').onclick=()=>launch()
 function dialog(kind,title,sub,wide=false){
- if(frameProbe)frameProbe.cut()
+ if(frameProbe){if(s)frameProbe.configure(s,v);frameProbe.cut()}
+ frameReportView=null
  reset();hush();opened=kind;$('shade').hidden=false;$('hud').inert=true;panel.classList.toggle('wide',wide);panel.classList.toggle('hangar',false);panel.setAttribute('aria-label',title)
  panel.replaceChildren()
  const el=(tag,t)=>{const a=document.createElement(tag);a.textContent=t;panel.append(a);return a}
@@ -274,21 +276,31 @@ function guide(){
  button(row(),'Понятно',resume,'main')
 }
 $('guide').onclick=guide
+const localReport='Отчёт остаётся здесь. Игра его никуда не отправляет.'
+function syncFrameProbe(){
+ const probe=frameProbe,view=frameReportView
+ if(!probe||!s||!probe.configure(s,v))return
+ if(view?.probe===probe&&view.d.isConnected){view.a.value=probe.report();view.note.textContent=localReport}
+}
 function frameReport(el){
  const probe=frameProbe
  if(!probe)return
  const d=el('details','');d.className='frame-report'
  const h=document.createElement('summary');h.textContent='Результаты диагностики кадров';d.append(h)
  d.addEventListener('toggle',()=>{
-  if(!d.open||!d.isConnected||d.children.length>1)return
+  if(!d.open||!d.isConnected||frameProbe!==probe)return
+  syncFrameProbe()
+  if(d.children.length>1)return
   const a=document.createElement('textarea')
   a.readOnly=true;a.setAttribute('aria-label','Отчёт диагностики кадров')
   a.value=probe.report();d.append(a)
   button(d,'Копировать отчёт',async()=>{
-   try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(a.value);note.textContent='Скопировано.'}
-   catch{a.focus();a.select();note.textContent='Текст выделен. Скопируйте его из меню телефона или Ctrl+C.'}
+   syncFrameProbe();const value=a.value
+   try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(value);if(a.value===value)note.textContent='Скопировано.'}
+   catch{syncFrameProbe();a.focus();a.select();note.textContent='Текст выделен. Скопируйте его из меню телефона или Ctrl+C.'}
   })
-  const note=document.createElement('small');note.textContent='Отчёт остаётся здесь. Игра его никуда не отправляет.';d.append(note)
+  const note=document.createElement('small');note.textContent=localReport;d.append(note)
+  frameReportView={probe,d,a,note}
  })
 }
 function pause(focusDiagnostic=false){
@@ -713,7 +725,7 @@ function hud(){
 function loop(now){
  requestAnimationFrame(loop)
  let dt=Math.min(.13,(now-clock)/1000);clock=now
- if(opened||!s||!$('rotate').hidden||dt<0){if(frameProbe)frameProbe.cut();return}
+ if(opened||!s||!$('rotate').hidden||dt<0){if(frameProbe){if(frameReportView?.d.open)syncFrameProbe();frameProbe.cut()}return}
  if(waitPit())return
  if(pitResize)resizeView()
  const probe=frameProbe
@@ -742,8 +754,8 @@ function loop(now){
  if(probe){if(opened||s.mode!=='play')probe.cut();else probe.add(s,v,t0,t1,t2,t3,performance.now())}
  if(s.mode!=='play')finish()
 }
-addEventListener('resize',()=>{if(frameProbe)frameProbe.cut();orientation();if(resizeView()&&s)v.draw(s,0)})
-addEventListener('pagehide',abandonPit)
+addEventListener('resize',()=>{if(frameProbe)frameProbe.cut();orientation();const resized=resizeView();if(s){if(resized)v.draw(s,0);if(frameProbe)syncFrameProbe()}})
+addEventListener('pagehide',()=>{if(frameProbe)frameProbe.cut();abandonPit()})
 addEventListener('blur',()=>{if(s&&!opened)pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&s&&!opened)pause()})
 requestAnimationFrame(loop)

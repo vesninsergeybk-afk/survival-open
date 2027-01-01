@@ -3,6 +3,18 @@ import {bank,ridges} from './valley.mjs'
 const {cos,sin,abs,max,min,hypot,sqrt,floor,ceil,exp}=Math
 const clip=x=>max(0,min(1,x))
 const tileSize=96
+// Only Basin may certify its fresh, never subsequently written index arrays.
+// The mapping is weak: superseded topology tokens are not retained here.
+const waterTopologies=new WeakMap()
+function registerTopology(index){
+ const token=Object.freeze({index})
+ waterTopologies.set(token,index)
+ return token
+}
+export function stableWaterTopology(token,index){
+ const known=waterTopologies.get(token)
+ return known!==undefined&&known===index
+}
 // Impact sources live in world coordinates and are stepped with the simulation.
 // A trail is a succession of expanding rings. Its envelope forms the bow wave.
 export function disturb(s,x,y,power,kind='impact'){
@@ -65,7 +77,8 @@ export class Basin{
   this.cache=new Map()
   this.bytes=0
   this.vertices=new Float32Array(65535*10)
-  this.faces=new Uint16Array(65535*6)
+  this.topologyTiles=[]
+  this.topology=registerTopology(new Uint16Array(0))
  }
  // Grid spacing follows the projected pixel footprint; the contour and phases
  // stay fixed in world coordinates across changes of detail and camera roll.
@@ -102,11 +115,28 @@ export class Basin{
   }
   return tiles
  }
+ // Only an identical, ordered set of immutable cached tiles may reuse indices.
+ // A different LOD, shoreline, order, or evicted/rebuilt tile is a miss.
+ topologyFor(tiles){
+  if(tiles.length===this.topologyTiles.length&&tiles.every((tile,i)=>tile===this.topologyTiles[i]))return this.topology
+  let length=0
+  for(const tile of tiles)length+=tile.faces.length
+  const index=new Uint16Array(length)
+  let used=0,ni=0
+  for(const tile of tiles){
+   const {xy,faces}=tile
+   for(let j=0;j<faces.length;j++)index[ni++]=faces[j]+used
+   used+=xy.length/3
+  }
+  this.topologyTiles=tiles.slice()
+  // Published indices have their own storage and are never written again.
+  return this.topology=registerTopology(index)
+ }
  mesh(s,l,eco=false){
   const alt=s.delta?s.p.z:43+91*s.lift,z=l.scale,water=s.delta?shore:bank
   const step=z>3.75?2:z>2.1?3:z>1.05?4:z>.65?6:z>.33?8:12
   const tiles=this.tiles(l,alt,eco?min(16,step*2):step,s.delta)
-  const out=this.vertices,indices=this.faces
+  const out=this.vertices,topology=this.topologyFor(tiles)
   const u=l.u,v=l.v,q=l.d/l.c,t=s.t,k=s.rain,force=.54+.73*k
   const wind=hypot(s.windX||0,s.windY||0)||1,wx=(s.windX||0)/wind,wy=(s.windY||0)/wind
   const A=(.62*k+.09)*abs(wx),B=(.62*k+.09)*abs(wy),st=sin(t),ct=cos(t)
@@ -114,7 +144,7 @@ export class Basin{
    const dt=t-o.t,trail=o.kind==='wake',r=dt*(trail?58:86)
    return {x:o.x,y:o.y,r,trail,outer:(r+21)**2,inner:max(0,r-37)**2,amp:o.power*max(0,1-dt/(trail?1.48:2.28))}
   })
-  let used=0,ni=0
+  let used=0
   // Project nearby silhouettes onto the horizontal reflector. Mirrored images
   // shift with object altitude, view inclination, wind and ring displacement.
   const mirrors=[],full=l.day?.reflect
@@ -131,7 +161,7 @@ export class Basin{
    if(!full&&!(s.delta&&s.broken&&x===peaks[0][0]&&y===peaks[0][1])&&water(x,y)<r+h*q)banks.push({x,y,r,h})
   }
   for(const tile of tiles){
-   const {xy,faces,x:X,y:Y}=tile,count=xy.length/3
+   const {xy,x:X,y:Y}=tile,count=xy.length/3
    const near=src.filter(o=>{
     const dx=abs(o.x-X-48),dy=abs(o.y-Y-48)
     return max(0,dx-48)**2+max(0,dy-48)**2<o.outer&&(dx+48)**2+(dy+48)**2>o.inner
@@ -139,7 +169,6 @@ export class Basin{
    const fires=heat.filter(o=>abs(o.x-X-48)<o.r+64&&abs(o.y-Y-48)<o.r+64)
    const m=mirrors.filter(o=>abs(o.x-X-48)<88&&abs(o.y-Y-48)<88)
    const shade=banks.filter(o=>abs(o.x-X-48)<52+o.r+o.h*q&&abs(o.y-Y-48)<52+o.r+o.h*q)
-   for(let j=0;j<faces.length;j++)indices[ni++]=faces[j]+used
    for(let j=0;j<count;j++){
     const x=xy[j*3],y=xy[j*3+1],depth=xy[j*3+2],n=(used++)*10
     const a=x*.031+y*.127-t*2.35+sin(x*.037+y*.021+t*.42)*1.3,b=x*-.079+y*.063-t*1.67+cos(x*.028-t*.72),c=x*.057+y*.247+t*3.1+sin(y*.071+x*.05-t)
@@ -213,6 +242,6 @@ export class Basin{
     out[n+9]=4+max(-.43,min(.43,depth/38))
    }
   }
-  return {data:out.subarray(0,used*10),index:indices.subarray(0,ni),alt,time:t,banks:tiles}
+  return {data:out.subarray(0,used*10),index:topology.index,topology,alt,time:t,banks:tiles}
  }
 }
