@@ -61,3 +61,9 @@ servo.mp3 — фиксация опор
 siege.mp3 — выстрел осадного орудия
 cometfall.mp3 — падение «Кометы»
 Лицензия CC0 на эти пять записей не распространяется.
+
+Сигнал получения сплава (pickup.mp3): Kenney, Interface Sounds,
+confirmation_001.ogg, CC0 1.0. Взят из прежнего банка этой игры:
+audio-lab/assets/sfx/pickup.ogg (Git blob 78f119c626bd8e9c18a19c0c9175d3e37d3a7a22).
+Перекодирован в MP3 для совместимости с Android; остальные записи не изменены.
+https://kenney.nl/assets/interface-sounds
