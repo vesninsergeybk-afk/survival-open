@@ -11,27 +11,30 @@ function edge(c,x,y,r,n=128,a=0,w=.03){
  c.closePath()
 }
 let rockTile
-function stoneSurface(){
- if(rockTile)return rockTile
+function* stoneSurface(){
  const a=document.createElement('canvas'),n=512
  a.width=a.height=n
  const c=a.getContext('2d'),img=c.createImageData(n,n),d=img.data
- const noise=Float32Array.from({length:65536},(_,i)=>hash(i))
+ const noise=new Float32Array(65536)
+ for(let i=0;i<noise.length;i++){noise[i]=hash(i);if((i&2047)===2047)yield}
  function val(x,y,k){
   const u=x*k/n,v=y*k/n,i=floor(u),j=floor(v)
   const X=(i+1)%k,Y=((j+1)%k)*256,z=j*256
   const p=u-i,q=v-j
   return ((1-p)*noise[i+z]+p*noise[X+z])*(1-q)+((1-p)*noise[i+Y]+p*noise[X+Y])*q
  }
- for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+ for(let y=0;y<n;y++){
+ for(let x=0;x<n;x++){
   const i=4*(y*n+x)
   const f=val(x,y,8)*.26+val(x,y,16)*.2+val(x,y,32)*.15+val(x,y,64)*.16+val(x,y,128)*.13+val(x,y,256)*.1
   const z=127+(f-.5)*530+hash(i)*69-32
   d[i]=z*1.04;d[i+1]=z;d[i+2]=z*.91;d[i+3]=255
  }
- c.putImageData(img,0,0);rockTile=a;return a
+ if((y&3)===3)yield
+ }
+ c.putImageData(img,0,0);return a
 }
-function quarry(){
+function* quarry(){
  const tile=document.createElement('canvas');tile.width=tile.height=1536
  const c=tile.getContext('2d')
  c.scale(.32,.32);c.translate(2400,2400)
@@ -42,17 +45,19 @@ for(let j=0;j<12;j++){
    const wall=c.createLinearGradient(-r*.76,-r*.55,r*.7,r*.65)
    wall.addColorStop(0,['#1d1919','#232020','#291f1d','#231e1f','#3a2a27','#473832','#9c7d5e','#6b5b4e'][k])
    wall.addColorStop(1,['#211a1b','#583b32','#745944','#6e5346','#966c54','#ac805f','#cb9f6b','#64534b'][k])
-   c.fillStyle=wall;c.fill()
+   c.fillStyle=wall;c.fill();yield
   }
   for(let i=0;i<2200;i++){
    const u=hash(i+1)*T,d=r-160*hash(i+194),h=1+hash(i+76)*15
    c.fillStyle=i%2?'#e1ba7635':'#130f1044'
    disk(c,x+cos(u)*d*1.075,y+sin(u)*d,h*.7,c.fillStyle)
+   if((i&63)===63)yield
   }
   for(let i=0;i<104;i++){
    const u=T*i/104
    if((i+j*2)%17===0)disk(c,x+cos(u)*r*1.067,y+sin(u)*r,5,'#ffb95a')
   }
+  yield
  }
  for(const [w,col] of [[85,'#211b1a'],[69,'#92755b'],[48,'#493f39'],[6,'#d7a765']]){
   c.beginPath()
@@ -60,20 +65,62 @@ for(let j=0;j<12;j++){
    const u=i*.023+1.54,r=2110-i*2.35
    c.lineTo(r*cos(u),r*sin(u))
   }
-  c.strokeStyle=col;c.lineWidth=w;c.stroke()
+  c.strokeStyle=col;c.lineWidth=w;c.stroke();yield
  }
  const q=c.createRadialGradient(0,0,45,0,0,2080)
  for(const [r,a] of [[0,'#0e1114'],[.46,'#12172196'],[.8,'#25131e38'],[1,'#e1a17524']])q.addColorStop(r,a)
- c.fillStyle=q;c.fillRect(-2400,-2400,4800,4800)
+ c.fillStyle=q;c.fillRect(-2400,-2400,4800,4800);yield
  const mask=c.createRadialGradient(0,0,1900,0,0,2320)
  mask.addColorStop(0,'#fff');mask.addColorStop(1,'#fff0')
  c.globalCompositeOperation='destination-in';c.fillStyle=mask;c.fillRect(-2400,-2400,4800,4800)
  return tile
 }
-let pitTexture
+let pitTexture,pitJob
+export function pitPrepared(){return !!(pitTexture&&rockTile)}
+// Work on private canvases in small tasks. Publish both textures only after
+// the complete, originally ordered drawing sequence succeeds.
+function* pitParts(){const a=yield* quarry(),b=yield* stoneSurface();return [a,b]}
 export function preparePit(){
- if(!pitTexture)pitTexture=quarry()
- stoneSurface()
+ if(pitPrepared())return Promise.resolve(true)
+ if(pitJob)return pitJob.promise
+ const job={parts:pitParts(),channel:null,timer:null,promise:null,resolve:null,reject:null,dispose:null}
+ pitJob=job
+ job.dispose=()=>{
+  if(job.channel){job.channel.port1.close();job.channel.port2.close()}
+  if(job.timer!==null)clearTimeout(job.timer)
+ }
+ job.promise=new Promise((resolve,reject)=>{job.resolve=resolve;job.reject=reject})
+ function fail(error){pitJob=null;job.dispose();job.reject(error)}
+ function schedule(){
+  try{
+   if(job.channel)job.channel.port2.postMessage(0)
+   else job.timer=setTimeout(run,0)
+  }catch(error){fail(error)}
+ }
+ function run(){
+  if(pitJob!==job)return
+  job.timer=null
+  try{
+   const until=performance.now()+4
+   let step
+   do{step=job.parts.next()}while(!step.done&&performance.now()<until)
+   if(step.done){
+    ;[pitTexture,rockTile]=step.value
+    pitJob=null;job.dispose();job.resolve(true)
+   }else schedule()
+  }catch(error){fail(error)}
+ }
+ if(typeof MessageChannel==='function'){
+  try{job.channel=new MessageChannel();job.channel.port1.onmessage=run}
+  catch(error){job.channel=null}
+ }
+ schedule();return job.promise
+}
+export function cancelPitPreparation(){
+ const job=pitJob
+ if(!job)return false
+ pitJob=null;job.dispose();job.parts.return()
+ job.reject(new DOMException('Preparation cancelled','AbortError'));return true
 }
 export function planet(g,x,y,r,id=0){
  g.save();g.translate(x,y)
@@ -155,7 +202,7 @@ export function expeditionArt(v,s,obj,point,beam,visible){
  g.save();g.translate(l.v*s.p.z*l.d/l.c,l.u*s.p.z*l.d/l.c)
  if(!m.orbit&&l.y< -2200){
   if(l.y< -4200){g.fillStyle='#353632';g.fillRect(-8800,-12500,17600,12300)}
-  g.drawImage(pitTexture??=quarry(),-2400,pit.y-2400,4800,4800)
+  g.drawImage(pitTexture,-2400,pit.y-2400,4800,4800)
   obj('mast',rim,115)
   if(m.phase==='ferry'||m.phase==='railway'){
    for(let j=0;j<=60;j++){
@@ -209,7 +256,7 @@ export function expeditionArt(v,s,obj,point,beam,visible){
  }
  if(!m.orbit&&l.y<-3000){
   g.save();g.globalCompositeOperation='overlay'
-  const tile=stoneSurface(),w=v.eco?768:530
+  const tile=rockTile,w=v.eco?768:530
   const rr=s.viewRange+180
   g.globalAlpha=.87
   for(let x=floor((l.x-rr)/w)*w;x<l.x+rr;x+=w)
