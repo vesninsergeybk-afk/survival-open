@@ -97,8 +97,19 @@ export function fireRack(s,i,api){
  if(!s.rack||!s.armed||s.nextRack>s.t)return
  const target=rackTarget(s,i)
  if(!target){if(!(s.noLock>s.t)){api.say(s,'Нет цели в радиусе '+rackRange(s)+' м',1);s.noLock=s.t+1.2}return}
+ commitRack(s,target)
+}
+function commitRack(s,target){
  salvo(s,s.p,has(s,7,1)?'hammer':'lance',target)
  s.nextRack=s.t+5.4;s.lastShot=s.t;s.manual++
+}
+// Explicit primary target for the opt-in tactical lab. The ordinary salvo's
+// secondary targets and post-launch flight remain exactly the same.
+export function fireRackAt(s,id,api){
+ if(!s.rack||!s.armed||s.nextRack>s.t)return false
+ const target=s.ships.find(a=>a.id===id&&a.hp>0&&!a.roost&&!a.caught&&!a.retired&&(!a.port||['rocket','gun'].includes(a.method))&&D(a,s.p)<=rackRange(s)&&(!['core','carrier'].includes(a.type)||a.exposed))
+ if(!target)return false
+ commitRack(s,target);return true
 }
 function seek(s,b){
  if(b.mark||b.miss)return null

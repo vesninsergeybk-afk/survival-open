@@ -1,4 +1,5 @@
 import {missionAction,missionTarget,missionTask,missionUse,failLaunch,enterOrbit,choose,advanceMission,strikePart,restoreOrbitLock} from './expedition.mjs'
+import {isLab,executeTactical} from './nanotactics.mjs'
 import {cost,points,initProgress,practice,earn,recover,kitHit,trained} from './progress.mjs'
 import {approach as attackRun,lead,burst,fireBursts,evadeFlock} from './flight-ai.mjs'
 import {bodies} from './motion.mjs'
@@ -1151,7 +1152,8 @@ function pilot(s,i,dt){
   for(const b of s.blocks)if(b.hp>0&&dist(b,p)<177)demolish(s,b)
  }
  if(nano(s.hive)||anchor(s.hive))return
- if(i.point)comet(s,i.point,wingAPI)
+ if(i.tactical&&isLab(s))executeTactical(s,i.tactical,wingAPI)
+ else if(i.point)comet(s,i.point,wingAPI)
  else if(i.fire&&t>=s.nextFire)shoot(s,i)
  if(t>s.nextAuto){
   const a=lock(s,{},false)
