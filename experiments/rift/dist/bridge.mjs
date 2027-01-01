@@ -12,18 +12,60 @@ import {DeltaView,loaded,chart} from './delta-view.mjs'
 import {orbitSave,unifiedOrbitSave,chapterOrbitSave,equipmentNote} from './ascent.mjs'
 import {startSound,event,mix,hush} from './soundscape.mjs'
 import {FrameProbe} from './frame-probe.mjs'
+import {TacticalPlan,canPlan,isLab,newLab,labLedger,recoverLab,labConfig} from './nanotactics.mjs'
+import {TacticalUI} from './tactical-ui.mjs'
+import {begin as beginCol,belongs as colBelongs,active as colActive,validate as colValid} from './colossus.mjs'
 const $=id=>document.getElementById(id)
 const store=(k,v)=>{try{localStorage.setItem('survivor.rift.v1.'+k,v);return true}catch{return false}}
 const get=k=>{try{return localStorage.getItem('survivor.rift.v1.'+k)}catch{return null}}
 const flight=new URLSearchParams(globalThis.location?.search||'').get('flight')
+const labMode=flight==='nanotactical'?'nanotactical':flight==='colossus'?'colossus':null
+const tacticalTest=labMode==='nanotactical',colTest=labMode==='colossus'
 const radarTest=flight==='radar',grottoTest=flight==='grotto'
 const drill=flight==='intercept',storm=flight==='wildfire',range=flight==='salvo'||drill,clash=flight==='breach',trial=flight==='estuary'
-const orbitSlot=radarTest?'radarOrbit':grottoTest?'grottoOrbit':drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
+const orbitSlot=tacticalTest?'nanotacticalLabOrbit':colTest?'colossusLabOrbit':radarTest?'radarOrbit':grottoTest?'grottoOrbit':drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
 const pitTest=flight==='pit',spaceTest=flight==='cosmos'
-const slot=pitTest?'pit098':spaceTest?'cosmos098':radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
+const slot=tacticalTest?'nanotacticalLabV1':colTest?'colossusLab098':pitTest?'pit098':spaceTest?'cosmos098':radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),captured=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
 let frameProbe=null,frameReportView=null,pitPending=null,pitError=null,pitResize=false,pitInputFrozen=false
+// An opt-in marker must belong to this address. An ordinary earned tactical
+// profile or a saved campaign visit ticket is not a lab marker.
+function acceptsMode(data){
+ const nano=data?.tacticalLab!=null,col=data?.colossus!=null||colBelongs(data)
+ return tacticalTest?nano&&isLab(data)&&!col:colTest?col&&colActive(data)&&colValid(data)&&!nano:!nano&&!col
+}
+function startLab(){
+ if(tacticalTest)return newLab(intercept())
+ if(colTest){const data=toOrbit(estuary());if(!beginCol(data))throw Error('colossus start');return data}
+ throw Error('lab choice')
+}
+const tactical=tacticalTest?new TacticalPlan():null,tacticalKey=slot+'.budget'
+const tacticalUI=tactical?new TacticalUI($('deck'),tactical,{toggle:toggleTactical,cycle:()=>{tactical.cycle(s);hud()},add:kind=>{tactical.add(s,kind);hud()},commit:commitTactical,cancel:()=>{reset();hud()}}):null
+function readTacticalLedger(){try{const raw=get(tacticalKey);return raw==null?null:JSON.parse(raw)}catch{return {}}}
+function writeTacticalLedger(data=s,pending=false){const q=labLedger(data,pending);return !!q&&store(tacticalKey,JSON.stringify(q))}
+function stopTactical(reason='План отменён'){
+ if(!tactical?.busy)return false
+ const done=tactical.cancel(s,performance.now(),reason)
+ if(done)writeTacticalLedger()
+ return done
+}
+function toggleTactical(){
+ if(!tactical||!s||opened||pitBlocked()||document.hidden||!$('rotate').hidden)return
+ if(tactical.busy){reset();hud();return}
+ if(!canPlan(s)||tactical.charge(s)<=labConfig.entry)return
+ // Do not admit a plan if its interrupted-use debit cannot survive reload.
+ if(!writeTacticalLedger(s,true)){tell('Не удалось сохранить запас испытания');return}
+ reset();releaseInputPointers();axis=[0,0];sampleAt=-Infinity
+ if(!tactical.start(s,performance.now()))writeTacticalLedger()
+ hud()
+}
+function commitTactical(){
+ if(!tactical?.planning||!s||opened||pitBlocked())return
+ tactical.commit(s,performance.now())
+ if(!tactical.busy)writeTacticalLedger()
+ hud()
+}
 let music=get('deltaMusic')!=='0',sound=get('sound')!=='false',swap=get('leftTools')==='false'
 // Keep defence on the thumb that can release the gun, in either layout.
 if(touch){
@@ -117,9 +159,16 @@ function header(){
   text('go',pitTest?'Прерванный пуск':'Во Внешний пояс')
   text('story',(pitTest?'На севере заработали древние машины. Выясните, куда уходит энергия стартового стола.':'Пять секторов за Дельтой. Сохраните караван и пробейте оборону Кольца.')+' У этого вылета своё сохранение.')
  }
+ if(tacticalTest){
+  $('trialLink').href='index.html';text('trialLink','В кампанию')
+  text('story','Испытательный вылет у переправы. Нанотактика: замедлите бой, выберите цель, добавьте импульс и ракетный залп или «Комету». Это отдельное испытание; кампания и её развитие не меняются.')
+  text('go','В бой · нанотактика')
+ }
+ if(colTest){$('spaceLink').href='index.html';text('spaceLink','В кампанию');text('story','Внутри древнего крейсера уцелели два прохода. Найдите зал памяти через боковую галерею или разберите шов резаком. Этот вылет сохраняется отдельно.');text('go','Войти в корпус')}
  if(saved){
   try{
    const a=restore(saved)
+   if(!acceptsMode(a))throw Error('flight save')
    text('go',a.mode==='won'?(a.quarryDone?'На орбиту':'Выбрать главу'):'Продолжить')
    text('story',a.mode==='victory'?'Кольцо пройдено':a.mission?missionPhase(a)+' · '+task(a):clash&&a.entryScene?'Перехват · У вас уже есть Рой и «Комета».':a.mode==='won'?(a.quarryDone?'Старт состоялся. Впереди Внешний пояс.':'Вы прошли Дельту. Ваш корабль готов к вылету в карьер или на орбиту.'):task(a)+' · Аккумуляторы '+count(a)+'/3')
   }catch{saved=null;$('new').hidden=true}
@@ -139,6 +188,7 @@ function record(){
 }
 function tell(t){s.notice=t;s.until=s.t+3.4}
 function reset(){
+ if(stopTactical())releaseInputPointers()
  cancelPoint();keys.clear();holds.clear();joy=aim=pinch=null
  $('joy').style.transform='';$('joy').firstElementChild.style.transform=''
  if(s)s.latch=false
@@ -188,8 +238,15 @@ function openUnified(data,chapter=false){
  }catch(err){console.error(err);fail('Не удалось сохранить профиль. Классическая Орбита доступна.')}
 }
 function orbit(){location.href='classic.html#'+(radarTest||grottoTest||storm||range||clash||trial?orbitSlot:'orbit')}
-function enter(data){
+function enter(data,freshLab=false){
+ if(!acceptsMode(data))throw Error('flight save')
  if(frameProbe)frameProbe.reset()
+ if(tactical){
+  stopTactical()
+  if(!isLab(data)||!freshLab&&!recoverLab(data,readTacticalLedger()))throw Error('tactical save')
+  if(!freshLab&&s&&isLab(s)&&s.mode==='lost')data.tacticalLab.reserve=Math.min(data.tacticalLab.reserve,s.tacticalLab.reserve)
+  tactical.bind(data)
+ }
  s=data;pitError=null;pitInputFrozen=false;warmPit();lastId=s.saveId;$('menu').hidden=true;$('hud').hidden=false
  v.reset();v.zoom=storm?1.31:1.09;v.lens.state=null
  if(pitResize&&!pitBlocked())resizeView()
@@ -207,9 +264,15 @@ async function launch(fresh=false){
  const btn=$('go');btn.disabled=true;text('go','Загрузка…')
  try{
   if(!await loaded)throw Error('art')
-  const data=!fresh&&saved?restore(saved):pitTest||spaceTest?exercise(spaceTest):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
+  const data=!fresh&&saved?restore(saved):labMode?startLab():pitTest||spaceTest?exercise(spaceTest):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
+  if(!acceptsMode(data))throw Error('flight save')
+  if(tacticalTest){
+   if(!isLab(data))throw Error('tactical save')
+   if(fresh||!saved)writeTacticalLedger(data)
+  }
   if(pitBlocked(data))await preparePit()
   if(data.mode==='victory'){s=data;finish();return}
+  if(labMode&&['won','victory'].includes(data.mode)){s=data;finish();return}
   if(data.mode==='won'){
    if(regularCampaign()||pitTest||spaceTest){
     const el=dialog('won','Орбита','Дельта пройдена')
@@ -226,7 +289,7 @@ async function launch(fresh=false){
    return
   }
   if(!data.mission||data.mission.orbit)abandonPit()
-  enter(data)
+  enter(data,tacticalTest&&(fresh||!saved))
   if(fresh||!saved)record()
  }catch(err){
   console.error(err);text('story','Не удалось открыть вылет. Обновите страницу или начните сначала.');text('go','Повторить')
@@ -249,12 +312,13 @@ function button(root,t,fn,cls=''){
 }
 function row(){const a=document.createElement('div');a.className='row';panel.append(a);return a}
 $('new').onclick=()=>{
- const el=dialog('fresh','Начать заново?','Дельта')
- el('p',pitTest||spaceTest?'Заново начнётся только выбранный вылет. Сохранение основной кампании останется на месте.':storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только этот боевой вылет?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
+ const el=dialog('fresh','Начать заново?',colTest?'Спящий колосс':'Дельта')
+ el('p',colTest?'Начнётся новый вылет к крейсеру. Основная кампания сохранится.':tacticalTest?'Заново начнётся только испытание нанотактики. Основная кампания останется на месте.':pitTest||spaceTest?'Заново начнётся только выбранный вылет. Сохранение основной кампании останется на месте.':storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только этот боевой вылет?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
  const g=row();button(g,'Начать',()=>{resume();launch(true)},'main');button(g,'Отмена',resume)
 }
 function guide(){
  const el=dialog('guide','Управление','Бортовой справочник')
+ if(tacticalTest)el('p','Нанотактика или Z: выберите цель на поле либо кнопкой выбора, добавьте одно или два действия и нажмите «Исполнить». Запас расходуется в реальном времени; при его исчерпании план отменяется. Импульс на короткое время останавливает обычную цель. Ракеты и «Комета» сохраняют прежние свойства. Escape или «Отмена» отменяют план.')
  el('p','Увидели «Отразить» — нажмите один раз. Защита дождётся ракеты и вернёт её противнику. Повторным нажатием можно выпустить импульс сразу. Если враг отменил пуск, заряд сохранится.')
  el('p',touch?'Ведите пальцем по полю, чтобы лететь. Другим пальцем удерживайте кнопку оружия. Потяните её в сторону цели, чтобы выбрать направление. Без отклонения орудие само наводится.':'WASD или стрелки — полёт. Удерживайте левую кнопку мыши или пробел для стрельбы. Курсор задаёт направление. Клавиша F включает прицел «Кометы». Рывок — Shift, импульс — Q, турель — T.')
  el('p','У дока нажмите «Запуск», над рудой — «Добыча». Обе команды выполняет E. Автоматика подведёт корабль к причалу. Если вас схватили, удерживайте резак.')
@@ -319,6 +383,7 @@ function pause(focusDiagnostic=false){
    if(sensor)button(g,'Задать нейтральное положение',()=>{view(2);resume()})
   }
  }
+ if(colTest)button(g,'В кампанию',()=>location.assign('index.html'))
  if(storm||range)button(g,'Повторить испытание',()=>$('new').onclick())
  if(clash)button(g,'Повторить перехват',()=>$('new').onclick())
  button(g,'Продолжить',resume,'main');button(g,'Управление',guide)
@@ -412,6 +477,9 @@ function finish(){
   return
  }
  record()
+ if(labMode){
+  const el=dialog('won','Испытание завершено',colTest?'Спящий колосс':'Нанотактика');el('p','Этот вылет сохранялся отдельно. Прогресс основной кампании не менялся.');button(row(),'В меню',()=>location.reload(),'main');frameReport(el);return
+ }
  const done=s.mode==='victory'
  const el=dialog('won',done?'Кольцо открыто':'Курс на орбиту',done?'Караван прошёл через Кольцо':'Дельта · эвакуация')
  if(done){
@@ -437,7 +505,7 @@ function cancelPoint(){
  placing=null;v.bombSight=null;delete one.point
 }
 function choosePoint(){
- if(pitBlocked())return
+ if(pitBlocked()||tactical?.busy)return
  if(placing){cancelPoint();return}
  if(!s.armed||s.grip||s.ending||s.entryScene||scene(s.hive)||nano(s.hive)||s.hive.stage==='flight')return
  if(s.hive.stage==='lesson'&&!s.hive.rig){tell('Сначала поставьте орудие на чашу');return}
@@ -477,7 +545,7 @@ const panelKey={KeyM:map,KeyU:upgrade,KeyC:()=>camera(),Escape:pause,Equal:()=>z
 function toggleUse(){if(s&&!pitBlocked()){s.latch=!s.latch;if(!context(s))s.latch=false}}
 let sensor=false,zero=null,axis=[0,0],sampleAt=-Infinity,rotation
 function sample(e){
- if(pitBlocked()||!sensor||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return
+ if(pitBlocked()||tactical?.busy||!sensor||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return
  const angle=screen.orientation?.angle??window.orientation??0
  const q=axes(e.beta,e.gamma,angle)
  if(!zero||angle!==rotation){zero=q;rotation=angle;axis=[0,0]}
@@ -504,7 +572,7 @@ async function sensors(){
  }catch{if(opened==='pause')panel.append('Датчик недоступен. Джойстик работает.') }
 }
 function zoom(k){v.zoom=Math.max(.65,Math.min(3.55,v.zoom*k))}
-$('camera').onclick=()=>{if(s&&!opened&&!pitBlocked())camera()};$('plus').onclick=()=>{if(s&&!opened&&!pitBlocked())zoom(1.22)};$('minus').onclick=()=>{if(s&&!opened&&!pitBlocked())zoom(1/1.22)}
+$('camera').onclick=()=>{if(s&&!opened&&!pitBlocked()&&!tactical?.busy)camera()};$('plus').onclick=()=>{if(s&&!opened&&!pitBlocked()&&!tactical?.busy)zoom(1.22)};$('minus').onclick=()=>{if(s&&!opened&&!pitBlocked()&&!tactical?.busy)zoom(1/1.22)}
 addEventListener('keydown',e=>{
  if(e.code==='Escape'&&opened&&!['lost','won'].includes(opened)){resume();return}
  if(!s||opened||!$('rotate').hidden)return
@@ -513,6 +581,20 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyM'||e.code==='KeyU'){e.preventDefault();panelKey[e.code]()}
   else if(cmd[e.code]||panelKey[e.code]||['KeyF','Space','Enter','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
   return
+ }
+ if(tactical){
+  // Preserve native button activation; these key events are not flight/fire.
+  const native=e.target?.tagName==='BUTTON'&&['Enter','Space'].includes(e.code)
+  if(e.code==='KeyZ'){e.preventDefault();toggleTactical();return}
+  if(tactical.busy){
+   if(e.code==='Escape'){e.preventDefault();reset();hud();return}
+   if(native||e.code==='Tab')return
+   const k={Digit1:'pulse',Digit2:'comet',Digit3:'rack'}[e.code]
+   if(k){e.preventDefault();tactical.add(s,k);hud();return}
+   if(e.code==='Enter'){e.preventDefault();commitTactical();return}
+   e.preventDefault();return
+  }
+  if(native&&e.target===tacticalUI.mode)return
  }
  if(scene(s.hive)&&e.code!=='Escape'){
   if(e.code==='KeyE'||e.code==='Enter'){one.decision='enter';one.skip=true}
@@ -531,7 +613,7 @@ addEventListener('keyup',e=>keys.delete(e.code))
 function hold(name,fn){
  const b=$(name)
  b.onpointerdown=e=>{
-  if(!s||opened||pitBlocked())return
+  if(!s||opened||pitBlocked()||tactical?.busy)return
   e.preventDefault();capturePointer(b,e.pointerId)
   holds.set(e.pointerId,name);fn(e)
  }
@@ -558,7 +640,7 @@ function motion(e){
  $('joy').firstElementChild.style.transform='translate('+joy.dx*23+'px,'+joy.dy*23+'px)'
 }
 function stick(e){
- if(joy||!s||opened||pitBlocked())return
+ if(joy||!s||opened||pitBlocked()||tactical?.busy)return
  e.preventDefault();capturePointer(e.currentTarget,e.pointerId)
  const j=$('joy').getBoundingClientRect()
  joy={x:e.clientX,y:e.clientY,dx:0,dy:0,id:e.pointerId}
@@ -568,6 +650,7 @@ function stick(e){
 $('joy').onpointerdown=stick
 $('flight').onpointerdown=e=>{
  if(!s||opened||pitBlocked())return
+ if(tactical?.busy){e.preventDefault();if(tactical.planning&&e.button===0){tacticalUI.pick(s,v,e.clientX,e.clientY);hud()}return}
  if(placing){
   e.preventDefault()
   if(e.button===2){cancelPoint();return}
@@ -584,7 +667,7 @@ $('flight').onpointerdown=e=>{
  stick(e)
 }
 addEventListener('pointermove',e=>{
- if(pitBlocked())return
+ if(pitBlocked()||tactical?.busy)return
  // Tap then aim as before, or sweep directly from the weapon onto the field.
  const a=placing?.start
  if(a&&a.id===e.pointerId&&placing.id==null&&Math.hypot(e.clientX-a.x,e.clientY-a.y)>39)placing.id=a.id
@@ -604,7 +687,7 @@ addEventListener('pointermove',e=>{
 })
 function end(e){
  captured.delete(e.pointerId)
- if(pitBlocked())return
+ if(pitBlocked()||tactical?.busy)return
  if(placing?.start?.id===e.pointerId){
   const a=placing.start
   if(e.type==='pointercancel'||(placing.id===e.pointerId&&Math.hypot(e.clientX-a.x,e.clientY-a.y)<32))cancelPoint()
@@ -620,7 +703,7 @@ function end(e){
  }
 }
 addEventListener('pointerup',end);addEventListener('pointercancel',e=>{if(s&&!pitBlocked()&&holds.get(e.pointerId)==='use')s.latch=false;end(e)})
-addEventListener('wheel',e=>{if(s&&!opened&&!pitBlocked())zoom(e.deltaY<0?1.13:1/1.13)})
+addEventListener('wheel',e=>{if(s&&!opened&&!pitBlocked()&&!tactical?.busy)zoom(e.deltaY<0?1.13:1/1.13)})
 function aimAngle(){
  if(!aim)return
  if(aim.world){const o=v.lens.world(aim.x,aim.y);return Math.atan2(o.y-s.p.y,o.x-s.p.x)}
@@ -629,6 +712,7 @@ function aimAngle(){
 }
 function input(){
  if(pitBlocked())return {x:0,y:0,use:false,fire:false}
+ if(tactical?.busy){const cmd=tactical.take(s);return {x:0,y:0,use:false,fire:false,...(cmd?{tactical:cmd}:{})}}
  const down=(...k)=>Number(k.some(a=>keys.has(a)))
  let x=joy?.dx??down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')
  let y=joy?.dy??down('KeyS','ArrowDown')-down('KeyW','ArrowUp')
@@ -721,6 +805,7 @@ function hud(){
  const change=s.gain&&s.gain.t>t-2.8?'Сплав +'+s.gain.n+' · В запасе '+s.ore+(countReady?' · Доступно улучшение':''):''
  const rank=s.promotion?.at>t-3.1?s.promotion.reason+' · Очки развития +'+s.promotion.n:''
  text('toast',film||s.entryScene||s.evac?'':signal||loss||feedback?signal||loss||feedback:s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?(s.hive.gift&&!s.hive.cool&&s.carrying<0?'Рой или резак · ':'Резак · ')+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:rank||change|| (t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):''))
+ if(tacticalUI)tacticalUI.update(s,v)
 }
 function loop(now){
  requestAnimationFrame(loop)
@@ -733,10 +818,18 @@ function loop(now){
  const t0=probe?performance.now():0
  const dilation=v.bombSight?.ready&&!inMemory(s.hive)&&!s.entryScene&&!s.ending
  const reaction=touch&&!dilation&&$('pulse').classList.contains('answer')
- lag+=flightTime(s,dilation,dt*(reaction?.76:1))
+ if(tactical){
+  const before=tactical.busy,elapsed=tactical.frame(s,dt,now,dilation,reaction)
+  if(before&&!tactical.busy){writeTacticalLedger();reset();releaseInputPointers()}
+  lag+=elapsed
+ }else lag+=flightTime(s,dilation,dt*(reaction?.76:1))
  while(lag>=1/60&&s.mode==='play'){
   const planner=!s.armed,wasFilm=scene(s.hive)
-  step(s,input());lag-=1/60
+  const command=input();step(s,command);lag-=1/60
+  if(tactical&&command.tactical){
+   tactical.afterStep(s,command.tactical)
+   if(!tactical.busy)writeTacticalLedger()
+  }
   if(wasFilm!==scene(s.hive))reset()
   if(s.saveId!==lastId&&s.mode==='play')record()
   if(s.mode==='play'&&s.mission&&(s.brief||s.decide)){dispatch();break}
@@ -745,7 +838,7 @@ function loop(now){
  }
  if(waitPit())return
  const t1=probe?performance.now():0
- for(const e of s.events){event(e,s,v.lens);if(!['thunder','servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)}
+ for(const e of s.events){if(e.type==='tacticalResult')continue;event(e,s,v.lens);if(!['thunder','servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)}
  s.events.length=0;if(!opened)mix(s)
  const t2=probe?performance.now():0
  v.draw(s,dt)
@@ -754,8 +847,8 @@ function loop(now){
  if(probe){if(opened||s.mode!=='play')probe.cut();else probe.add(s,v,t0,t1,t2,t3,performance.now())}
  if(s.mode!=='play')finish()
 }
-addEventListener('resize',()=>{if(frameProbe)frameProbe.cut();orientation();const resized=resizeView();if(s){if(resized)v.draw(s,0);if(frameProbe)syncFrameProbe()}})
-addEventListener('pagehide',()=>{if(frameProbe)frameProbe.cut();abandonPit()})
+addEventListener('resize',()=>{if(frameProbe)frameProbe.cut();if(tactical?.busy)reset();orientation();const resized=resizeView();if(s){if(resized)v.draw(s,0);if(frameProbe)syncFrameProbe()}})
+addEventListener('pagehide',()=>{if(frameProbe)frameProbe.cut();if(tactical){reset();writeTacticalLedger()}abandonPit()})
 addEventListener('blur',()=>{if(s&&!opened)pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&s&&!opened)pause()})
 requestAnimationFrame(loop)
