@@ -1,5 +1,5 @@
 import {exercise,toOrbit,decision,resumeLaunch} from './delta.mjs'
-import {missionPhase,options} from './expedition.mjs'
+import {missionPhase,options,waveDashCue} from './expedition.mjs'
 import {drawChart} from './expedition-art.mjs'
 import {profileSlot,chapterSlot,chapterSlotV2,validOrbitSave} from './orbit-profile.mjs'
 import {uplink,axes,tilt,steer,repairCost,patchHull} from './pilot.mjs'
@@ -618,7 +618,7 @@ function hud(){
  const cleared=s.crossing?.cleared>t-3.2
  text('goal',cleared?'Переправа свободна · 4/4':task(s,touch))
  if(h.rig&&h.stand===1&&!placing&&h.stage!=='lesson'&&h.stage!=='battle')text('goal','«Залп» → точка на местности')
- $('boost').classList.toggle('wave',!!s.mission?.ring&&!s.mission.ring.safe)
+ $('boost').classList.toggle('wave',waveDashCue(s))
  text('phase',s.mission?missionPhase(s):s.fireDemo&&s.t<17?'Крушение':cleared?'Прорыв · '+Math.round(s.crossing.cleared-s.crossing.since)+' с':atRiver(s)?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
  text('hp',Math.ceil(Math.max(0,p.hp))+' / '+s.maxHp+'  ◇ '+Math.ceil(p.shield))
  $('power').classList.toggle('critical',p.hp<=s.maxHp*.32)

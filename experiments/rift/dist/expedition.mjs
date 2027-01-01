@@ -248,10 +248,12 @@ function boss(s,dt,api){
  }
  if(m.ring){
   const r=m.ring
-  if(s.p.dash>0)r.safe=true
-  r.r=max(0,(t-r.at)*374)
-  if(dist(r,p)<r.r+11){
-   if(r.safe){p.shield=min(s.maxShield,p.shield+19);if(s.training?.rank===1)s.dashAt=t;notice(s,'Волна пройдена · Щит +19')}
+  r.r=max(0,(t-r.at)*waveSpeed)
+  const d=dist(r,p)
+  // The colour is transient, never a saved entitlement to a later dodge.
+  r.safe=t>=r.at&&p.dash>0&&d<r.r+waveEdge+(waveSpeed+boostSpeed)*cueLead
+  if(t>=r.at&&d<r.r+waveEdge){
+   if(p.dash>0){p.shield=min(s.maxShield,p.shield+19);if(s.training?.rank===1)s.dashAt=t;notice(s,'Волна пройдена · Щит +19')}
    else api.hurt(s,27,{cause:'wave'})
    m.ring=null
   }else if(r.r>1490)m.ring=null
@@ -282,11 +284,32 @@ function hazards(s,api){
   p.x=o.x+(o.r+14)*cos(angle);p.y=o.y+(o.r+14)*sin(angle)
  }
 }
+// Match the fixed-step boost (793 units/s, active for .205 s). This lead
+// leaves about .09 s of the boost in reserve when flying into the front.
+const waveSpeed=374,waveEdge=11,boostSpeed=793,cueLead=.115
+export function waveDashCue(s){
+ const r=s.mission?.ring,p=s.p
+ if(!r||s.mode!=='play'||!s.fixed||p.dash>0||s.t<s.dashAt)return false
+ const d=dist(r,p),delay=r.at-s.t
+ const contact=max(delay,(d+waveSpeed*delay-waveEdge)/(boostSpeed+waveSpeed))
+ if(contact<0||contact>cueLead)return false
+ if(delay<=0)return true
+ // The front does not exist until emission. Near the emitter an inward
+ // boost can cross the centre between two game ticks and miss the front.
+ // Sample the same 60 Hz clock as step(), including the first input tick.
+ const tick=1/60
+ let time=s.t,along=d
+ for(let k=0;k<Math.ceil(cueLead/tick);k++){
+  time+=tick;along-=boostSpeed*tick
+  if(time>=r.at&&Math.abs(along)<waveSpeed*(time-r.at)+waveEdge)return true
+ }
+ return false
+}
 export function missionTarget(s){return s.mission.goal}
 export function missionTask(s){
  const m=s.mission,q=m.phase,a=part(s)
  if(q==='trip'&&s.t-m.since<2.1)return 'Запуск · набор тяги'
- if(m.ring&&!m.ring.safe)return 'Волна · нажмите «Рывок»'
+ if(m.ring)return waveDashCue(s)?'Рывок навстречу волне':'Следите за ударной волной'
  if(m.warn.some(a=>a.beam!=null&&!a.done))return 'Уйдите с линии луча'
  if(q==='railway')return (dist(m.goal,s.p)<485?'Прикрывайте челнок':'Догоните челнок')+' · '+Math.floor(m.travel*100)+'%'
  if(q==='split')return 'Выберите маршрут на карте'
@@ -426,7 +449,7 @@ export function missionUse(s,api){
    m.cargo={...s.p}
    checkpoint(s,'lift',at(s,0,-1900,'Шина верфи'),'Тяните батарею к шине. Не бросайте её рывком.')
    wing(s,m.goal,api,2);break
-  case 'take':m.cargo={...s.p};checkpoint(s,'lift',at(s,0,-1900,'Шина верфи'),'Трос закреплён.');break
+  case 'take':m.cargo={...m.goal};checkpoint(s,'lift',at(s,0,-1900,'Шина верфи'),'Трос закреплён.');break
   case 'dock':m.cargo=null;choice(s,'fork');break
   case 'cross':
    m.distance=0;m.train={...m.goal,hp:3}
@@ -497,8 +520,8 @@ function spaceStep(s,dt,api){
   case 'lift':{
    const a=m.cargo,u=dist(p,a)
    if(u>108){const k=min(.13,dt*2.2*(u-108)/u);a.x+=(p.x-a.x)*k;a.y+=(p.y-a.y)*k}
-   if(u>270&&p.dash)checkpoint(s,'take',{...a,label:'Батарея'},'Трос оборвался. Подберите груз.')
-   else if(d<146){checkpoint(s,'dock',m.goal,'Закрепите тягач.');m.cargo=null}
+   if(u>270&&p.dash){checkpoint(s,'take',{...a,label:'Батарея'},'Трос оборвался. Подберите груз.');m.cargo=null}
+   else if(dist(a,m.goal)<146){checkpoint(s,'dock',m.goal,'Закрепите груз на верфи.');m.cargo=null}
    break
   }
   case 'convoy':convoy(s,dt,api);break

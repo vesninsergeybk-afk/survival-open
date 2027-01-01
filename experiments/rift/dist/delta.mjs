@@ -82,6 +82,9 @@ export function snapshot(s){
 export function restore(data){
  const s=JSON.parse(data)
  if(s.rev!==5||!s.p||!s.mods||!Array.isArray(s.ships))throw Error('save')
+ // Before the tether fix, a detached battery was also saved as still towed.
+ // The pickup in goal is authoritative; keep it and clear only the stale tether.
+ if(s.mission?.orbit&&s.mission.phase==='take'&&s.mission.cargo)s.mission.cargo=null
  if(!s.felled&&s.scars?.length){
   s.felled={}
   for(const a of s.scars)topple(s,a)
