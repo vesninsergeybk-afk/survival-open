@@ -1,3 +1,4 @@
+import {cutList,breakFace,rockfall,route as findPath} from './fault.mjs'
 import {salvo} from './salvo.mjs'
 // The campaign stores the voyage and its return point in a single snapshot.
 export const RECEIPT='colossus.nav-core.v1',CY=-17000;
@@ -24,7 +25,8 @@ const intake=pos(0,2620,'Ущелье'),gap=pos(-138,791,'Разлом обши�
 const cache=pos(-787,832,'Летописец'),switchBox=pos(742,1680,'Шина защиты')
 export const beacons=[pos(-244,-185,'Западный узел'),pos(407,-638,'Восточный узел'),ARRAY]
 const closed=hull,open=Object.freeze(hull.filter(x=>x.id!=='panel'));
-export const sections=s=>s?.colossus?.visitId?[...hull.filter(x=>x.id!=='aft'&&(!s.colossus.sealOpen||x.id!=='panel')),...outer.filter(b=>!s.colossus.broken?.includes(b.id))]:s?.colossus?.sealOpen===true?open:closed;
+export const sections=s=>s?.colossus?.visitId?cutList(s.colossus,hull,outer):s?.colossus?.sealOpen===true?open:closed
+export const capsuleRoute=(s,start=ENTRY)=>findPath(sections(s),start,intake,hit)
 const before=(s)=>s?.mission?.chapter==='colossus-v1'&&s?.colossus?.v===1&&phases.includes(s.colossus.stage);
 export const active=before;
 export const trialAllowed=s=>active(s)&&['trial','extract'].includes(s.colossus.stage);
@@ -72,6 +74,8 @@ export function validate(s){
  if(typeof s.high!=='boolean'||!Number.isFinite(lift)||lift<0||lift>1||
     !Number.isFinite(stand)||stand<0||stand>1)return false;
  const height=43+91*lift-26*stand;
+ if(c?.visitId&&(!Array.isArray(c.broken)||c.cuts&&(!Array.isArray(c.cuts)||c.cuts.length>42||c.cuts.some(q=>!q||!['basalt','dyke','pier'].includes(q.id)||![q.at,q.x,q.y,q.t].every(Number.isFinite)||q.span!==137))))return false
+ if(c?.debris&&(!Array.isArray(c.debris)||c.debris.length>72||c.debris.some(a=>!a||![a.x,a.y,a.z,a.vx,a.vy,a.vz,a.r,a.spin,a.roll].every(Number.isFinite))))return false
  if(!p||![p.x,p.y,p.z,p.vx,p.vy,p.r].every(Number.isFinite)||p.r!==R||Math.abs(p.z-height)>1e-6||
     Math.abs(p.x)>(c?.visitId&&p.y>CY+652?887:557)-R||p.y<CY-852+R||p.y>CY+(c?.visitId?2922:652)-R||
     sections(s).some(b=>height-R<b.h&&Math.abs(p.x-b.x)<b.w/2+R-.01&&Math.abs(p.y-b.y)<b.d/2+R-.01))return false;
@@ -95,8 +99,9 @@ export function affordance(s){
  if(c.visitId){
   if(!c.cache&&near(s.p,cache,109))return {key:'mission',label:'Прочесть',o:cache,action:'cache'}
   if(!c.bypass&&near(s.p,switchBox,115))return {key:'mission',label:'Обесточить',o:switchBox,action:'bypass'}
+  if(c.ark?.down&&near(s.p,c.ark,145))return {key:'mission',label:'Починить',o:c.ark,action:'patch'}
   for(const a of sections(s))if(['basalt','dyke','pier'].includes(a.id)&&Math.hypot(Math.max(0,Math.abs(s.p.x-a.x)-a.w/2),Math.max(0,Math.abs(s.p.y-a.y)-a.d/2))<109)
-   return {key:'mission',label:'Срезать склон',o:{x:s.p.x,y:s.p.y,z:43},action:a.id}
+   return {key:'mission',label:'Срезать склон',o:{x:s.p.x,y:s.p.y,z:43},action:a.id,face:a}
  }
  if(!c.sealOpen&&near(s.p,PANEL,145)&&['approach','archive','trial','extract'].includes(c.stage))
   return {key:'mission',label:s.high||s.lift>=.18?'Снизиться к шву':'Разобрать шов',o:PANEL,action:'breach'};
@@ -117,11 +122,16 @@ export function use(s,api){
   s.notice=a.action==='cache'?'Архив сохранён · ещё 2 очка по возвращении':'Излучатели и защита стражей отключены'
   s.until=s.t+4
  }else if(['basalt','dyke','pier'].includes(a.action)){
-  c.broken.push(a.action);c.slide={x:s.p.x,y:s.p.y,t:s.t,id:a.action}
-  s.events.push({type:'gate',x:s.p.x,y:s.p.y,z:43,count:10,col:'#fba862'})
- }else if(a.action==='breach'){c.sealOpen=true;s.events.push({type:'gate',x:PANEL.x,y:PANEL.y,z:43,count:5,col:'#70d5de'});}
+  breakFace(s,a.face)
+  if(c.ark&&!c.ark.arrived){
+   const path=capsuleRoute(s,c.ark)
+   if(path){c.ark.path=path;c.ark.i=0}
+  }
+  s.events.push({type:'gate',x:s.p.x,y:s.p.y,z:43,count:10,col:'#fba862',audioKey:'rock-cut'})
+ }else if(a.action==='breach'){c.sealOpen=true;s.events.push({type:'gate',x:PANEL.x,y:PANEL.y,z:43,count:5,col:'#70d5de',audioKey:'seam'});}
  else if(a.action==='wake'){
   c.stage='trial'
+  s.events?.push({type:'sound',audioOnly:true,audioKey:'wake',x:CORE.x,y:CORE.y,z:43})
   if(c.visitId){
    c.index=0;s.tacticalLab={version:1,reserve:8}
    s.brief={title:'Память Колосса',body:'Ива узнала в сигнале ваш собственный голос, на несколько секунд опережающий речь. Подлетите к западному узлу. Нажмите «Тактика» или Z, выберите узел, добавьте «Импульс» и исполните план. Следующий узел подскажет другую команду.'}
@@ -129,11 +139,9 @@ export function use(s,api){
  }
  else if(a.action==='patch'){c.ark.hp=66;c.ark.down=false;c.ark.grace=s.t+5}
  else if(a.action==='escort'){
-  const west=c.broken.includes('dyke')?0:-470
-  const path=[[0,817],[west,1040],[west,1907]]
-  if(!c.broken.includes('basalt'))path.push([530,1912],[530,2340])
-  path.push([0,2620])
-  c.ark={...ENTRY,hp:100,down:false,i:0,label:'Капсула',path:path.map(([x,y])=>pos(x,y,'Путь ядра'))}
+  const path=capsuleRoute(s)
+  if(!path)return false
+  c.ark={...ENTRY,hp:100,down:false,i:0,label:'Капсула',path}
   s.brief={title:'Второй голос',body:'Ядро нужно доставить к выходу. Капсула следует за вашим маяком в пределах 315 м. Уничтожайте стражей, глушите их или преградите разряду путь своим кораблём. Если капсула остановится, снизитесь для ремонта.'}
   for(const [x,y] of [[-194,964],[368,1130],[-270,1775],[445,2297],[-181,2520]]){
    const hp=x>0?147:105
@@ -147,7 +155,9 @@ export function use(s,api){
 export function planExecuted(s,event){
  if(!active(s)||s.colossus.stage!=='trial'||s.colossus.visitId&&s.colossus.index!==2||!near(s.p,ARRAY,142)||
  event?.type!=='plan.executed'||event.source!=='player'||event.applied!==true||event.target!=='colossus.resonator')return false;
- s.colossus.planSeen=true;s.colossus.stage='extract';mark(s);return true
+ s.colossus.planSeen=true;s.colossus.stage='extract'
+ s.events?.push({type:'sound',audioOnly:true,audioKey:'resonator',x:ARRAY.x,y:ARRAY.y,z:43})
+ mark(s);return true
 }
 // Continuous segment vs Minkowski-expanded rectangle. Tangential motion survives contact.
 function hit(x,y,dx,dy,b,r){
@@ -250,6 +260,7 @@ export function patrolDeck(s,dt,api){
  const c=s.colossus,p=s.p,t=s.t
  if(!c.visitId||c.stage==='complete')return
  s.mission.goal={...goal(s)}
+ rockfall(s,dt,sections(s),api)
  if(!c.deployed){
   c.deployed=true
   for(const [x,y,role] of [[612,2310,1],[-522,1650,2],[389,825,1],[-305,283,3],[245,-283,2],[-245,-634,3]]){
@@ -278,6 +289,7 @@ export function patrolDeck(s,dt,api){
   if(a.paint){
    const q=a.paint
    if(t>=q.until){
+    if(occluded(s,a,q)){a.paint=null;a.fire=t+1;continue}
     api.fx(s,'nova',q,'#ff815e',9)
     if(near(p,q,q.r)&&Math.abs(p.z-q.z)<58){
      api.hurt(s,15,{cause:'ancient'})

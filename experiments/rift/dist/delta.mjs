@@ -1,3 +1,11 @@
+import {sortie,fighter,vector,breakTurn,settle as levelOut,formations,armSpecial,releaseSpecial,inPulse,disrupt} from './squadrons.mjs'
+import {has as pro,masteryHit,masteryKill,area,zoneStep} from './advanced.mjs'
+import {ground as relief,visible} from './strata.mjs'
+import {hasPerk as perk} from './mastery.mjs'
+import {bases,posts,raid,hint,returnFlight} from './outposts.mjs'
+import {impulse,weathering} from './geology.mjs'
+import {track,approachWreck,connectWreck,synapse,fieldStep,gateDamage,landGoal,directive} from './landfall.mjs'
+import {linkHit,linked,trail as releaseTrail} from './doctrine.mjs'
 import {inPit,fracture,shelf} from './bedrock.mjs'
 import {occluded,active as colActive,belongs as colBelongs,validate as colValid,sweep as colSweep,crossed as colCross} from './colossus.mjs'
 import {missionAction,missionTarget,missionTask,missionUse,failLaunch,enterOrbit,choose,advanceMission,strikePart,restoreOrbitLock} from './expedition.mjs'
@@ -5,7 +13,7 @@ import {isLab,executeTactical,wingStep} from './nanotactics.mjs'
 import {cost,points,initProgress,practice,earn,recover,kitHit,trained} from './progress.mjs'
 import {approach as attackRun,lead,burst,fireBursts,evadeFlock} from './flight-ai.mjs'
 import {bodies} from './motion.mjs'
-import {localTrees,thicken,weatherStep,fall as fellTree,sweep} from './biosphere.mjs'
+import {appendTree,localTrees,thicken,weatherStep,fall as fellTree,sweep} from './biosphere.mjs'
 import {corrosion,designate,firefront} from './pilot.mjs'
 import {salvo,comet,fireRack,purge,advance,reverseOne,pulseInput,spareReturn} from './salvo.mjs'
 import {bomb,fall,iva as ivaPoint,branches,need,addWings,anchor,nano,approach,busy,scene,meet,sideTarget,sideGoal,wings,sequence} from './wings.mjs'
@@ -13,6 +21,7 @@ import {peaks,shore} from './atlas.mjs'
 import {microRadioPublish as send,microRadioAdvance as receive} from './network.mjs'
 import {randomFor} from './flight.mjs'
 import {advanceFire,spill,flashover} from './wildland.mjs'
+import {watershed,plunge} from './watershed.mjs'
 import {disturb,ripple} from './water.mjs'
 const {cos,sin,PI,hypot,min,max,abs,atan2}=Math
 const TAU=2*PI,clamp=(x,l=0,h=1)=>max(l,min(h,x))
@@ -38,6 +47,7 @@ export const paths=[
 export {cost,points}
 export function equip(s,rack){
  if(!s.armed||s.hive.left||s.hive.stand||s.salvos.some(b=>!b.enemy))return false
+ if(rack)s.counterShot=null
  s.rack=!!rack;s.weapon=rack?'missile':'rail';checkpoint(s);return true
 }
 export function canBuy(s,i,k){
@@ -84,6 +94,7 @@ export function snapshot(s){
 }
 export function restore(data){
  const s=JSON.parse(data)
+ if(s.wx===4100&&!s.mission&&s.wy===3400){s.wx=4540;s.wy=4480}
  if(colBelongs(s)&&!colValid(s))throw Error('colossus save')
  if(s.rev!==5||!s.p||!s.mods||!Array.isArray(s.ships))throw Error('save')
  // Before the tether fix, a detached battery was also saved as still towed.
@@ -125,7 +136,7 @@ export function unit(s,type,x,y,extra={}){
 const armour=()=>({heavy:true,max:164,hp:164,r:33})
 export function create(seed=731){
  const p={x:0,y:3000,vx:0,vy:0,r:16,dir:-2.3,z:43,hp:38,shield:0,inv:2,dash:0,charge:100}
- const s={rev:5,ballistics91:true,delta:true,seed,t:0,mode:'play',p,maxHp:100,maxShield:30,land:true,wx:4100,wy:3400,kit:-1,net:{},events:[],ships:[],serial:0,
+ const s={rev:5,ballistics91:true,delta:true,seed,t:0,mode:'play',p,maxHp:100,maxShield:30,land:true,wx:4540,wy:4480,kit:-1,net:{},events:[],ships:[],serial:0,
  waves:[],nextWake:0,scars:[],falls:[],pods:[],friends:[],rocks:[],blocks:[],shots:[],links:[],trails:[],trees:[],drops:[],flocks:[],rain:0,high:false,lift:0,
  fixed:false,armed:false,ore:0,kills:0,way:0,carrying:-1,delivered:[false,false,false],cells:zones.map((o,i)=>({...o,i,free:false})),found:[],mods:paths.map(()=>[]),weapon:'rail',
  saveId:0,radioAt:0,transmit:0,lastHit:-20,nextFire:0,nextAuto:0,nextWave:0,nextCut:0,nextSmoke:0,dashAt:0,pulseAt:0,towerAt:0,routeTime:0,entry:0,cut:0,grip:0,spent:false,
@@ -248,23 +259,30 @@ export function breach(){
  s.patrol=0
  return s
 }
-export function rockAt(x,y,z,broken=false){
- return peaks.find(([u,v,r,h],j)=>(j||!broken)&&h>z+7&&(x-u)**2+(y-v)**2<(.88*r+12)**2)
+export function rockAt(x,y,z,broken=false,world){
+ for(let j=broken?1:0;j<peaks.length;j++){
+  const p=peaks[j],dx=x-p[0],dy=y-p[1],r=p[2]
+  if(p[3]<=z+7||Math.abs(dx)>r*1.35||Math.abs(dy)>r*1.35)continue
+  const a=world?.terrain?.[j]
+  if(a?relief(j,a,dx/r,dy/r,world.t)>z+7:dx*dx+dy*dy<(.88*r+12)**2)return p
+ }
 }
-function constrain(o,broken){
- const b=rockAt(o.x,o.y,o.z,broken)
+function constrain(s,o,broken){
+ const b=rockAt(o.x,o.y,o.z,broken,s)
  if(!b)return
  const [x,y,r]=b,d=atan2(o.y-y,o.x-x)
- o.x=x+cos(d)*(.88*r+13);o.y=y+sin(d)*(.88*r+13)
-}
-function visible(a,b){
- const dx=b.x-a.x,dy=b.y-a.y
- for(const [x,y,r,h] of peaks){
-  if(h<=min(a.z,b.z)||x<min(a.x,b.x)-r||x>max(a.x,b.x)+r||y<min(a.y,b.y)-r||y>max(a.y,b.y)+r)continue
-  const k=clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1))
-  if(h>a.z+(b.z-a.z)*k&&(a.x+dx*k-x)**2+(a.y+dy*k-y)**2<(.74*r)**2)return false
+ const j=peaks.indexOf(b),cut=s.terrain?.[j]
+ if(cut){
+  // Find nearest free point rather than teleporting through the ridge.
+  for(let n=2;n<r*2;n+=4)for(let k=0;k<12;k++){
+   const u=d+k*Math.PI/6,dx=cos(u),dy=sin(u),X=o.x+dx*n,Y=o.y+dy*n
+   if(relief(j,cut,(X-x)/r,(Y-y)/r,s.t)>o.z+7)continue
+   o.x=X;o.y=Y
+   if(Number.isFinite(o.vx+o.vy)){const f=min(0,o.vx*dx+o.vy*dy);o.vx-=f*dx;o.vy-=f*dy}
+   return
+  }
  }
- return true
+ o.x=x+cos(d)*(.88*r+13);o.y=y+sin(d)*(.88*r+13)
 }
 export function count(s){return s.delivered.filter(Boolean).length}
 export function atRiver(s){
@@ -273,6 +291,12 @@ export function atRiver(s){
 }
 export function target(s){
  if(s.mission)return missionTarget(s)
+ if(s.dispatch==='enroute'){
+  const c=s.ships.find(a=>a.courier&&a.hp>0)
+  if(c)return {...c,label:'Связной'}
+ }
+ if(raid(s))return raid(s).face
+ if(track(s))return landGoal(s)
  if(atRiver(s)){
   const a=near(s.p,s.ships.filter(a=>a.river&&a.hp>0))
   if(a)return {...a,label:a.heavy?'Шагоход':a.type==='gun'?'Батарея':'Дозор'}
@@ -291,6 +315,12 @@ export function target(s){
 }
 export function task(s,touch=true){
  if(s.mission)return missionTask(s)
+ if(s.dispatch==='enroute'){
+  const c=s.ships.find(a=>a.courier)
+  return c?.jammed>s.t?'Связь прервана · добейте связного':'Перехватите связного · '+(c?Math.round(dist(c,bases[6])):0)+' м до Батареи'
+ }
+ if(raid(s))return hint(s,raid(s))
+ if(track(s))return directive(s)
  if(s.fireDemo&&s.t<17&&atRiver(s))return s.t<5.5?'Следите за левым берегом':s.t<8?'Второй корабль падает в реку':s.scars.some(a=>a.burn)?'Держитесь выше огня':'Приготовьтесь к атаке дозора'
  if(atRiver(s))return 'Очистите переправу · '+s.crossing.kills+'/4'
  if(s.entryScene)return s.rescued?'Связь установлена · Дозор 07':s.entryScene<6.4?'Пожиратель схватил разведчика':'Сигнал потерян'
@@ -318,16 +348,24 @@ export function context(s){
  const p=s.p,d=o=>dist(p,o)
  if(s.ending||s.mode!=='play'||busy(s.hive)||scene(s.hive)||nano(s.hive))return null
  if(s.mission&&s.mission.phase!=='return')return missionAction(s)
+ if(track(s)&&dist(s.p,synapse)<166&&(!s.relic?.stage||!s.ships.some(a=>a.bastion&&a.hp>0)))return {key:'wreck',label:s.relic?.stage?'Взять ядро':'Связь',o:synapse}
  if(!s.grip&&!s.mission&&approach(s))return {key:'iva',o:ivaPoint,label:'Слушать'}
  if(s.beast&&d(s.beast)<(has(s,1)?254:174)&&(!s.high||s.grip))return {key:'cut',label:s.grip?'Освободиться':'Щупальце',o:s.beast}
  if(d(dock)<148&&(!s.fixed||s.p.hp<s.maxHp&&s.t>=s.served))return {key:'dock',o:dock,label:s.fixed?'Ремонт':'Запуск'}
  if(s.fixed){
   if(!s.armed&&d(cache)<115)return {key:'cache',o:cache,label:'Забрать'}
-  if(d(pad)<165&&(s.carrying>=0||count(s)===3))return {key:'pad',o:pad,label:s.carrying>=0?'Вставить':'Взлёт'}
+  if(d(pad)<165&&(s.carrying>=0||count(s)===3&&(s.quarryDone||s.hive.won&&s.tactical?.unlocked)))return {key:'pad',o:pad,label:s.carrying>=0?'Вставить':'Взлёт'}
   if(s.armed){
    if(s.carrying<0)for(const o of s.cells)if(o.free&&!s.delivered[o.i]&&d(o)<144)return {key:'cell',o,label:'Взять'}
    if(!s.scan&&!s.cells[2].free&&d(zones[2])<158)return {key:'scan',o:zones[2],label:'Взлом'}
    for(const [i,o] of ruins.entries())if(!s.found.includes(i)&&d(o)<124)return {key:'find',i,o,label:'Искать'}
+  }
+  if(!s.mission&&!s.high){
+   const face=peaks.findIndex(([x,y,r],j)=>j>0&&!s.terrain?.[j]?.gone&&hypot(p.x-x,p.y-y)<r+(has(s,1)?86:49))
+   if(face>0){
+    const [x,y,r]=peaks[face],d=atan2(p.y-y,p.x-x)
+    return {key:'quarryCut',label:'Резать скалу',o:{face,x:x+.7*r*cos(d),y:y+.7*r*sin(d),z:18}}
+   }
   }
   const r=near(p,s.rocks,has(s,1)?254:163)
   if(r)return {key:'mine',o:r,label:'Добыча'}
@@ -338,8 +376,33 @@ function repair(s,n){s.p.hp=min(s.maxHp,s.p.hp+n)}
 function reward(s,n){s.ore+=n;s.gain={t:s.t,n};fx(s,'collect',s.p,gold)}
 function use(s,a){
  const {key,o,i}=a
- fx(s,'gate',o)
+ // The generic gate wave remains visual. These Colossus actions own a
+ // separate sound that is emitted only after the actual operation succeeds.
+ const ownCue=key==='mission'&&colActive(s)&&['basalt','dyke','pier','breach','wake'].includes(a.action)
+ fx(s,'gate',o,cyan,6,ownCue?{audioKey:'silent'}:{})
  switch(key){
+  case 'quarryCut':{
+   const face=peaks[o.face],was=s.terrain?.[o.face]?.gone
+   impulse(s,o,104,perk(s,'fault')?1.6:1);s.latch=!s.terrain?.[o.face]?.gone
+   if(linked(s,'quench')&&s.terrain?.[o.face]){
+    s.terrain[o.face].fuse=s.t+12
+    say(s,'Подрыв · 12 с на осадный выстрел',1.5)
+   }
+   if(pro(s,1)){
+    for(const a of s.ships)if(!a.port&&!a.insulated&&a.z<54&&dist(a,o)<face[2]+173){a.lock=null;a.fire=max(a.fire,s.t+1.6)}
+    fx(s,'pulse',o,gold,5)
+   }
+   if(!was&&face&&s.terrain?.[o.face]?.gone){
+    if(pro(s,1,2))capacitor(s)
+    if(pro(s,1,3))area(s,{x:face[0],y:face[1],z:5},face[2]+35,'repair',18,wingAPI)
+    if(perk(s,'scavenge'))reward(s,3)
+    if(perk(s,'mineral'))for(const v of s.ships.slice()){
+     if(v.z<75&&hypot(v.x-face[0],v.y-face[1])<face[2]+132)damage(s,v,65,'rock',o)
+    }
+   }
+   return
+  }
+  case 'wreck':connectWreck(s,wingAPI);return
   case 'mission':missionUse(s,wingAPI);return
   case 'mount':equip(s,!s.rack);return
   case 'iva':meet(s);return
@@ -354,9 +417,11 @@ function use(s,a){
    s.carrying=o.i;s.way=o.i;reward(s,1);repair(s,15);s.p.shield=min(s.maxShield,s.p.shield+12);s.p.inv=max(s.p.inv,1.3);s.nextWave=s.t+2;s.ambush=true
    say(s,'Груз закреплён. Скорость снижена. Возвращайтесь к столу.');break
   case 'pad':
+   if(s.carrying<0&&!s.quarryDone&&!s.hive.won){s.hive.found=true;s.hive.marked=true;s.hive.manualRoute=false;say(s,'Пуск заблокирован · идите на сигнал Ивы');return}
+   if(s.carrying<0&&!s.quarryDone&&!s.tactical?.unlocked){approachWreck(s);return}
    if(s.carrying<0){if(!s.quarryDone){failLaunch(s,wingAPI);return} s.mission=null;s.strike=null;s.orbital=null;s.ending=.001;purge(s);s.shots=[];s.beast=null;s.p.x=pad.x;s.p.y=pad.y;s.p.vx=s.p.vy=0;fx(s,'lift',pad);return}
    s.newPower=s.carrying;s.delivered[s.carrying]=true;s.carrying=-1;s.ambush=false;repair(s,27);s.p.shield=s.maxShield;earn(s,2,'Доставка');s.siegeUnlocked=true
-   reward(s,2);selectNext(s);say(s,count(s)<3?powers[s.newPower]:'Стол заряжен. Можно взлетать или продолжить разведку.',6)
+   reward(s,2);selectNext(s);say(s,count(s)<3?powers[s.newPower]:!s.hive.won?'Стол заряжен. Ива зовёт на восток.':!s.tactical?.unlocked?'Ива нашла источник сигнала на западном берегу.':'Стол заряжен. Можно взлетать.',6)
    if(count(s)===2&&!s.seen){s.entryScene=.001;purge(s);s.strike=null;s.shots=[]}
    break
   case 'scan':
@@ -370,11 +435,32 @@ function use(s,a){
  }
  checkpoint(s)
 }
+function capacitor(s){
+ s.pulseAt=s.t
+ if(s.tacticalLab)s.tacticalLab.reserve=min(8,s.tacticalLab.reserve+2)
+ fx(s,'shield',s.p,cyan,6)
+}
 function hurt(s,n,src){
  const p=s.p
  if(p.inv>0||p.dash>0||s.ending||s.entryScene)return
  if(p.shield>0)fx(s,'deflect',p,cyan,0,{angle:src?.vx!=null?atan2(-src.vy,-src.vx):p.dir,broken:p.shield<=n})
  const shield=min(p.shield,n);p.shield-=shield;p.hp-=n-shield;p.inv=src?.kind ? .085 : .19;s.lastHit=s.t
+ if(s.fixed&&shield>0&&p.shield<=0&&pro(s,3)&&!(s.shuntBreak>s.t)){
+  s.shuntBreak=s.t+9;fx(s,'pulse',p,cyan,4)
+  for(const a of s.ships)if(!a.heavy&&!a.insulated&&a.hp>0&&['scout','flank','guard','bird','interceptor'].includes(a.type)&&dist(p,a)<175)a.stun=max(a.stun||0,s.t+1)
+ }
+ if(s.fixed&&n>shield&&p.hp>0){
+  const fault=p.hp/s.maxHp<.21?2:p.hp/s.maxHp<.39?1:0
+  if(fault>(s.hullFault||0)){
+   if(!s.hullFault){
+    const vx=src?.vx??p.x-(src?.x??p.x),vy=src?.vy??p.y-(src?.y??p.y)
+    s.weakEngine=sin(p.dir)*vx-cos(p.dir)*vy<0?-1:1
+   }
+   s.hullFault=fault
+   say(s,pro(s,3,2)?'Дублёр включён · Тяга снижена':fault===2?'Орудия перегреты · Уйдите из боя и откройте ангар':(s.weakEngine<0?'Левый':'Правый')+' двигатель повреждён · Корабль уводит в сторону',2.8)
+   fx(s,'spark',p,gold,12)
+  }
+ }
  const recent=s.hitLog?.at>s.t-.32?s.hitLog:null
  s.hitLog={n:Math.round(n)+(recent?.n||0),shield:Math.round(shield)+(recent?.shield||0),at:s.t,kind:src?.kind||src?.cause||'hit'}
  fx(s,'hurt',p,red,4)
@@ -398,19 +484,50 @@ export function woodland(s){
  return maps.get(s)
 }
 function forest(blocks){
+ // Preserve indices of all trees in v11 saves before seeding the new coastline.
+ const original=peaks.slice(0,76)
+ const obstructed=(x,y)=>original.some(([a,b,r])=>(a-x)**2+(b-y)**2<(.88*r+12)**2)
  const rng=randomFor(389),forest=[]
  for(let j=0;j<485;j++){
   const cx=rng()*8500-4250,cy=rng()*5980-2300
   for(let i=0;i<13;i++){
    let x=cx+330*(rng()-.5),y=cy+340*(rng()-.5)
-   if(shore(x,y)<10||rockAt(x,y,0)||[dock,cache,pad,...zones,...ruins].some(o=>hypot(x-o.x,y-o.y)<170))continue
+   if(shore(x,y,true)<10||obstructed(x,y)||[dock,cache,pad,...zones,...ruins].some(o=>hypot(x-o.x,y-o.y)<170))continue
    forest.push({x,y,r:15+rng()*23,a:rng()*6})
   }
  }
  const old=forest.filter(a=>!blocks.some(b=>hypot(a.x-b.x,a.y-b.y)<b.r+16))
  const clear=[dock,cache,pad,...zones,...ruins,ivaPoint,{x:0,y:3000}]
- return thicken(old,randomFor(7133),(x,y)=>shore(x,y)>12&&!rockAt(x,y,0)&&
+ thicken(old,randomFor(7133),(x,y)=>shore(x,y,true)>12&&!obstructed(x,y)&&
   !clear.some(a=>(a.x-x)**2+(a.y-y)**2<154**2)&&!blocks.some(a=>(a.x-x)**2+(a.y-y)**2<(a.r+18)**2))
+ // New stands are appended, leaving saved indices in the original forest intact.
+ const south=randomFor(91827)
+ for(const x0 of [-3400,-900,2220]){
+  for(let i=0;i<34;i++){
+   const cx=x0+south()*1430-715,cy=3620+south()*628
+   for(let j=0;j<21;j++){
+    const x=cx+south()*254-127,y=cy+south()*153-77
+    if(y<3645||shore(x,y)<23||rockAt(x,y,0)||bases.some(b=>hypot(x-b.x,y-b.y)<169))continue
+    let close=false
+    localTrees(old,x,y,32,a=>{if(hypot(a.x-x,a.y-y)<28)close=true})
+    if(!close)appendTree(old,{x,y,r:15+south()*23,a:south()*6.28})
+   }
+  }
+ }
+ const trees=randomFor(9021)
+ for(const b of bases.slice(4)){
+  for(let i=0;i<72;i++){
+   const x0=b.face.x+trees()*1750-875,y0=b.face.y+trees()*1900-950
+   for(let j=0;j<20;j++){
+    const x=x0+trees()*240-120,y=y0+trees()*180-90
+    if(shore(x,y)<13||rockAt(x,y,0)||hypot(b.x-x,b.y-y)<185)continue
+    let close=false
+    localTrees(old,x,y,40,a=>{if(hypot(a.x-x,a.y-y)<27)close=true})
+    if(!close)appendTree(old,{x,y,r:15+trees()*31,a:trees()*6.28})
+   }
+  }
+ }
+ return old
 }
 
 function groundHit(s,o,r,burn,wreck=false){
@@ -468,6 +585,7 @@ function settle(s,dt){
  s.wrecks=[]
  const splash=(o,big)=>{
   spill(s,o,big)
+  plunge(s,o.x,o.y,big?35:23,o.vx||0,o.vy||0,116)
   disturb(s,o.x,o.y,big?4.6:3.5,'wreck')
   fx(s,'spark',{...o,z:1},cyan,7)
   fx(s,'ripple',{...o,z:1},cyan,0,{wetImpact:true})
@@ -513,6 +631,7 @@ function settle(s,dt){
  })
 }
 function blast(s,o,big=false){
+ if(big||o.type||o.beam)impulse(s,o,big?156:65,big?1.8:1)
  if((o.z??0)<75&&shore(o.x,o.y)<=0){
   if(o.type&&o.type!=='bird'&&o.z<=35)spill(s,o,big)
   flashover(s,o,big?128:58)
@@ -563,9 +682,23 @@ function impact(s,a,n,by,source,blocked=false){
 const tetherReady=s=>!(s.tether>s.t)&&s.nextComet>s.t
 export function damage(s,a,n,by='auto',source=s.p){
  if(!a||a.hp<=0||a.roost)return
+ if(gateDamage(s,a,by,wingAPI))return
  if(a.ancient){
   if(a.barrier>s.t&&!(a.jammed>s.t)&&by!=='comet'&&by!=='cut'){impact(s,a,n,by,source,true);return}
   if(by==='comet')a.barrier=0
+ }
+ if(by==='rocket'&&a.escortShield>s.t&&!(a.jammed>s.t)){
+  const guard=s.ships.find(q=>q.id===a.warden&&q.hp>0&&!(q.jammed>s.t||q.stun>s.t))
+  if(guard){
+   n*=.5
+   if(!(s.guardHint>s.t)){say(s,'Заслон ослабляет ракеты. Подавите стража или башню.',2.2);s.guardHint=s.t+5}
+   fx(s,'deflect',a,cyan,0,{angle:dir(a,source)})
+  }
+ }
+ if(by==='rocket'&&a.screened>s.t&&!(a.jammed>s.t)&&a.fort===3){
+  n*=.29
+  if(!(s.screenHint>s.t)){say(s,'Связь с перехватчиком · Сбейте его или примените импульс',2);s.screenHint=s.t+6}
+  fx(s,'deflect',a,cyan,0,{angle:dir(a,source)})
  }
  if(by==='comet'&&s.tactical?.upgrades?.includes('pin'))a.jammed=s.t+4
  if(by==='comet'&&s.tactical?.upgrades?.includes('pierce'))a.markedRail=s.t+5
@@ -583,6 +716,20 @@ export function damage(s,a,n,by='auto',source=s.p){
   n=Math.ceil(n*.46)
   s.plateAt=s.t
  }
+ if(by==='rail'&&perk(s,'tag'))a.tracer=s.t+5
+ if(by==='comet'&&a.tracer>s.t&&perk(s,'tag')){
+  a.tracer=0;a.cracked=true;a.stun=max(a.stun,s.t+2);fx(s,'spark',a,gold,9)
+ }
+ if(by==='comet'&&perk(s,'prime'))a.primedAt=s.t+5
+ if(by==='rail'&&a.primedAt>s.t&&perk(s,'prime')){
+  a.primedAt=0;fx(s,'nova',a,cyan,14)
+  for(const q of s.ships.slice())if(q!==a&&dist(a,q)<175&&visible(s,a,q))damage(s,q,38,'arc',a)
+ }
+ if(by==='rocket'&&!a.insulated&&perk(s,'sabotage')){
+  if(a.sabotage>s.t&&(source.id==null||source.id!==a.rocketKey))a.jammed=max(a.jammed||0,s.t+2.5)
+  a.sabotage=s.t+1;a.rocketKey=source.id
+ }
+ if(['rail','nano','rocket','comet'].includes(by))linkHit(s,a,by,wingAPI)
  if(by==='comet'&&has(s,0,2)){a.stun=s.t+2.6;a.frozen=a.stun}
  if(by==='rocket'&&a.frozen>s.t&&has(s,7,2)){
   a.frozen=0;a.stun=s.t
@@ -599,10 +746,24 @@ export function damage(s,a,n,by='auto',source=s.p){
  }
  if(snare){a.stun=max(a.stun,s.t+1.4);a.harpoonAt=s.t+3}
  if(by==='rail'&&has(s,4,2)&&s.shuntAt!==s.t&&!(s.suppressed>s.t)){s.shuntAt=s.t;s.p.shield=min(s.maxShield,s.p.shield+4)}
+ masteryHit(s,a,by,source,wingAPI)
  kitHit(s,by)
  impact(s,a,n,by,source)
  a.hp-=n;a.flash=s.t+.063
  if(a.hp>0)return
+ masteryKill(s,a,by,wingAPI)
+ if(by==='rail'&&perk(s,'breacher')){
+  const q=near(a,s.ships.filter(b=>b.hp>0&&!b.roost&&!b.caught&&visible(s,a,b)),260)
+  if(q){q.tracer=s.t+5;ray(s,a,q,cyan);damage(s,q,31,'arc',a)}
+ }
+ if(by==='rocket'&&(a.jammed>s.t||a.stun>s.t)){
+  if(perk(s,'salvage')&&s.earlyRack!==s.nextRack)s.earlyRack=s.nextRack=max(s.t,s.nextRack-2.4)
+  if(perk(s,'wave')){
+   fx(s,'pulse',a,cyan,5)
+   for(const q of s.ships)if(!q.heavy&&!q.insulated&&['flank','guard','interceptor','scout'].includes(q.type)&&dist(q,a)<242)q.stun=max(q.stun,s.t+2)
+  }
+ }
+ if(a.guardian&&s.relic&&by==='nano')s.relic.down=(s.relic.down||0)+1
  if(a.relay){
   say(s,relays(s)?'Один узел подавлен. Второй на другом фланге.':'Щит снят. Выстрелите «Кометой» в реактор.')
   // A second radio report cannot summon another full patrol while the
@@ -653,18 +814,7 @@ function demolish(s,b){
  }
 }
 function beginWave(s,o,n,kind){
- // New craft always enter outside the current projected viewport. The rally
- // point belongs to the alarm, not the current, potentially hidden, player.
- const angle=rand(s)*TAU
- let x,y
- for(let i=0;i<32;i++){
-  const a=angle+i*2.39,d=(i<16?1260:2480)
-  x=o.x+cos(a)*d;y=o.y+sin(a)*d
-  if(abs(x)<3900&&abs(y)<3250&&hypot(x-s.p.x,y-s.p.y)>max(1050,s.viewRange||0)+315)break
- }
- if(hypot(x-s.p.x,y-s.p.y)<=max(1050,s.viewRange||0)+315){x=s.p.x>0?-4500:4500;y=o.y}
- for(let i=0;i<n;i++)unit(s,i===0?'scout':i===1?'jammer':i===2?'interceptor':'flank',x+i*41,y+(i%2)*103,{raid:kind,breacher:kind===7,z:kind===7?43:i===2?134:43,rally:{x:o.x,y:o.y},born:s.t,side:i%2?1:-1})
- radio(s,kind===7?'Кордон · Засекли орудие. Атакуем с малой высоты.':kind===1?'Дозор · Док включился. Проверить след.':'Кордон · Два борта в обход. Встречаем груз.')
+ sortie(s,o,n,kind,bases,unit,radio)
 }
 function steer(a,x,y,v,dt,r=4){
  const dx=x-a.x,dy=y-a.y,k=min(1,dt*r),d=hypot(dx,dy)||1
@@ -719,8 +869,19 @@ function hostiles(s,dt){
  }
  if(dist(s.p,zones[1])>1200)s.flockAt=null
  const birds=s.ships.filter(a=>a.type==='bird')
- net.members=s.ships.filter(a=>!a.port&&!['bird','walker','core'].includes(a.type))
- for(const a of net.members)if(s.jam>t)a.muted=s.jam
+ const courier=s.dispatch==='enroute'&&s.ships.find(a=>a.courier&&a.hp>0&&!a.retired)
+ if(s.dispatch==='enroute'&&(!courier||dist(courier,bases[6])<139)){
+  const win=!courier
+  s.dispatch=win?'isolated':'relayed'
+  if(win){s.ore+=8;earn(s,2,'Перехват');s.raid=6}
+  else {courier.courier=false;courier.garrison=7;courier.homeX=bases[6].x;courier.homeY=bases[6].y;courier.raid=0}
+  say(s,win?'Связной сбит · Верфь не пришлёт помощь. Атакуйте Батарею.':'Пакет доставлен · на помощь Батарее придёт звено.',4)
+  for(const a of s.ships)if(a.convoy14){a.convoy14=false;a.rally={...bases[6]};a.born=t}
+  checkpoint(s)
+ }
+ const wings=formations(s)
+ net.members=s.ships.filter(a=>!(a.launch>t)&&!a.port&&!['bird','walker','core'].includes(a.type))
+ for(const a of net.members)if(s.jam>t||a.jammed>t)a.muted=max(a.muted||0,s.jam||0,a.jammed||0)
  receive(net,t)
  for(const ev of net.radioEvents)if(!ev.shown){
   ev.shown=true
@@ -738,15 +899,29 @@ function hostiles(s,dt){
  }
  s.routeTime+=t<s.convStopped?0:dt
  for(const a of s.ships){
+  if(a.returnDeck){
+   const h=atan2(a.homeY-a.y,a.homeX-a.x)
+   const d=hypot(a.homeY-a.y,a.homeX-a.x)
+   a.dir=h;a.x+=min(d,218*dt)*cos(h);a.y+=min(d,218*dt)*sin(h)
+   a.z+=dt*3*(min(146,16+d*.58)-a.z)
+   if(d<9)a.retired=true
+   continue
+  }
+  if(a.launch>t)continue
+  if(a.shoveUntil>t){a.x+=a.vx*dt;a.y+=a.vy*dt;a.vx*=1-dt*4;a.vy*=1-dt*4;constrain(s,a);continue}
+  if(a.garrison&&a.stun>t){a.lock=null;continue}
+  if(a.garrison&&returnFlight(s,a,dt)){constrain(s,a);continue}
+  if(a.jammed>t&&fighter(a)){a.figure=null;a.evade=0;a.spin=a.tilt=0}
   if(a.stun>t&&a.lock){a.lock=null;a.fire=max(a.fire,a.stun+.24)}
-  if(a.hp<=0||a.ancient||a.port||a.stun>t||a.caught||a.roost)continue
+  if(a.hp<=0||a.guardian||a.bastion||a.ancient||a.port||a.stun>t||a.caught||a.roost)continue
   if(a.recover>t){
-   a.x+=a.vx*dt;a.y+=a.vy*dt;a.vx*=1-dt*4;a.vy*=1-dt*4;constrain(a);continue
+   a.x+=a.vx*dt;a.y+=a.vy*dt;a.vx*=1-dt*4;a.vy*=1-dt*4;constrain(s,a);continue
   }
   const d=dist(a,p),type=a.type,walker=type==='walker',gun=type==='gun',aa=type==='interceptor'&&!a.breacher||gun&&a.aa
   if(a.evade>t){
+   a.figure=null;a.spin=TAU*(1-(a.evade-t)/.58)*(a.breakTurn||1);a.tilt=0
    const u=a.away+(a.breakTurn||0)*min(.98,max(0,t-(a.breakStart??t)-.13)*2.65)
-   steer(a,a.x+310*cos(u),a.y+310*sin(u),318,dt,10);constrain(a);a.lock=null;continue
+   steer(a,a.x+310*cos(u),a.y+310*sin(u),318,dt,10);constrain(s,a);a.lock=null;continue
   }
   if(type==='core')continue
   if(type==='bird'&&(a.sacrifice||a.scatterUntil>t)){
@@ -756,16 +931,16 @@ function hostiles(s,dt){
   if(type==='carrier'){
    if(t>=s.convStopped)steer(a,470-880*cos(s.routeTime*.19),-2610+335*sin(s.routeTime*.19),178,dt)
    else a.vx=a.vy=0
-   if(d<625&&a.fire<t&&visible(a,p)&&s.fixed&&!nano(s.hive)){
+   if(d<625&&a.fire<t&&visible(s,a,p)&&s.fixed&&!nano(s.hive)){
     if(!a.lock)a.lock={...lead(a,p,.65),end:t+.65}
     else if(t>=a.lock.end){burst(s,a,a.lock,fx);a.lock=null}
    }else a.lock=null
    continue
   }
-  if(!a.raid&&!a.escort&&d>1110)continue
+  if(!a.raid&&!a.escort&&d>1110&&!(a.microIntel?.at>t-8)&&!a.figure)continue
   const high=p.z>95
   const heavy=walker&&a.heavy&&s.fixed
-  const sees=d<(a.breacher&&s.hive.rig?1430:heavy?690:walker?454:gun?730:type==='scout'?660:high?744:648)&&(!walker||!high)&&visible(a,p)&&!shelf(s,a,p)
+  const sees=d<(a.breacher&&s.hive.rig?1430:heavy?690:walker?454:gun?730:type==='scout'?660:high?744:648)&&(!walker||!high)&&visible(s,a,p)&&!shelf(s,a,p)
   if(sees){
    a.microIntel={x:p.x,y:p.y,z:p.z,vx:p.vx,vy:p.vy,at:t}
    if(!walker&&t>a.next&&!(a.muted>t)){
@@ -775,32 +950,57 @@ function hostiles(s,dt){
    }
   }
   const memory=a.microIntel&&t-a.microIntel.at<(a.type==='scout'?8:4.5)?a.microIntel:null
-  const pod=near(a,s.pods.filter(b=>b.hp>0&&visible(a,b)),410)
+  const pod=near(a,s.pods.filter(b=>b.hp>0&&visible(s,a,b)&&!shelf(s,a,b)&&!occluded(s,a,b)),410)
   let aim=pod&&(!sees||type==='jammer'||dist(a,pod)<d*.72)?pod:sees?p:null
   if(type==='flank'&&pod&&pod.exposedUntil>t&&dist(a,pod)<355&&!high&&!a.lock){
    // The flanker can only spot an active emplacement in line of sight.
    aim=pod
   }
+  const pilot=fighter(a)&&!s.mission
+  const veteran=pilot&&(a.garrison||s.tactical||count(s)||a.raid>1)
+  if(pilot&&!aim){a.figure=null;levelOut(a,dt)}
   if(!gun&&!(heavy&&a.lock)){
    let target=aim||memory,speed=walker?86:151,offset=0
-   if(!target&&a.raid){
+   if(!target&&a.raid&&!a.convoy14){
     // Evidence expires. A patrol can follow exhaust but never a live reference.
     const clue=s.trails.findLast(b=>t-b.t<10&&dist(b,a)<395)
     if(clue)a.rally={x:clue.x,y:clue.y}
     const q=a.rally
     target=dist(a,q)>170?q:{x:q.x+245*cos(t*.62+a.id),y:q.y+245*sin(t*.62+a.id)}
     speed=type==='scout'?242:198
-    if(t-a.born>39&&!clue){target={x:a.homeX,y:a.homeY};if(dist(a,target)<90)a.retired=true}
+    if(t-a.born>39&&!clue){target={x:a.homeX,y:a.homeY};if(dist(a,target)<90){
+     if(a.field!=null&&s.fields?.[a.field]&&!s.forts?.[a.field]?.down)s.fields[a.field].stock++
+     a.retired=true
+    }}
    }
    if(!target&&a.escort&&carrier)target={x:carrier.x+175*cos(a.id),y:carrier.y+175*sin(a.id)}
    target??=at(a.homeX,a.homeY)
-   let x=target.x,y=target.y
+   let x=target.x,y=target.y,rate=4
    if(aim||memory){
     if(!walker){
      const path=attackRun(s,a,target,dist(a,target))
      x=path.x;y=path.y;speed=path.speed
     }
+    if(pilot&&!aim&&memory){
+     const q=vector(s,a,memory);x=q.x;y=q.y;speed=193
+     if(!a.searching&&a.wing&&a.type==='scout')radio(s,'Дозор · Потерял цель. Проверяю последний курс.')
+     a.searching=true
+    }else if(aim)a.searching=false
     if(walker)speed=heavy?71:92
+    if(a.duty&&(aim&&a.order?.until>t||a.assist?.until>t)&&!s.comets.some(c=>c.duration-c.age<.84&&hypot(a.x-c.tx,a.y-c.ty)<c.r+101)){
+     const course=a.assist?.until>t?a.assist:a.order
+     x=course.x;y=course.y;speed=walker?84:a.duty==='spear'?244:179
+    }
+   }
+   if(a.courier){
+    x=bases[6].x+44;y=bases[6].y;speed=a.jammed>t?57:137
+    if(aim&&d<316)x+=(a.x>aim.x?1:-1)*251
+   }else if(a.convoy14&&courier&&s.dispatch==='enroute'&&(!aim||dist(courier,a)>490)){
+    x=courier.x+195*a.side;y=courier.y+(a.type==='interceptor'?-132:190)
+    speed=min(262,hypot(x-a.x,y-a.y)*2.1)
+   }else if(pilot&&aim){
+    const flight=breakTurn(s,a,aim,dist(a,aim),{x,y,speed},dt,wings.get(a.wing||-a.garrison))
+    x=flight.x;y=flight.y;speed=flight.speed;rate=flight.rate||4
    }
    if(!walker||aim||memory){
     // Pilots hear their own strike call. Stun or redirect the strike to trap them.
@@ -810,17 +1010,29 @@ function hostiles(s,dt){
      x=impact.x+345*cos(out);y=impact.y+345*sin(out);speed=268
     }
     const an=atan2(y-a.y,x-a.x)
-    if(rockAt(a.x+72*cos(an),a.y+72*sin(an),a.z)||shelf(s,a,{x:a.x+99*cos(an),y:a.y+99*sin(an),z:a.z})){
-     x=a.x+101*cos(an+1.3);y=a.y+101*sin(an+1.3)
+    if(rockAt(a.x+72*cos(an),a.y+72*sin(an),a.z,s.broken,s)||shelf(s,a,{x:a.x+99*cos(an),y:a.y+99*sin(an),z:a.z})){
+     if(!a.garrison&&!count(s)){x=a.x+101*cos(an+1.3);y=a.y+101*sin(an+1.3)}else{
+     // Probe both sides. A flank pair will split around the obstruction.
+     let best=-Infinity,turn=a.detour>t?a.turnSide:(a.side||1)
+     for(const sign of [turn,-turn])for(const offset of [.58,1.08,1.58,2.1]){
+      const v=an+sign*offset,q={x:a.x+104*cos(v),y:a.y+104*sin(v),z:a.z}
+      if(rockAt(q.x,q.y,a.z,s.broken,s)||shelf(s,a,q))continue
+      const score=108*cos(offset)+(sign===turn?39:0)+(aim&&visible(s,q,aim)?37:0)
+      if(score>best){best=score;a.turnSide=sign;x=q.x;y=q.y}
+     }
+     if(best>-Infinity)a.detour=t+.86
+     else{x=a.x-96*cos(an);y=a.y-96*sin(an)}
+     }
     }
-    steer(a,x,y,min(speed,hypot(x-a.x,y-a.y)*2.1),dt)
-    constrain(a)
+    steer(a,x,y,min(speed,hypot(x-a.x,y-a.y)*2.1),dt,rate)
+    constrain(s,a)
    }
   }
   if(a.breacher&&!s.hive.rig)aim=null
+  if(a.figure&&pilot){a.dir=atan2(a.vy,a.vx);a.lock=null;continue}
   if(aim&&!a.lock?.claw)a.dir=dir(a,aim)
   if(aim===p&&((walker||gun&&!aa)&&high||gun&&aa&&!high))aim=null
-  if(aim&&type==='jammer'&&d<325)s.suppressed=max(s.suppressed||0,t+.8)
+  if(aim&&type==='jammer'&&d<325&&!(a.jammed>t))s.suppressed=max(s.suppressed||0,t+.8)
   if(heavy){
    if(aim===s.p&&d<125&&!a.lock&&!(a.jawAt>t)&&!nano(s.hive)){
     a.lock={claw:true,x:p.x,y:p.y,z:p.z,end:t+.53}
@@ -836,7 +1048,7 @@ function hostiles(s,dt){
     a.lock.x=p.x+p.vx*lead;a.lock.y=p.y+p.vy*lead
    }
    if(a.lock.rocket&&a.lock.rocket!=='hammer'){
-    if(p!==s.p||!visible(a,p)||d>=850||(aa?!high:(walker||gun)&&high)||nano(s.hive)){
+    if(p!==s.p||!visible(s,a,p)||d>=850||(aa?!high:(walker||gun)&&high)||nano(s.hive)){
      a.lock=null;a.fire=t+1.25;continue
     }
     Object.assign(a.lock,{x:p.x,y:p.y,z:p.z})
@@ -846,7 +1058,7 @@ function hostiles(s,dt){
    const b=a.lock;a.lock=null;a.recoil=t
    if(b.suppress!=null){
     const pod=s.pods.find(q=>q.born===b.suppress&&q.hp>0)
-    if(pod&&dist(a,pod)<510&&visible(a,pod)){
+    if(pod&&dist(a,pod)<510&&visible(s,a,pod)){
      ray(s,a,pod,'#ff815e');pod.mutedUntil=t+2.8;pod.hp-=29
      fx(s,'deflect',pod,red,0,{angle:dir(pod,a)})
      say(s,'Помехи · Турель отключена на 2,8 с',1.8)
@@ -860,10 +1072,11 @@ function hostiles(s,dt){
     a.fire=t+1.15;continue
    }
    if(b.rocket){
-    const tracks=p===s.p&&d<850&&visible(a,p)&&(aa?high:!(walker||gun)||!high)
+    const tracks=p===s.p&&d<850&&visible(s,a,p)&&(aa?high:!(walker||gun)||!high)
     if(tracks&&(!nano(s.hive)||b.rocket==='hammer'))salvo(s,a,b.rocket,b.fixedPoint?{...b,vx:0,vy:0}:s.p)
     a.fire=t+(gun||walker?2.54:1.02)+rand(s)*.37;a.firedRack=t;continue
    }
+   if(b.ordnance){releaseSpecial(s,a,b,fx);continue}
    if(b.volley){burst(s,a,b,fx);continue}
    const u=dir(a,b),v=a.breacher?451:gun?412:walker?229:333
    s.shots.push({x:a.x,y:a.y,z:b.z,vx:v*cos(u),vy:v*sin(u),life:2.5,hurt:a.breacher?31:gun?26:walker?12:18,aa,src:a.id,cause:aa?'aa':walker?'walker':gun?'gun':'pilot'})
@@ -872,7 +1085,7 @@ function hostiles(s,dt){
   }else if(aim&&t>a.fire&&dist(a,aim)<(a.breacher?660:gun?700:heavy?650:walker?230:aa?710:600)){
    const offsetTime=walker?.61:gun?1.27:1.04
    const siege=heavy&&s.still>1.3&&d>142
-   const rocket=aim===s.p&&s.fixed&&(!nano(s.hive)||gun&&!aa)&&!(s.nextLock>t)&&!(a.firedRack>t-(heavy?5.8:7))&&
+   const rocket=aim===s.p&&s.fixed&&(!nano(s.hive)||gun&&!aa)&&!(s.nextLock>t)&&!(a.jammed>t)&&!(a.firedRack>t-(heavy?5.8:7))&&
     (aa?(high?'spire':null):gun||siege?'hammer':heavy?'hive':type==='guard'||type==='flank'||a.breacher?'dart':null)
    if(rocket)s.nextLock=t+(count(s)===0?2.65:2.18)
    if(heavy&&!rocket&&d>320){a.fire=t+.2;continue}
@@ -882,6 +1095,9 @@ function hostiles(s,dt){
     continue
    }
    if(!rocket&&!gun&&!walker&&!a.breacher){
+    if(veteran&&aim===s.p&&!(s.specialAt>t)&&armSpecial(s,a,aim,d)){
+     s.specialAt=t+1.23;continue
+    }
     if(aim===s.p&&s.pilotShot>t){a.fire=s.pilotShot+(.04*(a.id%4));continue}
     if(aim===s.p)s.pilotShot=t+(count(s)===0?.34:.24)
     const delay=.41+(a.id%3)*.07
@@ -894,10 +1110,10 @@ function hostiles(s,dt){
  }
 }
 function canTarget(s,a,manual){
- if(occluded(s,s.p,a)||a.hp<=0||a.caught||a.roost||a.port&&(!manual||!['rail','gun'].includes(a.method)))return false
+ if(occluded(s,s.p,a)||shelf(s,s.p,a)||a.hp<=0||a.caught||a.roost||a.port&&(!manual||!['rail','gun'].includes(a.method)))return false
  if(a.type==='core'&&relays(s))return false
  if(!manual&&(a.type==='core'||a.type==='carrier')&&!a.exposed)return false
- return (manual||abs(a.z-s.p.z)<57)&&visible(s.p,a)
+ return (manual||abs(a.z-s.p.z)<57)&&visible(s,s.p,a)
 }
 export function lock(s,i,manual=true){
  const p=s.p,range=(manual?s.rack?824:612:s.fixed?318:197)+(s.found.includes(1)?95:0)
@@ -906,26 +1122,30 @@ export function lock(s,i,manual=true){
   const d=dist(p,a)
   if(d>range||!canTarget(s,a,manual))continue
   const theta=i.aim==null?0:abs(turn(dir(p,a)-i.aim))
-  const score=d+theta*274-(a.port?450:a.relay?117:0)
+  const score=d+theta*274-(a.jammed>s.t&&s.pulseReport?.hit.includes(a.id)&&i.aim==null?a.courier?689:248:0)-(a.port?450:a.bastion&&a.jammed>s.t&&manual&&i.aim==null?740:a.relay?117:0)
   if(score<value){value=score;pick=a}
  }
  return pick
 }
 function shoot(s,i){
  if(s.rack){fireRack(s,i,wingAPI);return}
- const p=s.p,t=s.t,a=lock(s,i),theta=a?dir(p,a):i.aim??p.dir
- s.manual++;s.nextFire=t+(has(s,4)?.42:.84);s.lastShot=t
+ const p=s.p,t=s.t,a=i.focus==null?lock(s,i):s.ships.find(o=>o.id===i.focus)
+ if(i.focus!=null&&(!a||a.retired||!canTarget(s,a,true)||dist(a,p)>612+(s.found.includes(1)?95:0)))return false
+ const theta=a?dir(p,a):i.aim??p.dir
+ s.manual++;s.nextFire=t+(has(s,4)?.42:.84)*(s.hullFault===2&&!pro(s,3,2)?1.45:1);s.lastShot=t
  const d=a?dist(p,a)+56:600
  const end={x:p.x+d*cos(theta),y:p.y+d*sin(theta)}
  for(const b of s.ships){
   const dx=b.x-p.x,dy=b.y-p.y,k=dx*cos(theta)+dy*sin(theta)
-  if(k>=0&&k<=d&&abs(dx*sin(theta)-dy*cos(theta))<b.r+12&&visible(p,b)&&!occluded(s,p,b))damage(s,b,s.fixed?43:14,'rail')
+  if(k>=0&&k<=d&&abs(dx*sin(theta)-dy*cos(theta))<b.r+12&&visible(s,p,b)&&!occluded(s,p,b)&&!shelf(s,p,b))damage(s,b,s.fixed?43:14,'rail')
  }
  for(const b of s.blocks)if(b.hp>0&&dist(b,p)<d&&abs(turn(dir(p,b)-theta))*dist(b,p)<31)demolish(s,b)
  if(a&&has(s,4,3))detonate(s,a,99,49,'blast')
  fx(s,'rail',p,cyan,8,{q:s.fixed?.85:.22,dir:theta,x2:end.x,y2:end.y})
+ return true
 }
 function detonate(s,o,r,n,by){
+ if(['comet','shock','return','blast'].includes(by)){impulse(s,o,r,r>=140?1.5:1);if(s.mission&&!s.mission.orbit)fracture(s,o,r,'hit')}
  if((o.z??0)<85)flashover(s,o,r)
  fx(s,'nova',o,cyan,14)
  if(by==='comet'&&(o.z??0)<85)groundHit(s,o,min(91,r*.64),has(s,0,2)?0:1)
@@ -960,14 +1180,26 @@ function ballistics(s,dt){
    if(b.endZ!=null)b.z+=clamp(b.endZ-b.z,-277*dt,277*dt)
    for(const a of [s.p,...s.pods]){
     if(dist(a,b)<a.r+7&&abs(a.z-b.z)<38){
-     if(a===s.p)hurt(s,b.hurt,b);else a.hp-=b.hurt
+     if(a===s.p){
+      if(b.ordnance==='ion'&&!(s.pulseUntil>s.t)&&!(a.inv>s.t)){
+       s.ionUntil=s.t+1.95;a.shield=max(0,(a.shield||0)-13);s.suppressed=max(s.suppressed||0,s.t+1.95)
+       say(s,'Ионный разряд · щит не заряжается',1.7)
+      }
+      hurt(s,b.hurt,b)
+     }else a.hp-=b.hurt
      b.life=0;break
     }
    }
    for(const o of s.blocks)if(o.hp>0&&b.z<80&&dist(o,b)<o.r){o.hp-=b.hurt;if(o.hp<=0){o.hp=1;demolish(s,o)}b.life=0}
   }
+  if(b.life>0&&s.mission){
+   const q={x:b.x+b.vx*dt,y:b.y+b.vy*dt,z:b.z}
+   if(shelf(s,b,q)||occluded(s,b,q)){
+    b.life=0;fx(s,'spark',b,'#ffb271',3);continue
+   }
+  }
   b.x+=b.vx*dt;b.y+=b.vy*dt
-  if(rockAt(b.x,b.y,b.z)){b.life=0;if(b.comet)blast(s,b)}
+  if(rockAt(b.x,b.y,b.z,s.broken,s)){b.life=0;if(b.comet)blast(s,b)}
  }
  s.shots=s.shots.filter(b=>b.life>0)
 }
@@ -978,6 +1210,15 @@ function turret(s,i,dt){
   else{
    if(s.pods.length>=(has(s,2)?2:1))s.pods.shift()
    s.pods.push({x:p.x,y:p.y,z:26,r:24,hp:143,fire:t+.95,dir:p.dir,born:t})
+   if(pro(s,2,2)){
+    const missiles=s.missiles.filter(m=>m.enemy&&!m.miss&&!m.mark&&!m.bait&&dist(m,p)<446).sort((a,b)=>dist(p,a)-dist(p,b))
+    for(const [i,m] of missiles.slice(0,2).entries()){
+     const u=p.dir+(i?1.5:-1.5)
+     m.bait=++s.projectileId
+     s.decoys.push({id:m.bait,enemy:false,x:p.x,y:p.y,z:p.z,vx:231*cos(u),vy:231*sin(u),vz:33,born:t,life:1.26,trail:[],drawn:true})
+    }
+    if(missiles.length)fx(s,'decoy',p,gold,4)
+   }
    s.towerAt=t+(s.found.includes(0)?3.5:7);fx(s,'lift',p)
   }
  }
@@ -986,7 +1227,7 @@ function turret(s,i,dt){
   if(a.hp<=0||a.mutedUntil>t)continue
   if(has(s,2,2)&&s.pods.length===2){
    const b=s.pods[1]
-   if(a!==b&&!(b.mutedUntil>t))for(const e of s.ships){
+   if(a!==b&&!(b.mutedUntil>t)&&!shelf(s,a,b)&&!occluded(s,a,b))for(const e of s.ships){
     const dx=b.x-a.x,dy=b.y-a.y,k=clamp(((e.x-a.x)*dx+(e.y-a.y)*dy)/(dx*dx+dy*dy||1))
     if(hypot(e.x-a.x-dx*k,e.y-a.y-dy*k)<35&&e.z<94)damage(s,e,74*dt)
    }
@@ -994,7 +1235,7 @@ function turret(s,i,dt){
   if(has(s,2,3)&&dist(p,a)<181)repair(s,(repairers++?3:7)*dt)
   if(has(s,2,1))for(const b of s.shots)if(b.hurt&&dist(a,b)<145)b.life=0
   if(t<a.fire)continue
-  const b=near(a,s.ships.filter(e=>e.hp>0&&!e.roost&&e.z<91&&dist(e,a)<406&&visible(a,e)&&!e.caught),406)
+  const b=near(a,s.ships.filter(e=>e.hp>0&&!e.roost&&e.z<91&&dist(e,a)<406&&visible(s,a,e)&&!e.caught&&!shelf(s,a,e)&&!occluded(s,a,e)),406)
   if(b){
    // Three rounds then cool. The point-defence circuit remains on line.
    a.dir=dir(a,b)
@@ -1030,18 +1271,18 @@ function hands(s,i,dt){
  if(i.switch)equip(s,!s.rack)
  if(i.height&&!s.grip){
   if(!s.fixed)say(s,'Подъёмный двигатель повреждён. Найдите док.')
-  else if(s.high&&!busy(s.hive)&&rockAt(p.x,p.y,43))say(s,'Сначала уйдите с гребня')
+  else if(s.high&&!busy(s.hive)&&rockAt(p.x,p.y,43,s.broken,s))say(s,'Сначала уйдите с гребня')
   else{s.high=!s.high;fx(s,'lift',p);say(s,s.high?'Высоко · Дозор видит дальше. Шагоходы не достанут.':'Низко · Доступны резак и стыковка',2.4)}
  }
  let a=context(s)
  if(a&&a.key!=='mount'&&(i.use||s.latch)&&s.high){
-  if(!rockAt(p.x,p.y,43))s.high=false
+  if(!rockAt(p.x,p.y,43,s.broken,s))s.high=false
   else say(s,'Закрыто скалой')
  }
  s.lift=clamp(s.lift+(s.high?1:-1)*dt*1.67);p.z=43+91*s.lift-26*s.hive.stand
  s.drill=null
  if((i.use||s.latch)&&a&&(s.lift<.18||a.key==='mount')){
-  if(a.key==='mission')s.drill={x:a.o.x,y:a.o.y,dir:dir(p,a.o)}
+  if(a.key==='mission'||a.key==='quarryCut')s.drill={x:a.o.x,y:a.o.y,dir:dir(p,a.o)}
   const o=a.o
   if(a.key==='mission'&&o.port&&o.method==='cut'){
    if(!i.dash&&!p.dash){
@@ -1063,9 +1304,15 @@ function hands(s,i,dt){
     o.flash=t+.05
     if(o.hp<=0){s.hive.carcass={x:o.x,y:o.y,t};fx(s,'dissolve',o,pink,0);reward(s,8);earn(s,1,'Пожиратель');s.beast=null;s.grip=0;s.kills++;checkpoint(s);say(s,'Пожиратель уничтожен · +8 сплава')}
    }else{
+    if(o.glassUntil>t&&linked(s,'glass')){
+     o.cut=1;p.shield=min(s.maxShield,p.shield+28);fx(s,'shield',p)
+    }
     o.cut+=dt*(has(s,1)?1.07:.65)
     if(o.cut>=1){
      s.rocks=s.rocks.filter(r=>r!==o);s.latch=false
+     if(pro(s,1,2))capacitor(s)
+     if(perk(s,'supply'))s.towerAt=s.nextRack=t
+     if(perk(s,'patch')){repair(s,22);s.hullFault=min(1,s.hullFault||0)}
      reward(s,has(s,1,3)?7:5);if(has(s,1,1))repair(s,22)
      blast(s,o)
      practice(s,'mining');recover(s)
@@ -1095,6 +1342,12 @@ function hands(s,i,dt){
 function pilot(s,i,dt){
  const p=s.p,t=s.t
  p.inv=max(0,p.inv-dt);p.dash=max(0,p.dash-dt)
+ if(s.hullFault){
+  if(t-s.lastHit>4&&dist(p,dock)<177&&!s.mission)repair(s,15*dt)
+  if(p.hp>=s.maxHp*.51){s.hullFault=0;s.weakEngine=0;say(s,'Тяга восстановлена',1.6)}
+  else if(p.hp>=s.maxHp*.29)s.hullFault=1
+  if(s.hullFault&&t>(s.exhaust||0)&&!nano(s.hive)){s.exhaust=t+.36;fx(s,'spark',p,gold,3)}
+ }
  if(s.fixed&&t-s.lastHit>6.5&&!(s.suppressed>t))p.shield=min(s.maxShield,p.shield+dt*(s.found.includes(2)?8.4:4.2))
  if(i.dash&&s.fixed)s.latch=false
  hands(s,i,dt)
@@ -1115,20 +1368,31 @@ function pilot(s,i,dt){
    s.echo={x:p.x,y:p.y,z:p.z,vx:0,vy:0,dir:p.dir,until:t+3}
    fx(s,'shield',p)
   }
-  p.dash=.205;s.dashAt=t+2.6;fx(s,'dash',p)
+  p.dash=s.hullFault?.168:.205;s.dashAt=t+(s.hullFault?3.35:2.6);fx(s,'dash',p)
   if(d>.1)p.dir=atan2(y,x)
+  if(linked(s,'sling'))s.sling=t+2
+  if(s.hullFault&&(perk(s,'blink')||pro(s,3,1))){
+   for(const j of [-1,1])s.decoys.push({id:++s.projectileId,enemy:false,x:p.x,y:p.y,z:p.z,vx:-j*171*sin(p.dir),vy:j*171*cos(p.dir),vz:42,born:t,life:1.26,trail:[]})
+   fx(s,'decoy',p,'#ffb439',0)
+   if(perk(s,'evac'))s.overdrive=t+4
+  }else releaseTrail(s,wingAPI)
   if(has(s,3,2)){for(const m of s.missiles)if(m.enemy&&dist(m,p)<360)m.miss=true;s.shots=s.shots.filter(b=>!b.hurt||dist(b,p)>360);for(const b of s.ships)if(dist(b,p)<320)b.stun=t+1.6}
  }
  s.sputter=!s.fixed&&(sin(t*12)+sin(t*4.4)>.72||t%3.7<.2)
- const speed=(nano(s.hive)?329:s.fixed?(s.high?301:249):s.sputter?87:155)*(s.carrying>=0?.79:1)
- if(p.dash){p.vx=cos(p.dir)*793;p.vy=sin(p.dir)*793}
+ const speed=(nano(s.hive)?329:s.fixed?(s.high?301:249):s.sputter?87:155)*(s.carrying>=0?.79:1)*(s.hullFault&&!(s.overdrive>t)&&!nano(s.hive)?.79:1)
+ if(s.hive.surge&&s.hive.left>0){p.dir=s.hive.surge.dir;p.vx=873*cos(p.dir);p.vy=873*sin(p.dir)}
+ else if(p.dash){p.vx=cos(p.dir)*793;p.vy=sin(p.dir)*793}
  else{
+  if(s.hullFault&&s.weakEngine&&!pro(s,3,2)&&!nano(s.hive)&&!(s.overdrive>t)){
+   const yaw=s.weakEngine*(.053+.049*s.hullFault)*(.81+.24*sin(t*8))
+   ;[x,y]=[x-y*yaw,y+x*yaw]
+  }
   p.vx+=(x*speed/max(1,d)-p.vx)*dt*7
   p.vy+=(y*speed/max(1,d)-p.vy)*dt*7
  }
  const colPrev=colActive(s)?{x:p.x,y:p.y,z:p.z}:null
- p.x=clamp(p.x+dt*p.vx,-s.wx,s.wx);p.y=clamp(p.y+dt*p.vy,-s.wy,s.wy)
- if(!busy(s.hive))constrain(p)
+ p.x=clamp(p.x+dt*p.vx,-s.wx,s.mission?s.wx:7260);p.y=clamp(p.y+dt*p.vy,-s.wy,s.wy)
+ if(!busy(s.hive))constrain(s,p)
  else{
   p.x=clamp(p.x,1090,3730);p.y=clamp(p.y,-2910,540)
   return
@@ -1144,7 +1408,15 @@ function pilot(s,i,dt){
   if(!s.high||s.carrying>=0||i.fire)s.trails.push({x:p.x,y:p.y,t})
   if(s.trails.length>38)s.trails.shift()
  }
- const launchPulse=pulseInput(s,i.pulse)
+ // Pressing fire on a ready rack can pre-empt the hostile launcher.
+ // Once it has fired, keep the queued return instead of throwing it away.
+ let launchPulse=pulseInput(s,i.pulse)
+ if(!launchPulse&&s.catchId!=null&&i.fire&&s.rack&&s.armed&&t>=s.nextFire&&!(s.nextRack>t)&&t>=s.pulseAt&&!nano(s.hive)&&!anchor(s.hive)){
+  const launcher=s.ships.find(a=>a.id===s.catchId&&a.lock?.rocket)
+  if(launcher&&inPulse(s,launcher,wingAPI)&&!s.missiles.some(m=>m.enemy&&!m.miss)){
+   launchPulse=true;s.catchId=null
+  }
+ }
  if(launchPulse&&spareReturn(s)){
   reverseOne(s,wingAPI)
   if(s.returnAt===t){s.spareUsed=p.flareAt;s.singleReturn=t}
@@ -1168,13 +1440,20 @@ function pilot(s,i,dt){
    fx(s,'parry',q)
   }
   s.shots=s.shots.filter(b=>!b.hurt||dist(p,b)>292)
-  for(const a of s.ships)if(dist(a,p)<292){a.stun=t+1.15;a.muted=t+4;damage(s,a,22)}
+  disrupt(s,wingAPI)
+  for(const a of s.ships)if(dist(a,p)<292&&!a.roost&&visible(s,p,a)&&!shelf(s,p,a)){
+   a.stun=max(a.stun||0,t+1.15);a.muted=max(a.muted||0,t+4);damage(s,a,22)
+  }
   for(const b of s.blocks)if(b.hp>0&&dist(b,p)<177)demolish(s,b)
  }
  if(nano(s.hive)||anchor(s.hive))return
  if(i.tactical&&isLab(s))executeTactical(s,i.tactical,wingAPI)
  else if(i.point)comet(s,i.point,wingAPI)
- else if(i.fire&&t>=s.nextFire)shoot(s,i)
+ else if(i.fire&&t>=s.nextFire){s.counterShot=null;shoot(s,i)}
+ else if(s.counterShot&&t>=s.counterShot.at&&t>=s.nextFire){
+  const q=s.counterShot;s.counterShot=null
+  if(!shoot(s,{focus:q.id}))say(s,'Рельса · цель ушла за укрытие',1.2)
+ }
  if(t>s.nextAuto){
   const a=lock(s,{},false)
   if(a){damage(s,a,s.fixed?6:4);ray(s,p,a,cyan);fx(s,'shot',p);s.nextAuto=t+(s.fixed?.34:.51)}
@@ -1324,6 +1603,46 @@ export function resumeLaunch(s){
 }
 export function toOrbit(s){return enterOrbit(s,wingAPI)}
 export function decision(s,key){return choose(s,key,wingAPI)}
+export function shoreline(){
+ const a=estuary()
+ Object.assign(a.p,{x:-1480,y:-2140,dir:2.9,hp:135,shield:65})
+ Object.assign(a,{maxHp:135,maxShield:65,ore:18,insight:6,seen:true,nextWave:600,delivered:[true,true,true]})
+ a.mods=[[0],[0],[0],[0,1],[0],[0],[0,2],[0]]
+ Object.assign(a.hive,{gift:true,won:true,found:true,stage:'done',eaten:16,marked:false})
+ a.ships=a.ships.filter(o=>dist(o,a.p)>1500)
+ approachWreck(a)
+ return a
+}
+// A chapter shortcut uses the open campaign map with its own local save.
+export function raidFlight(){
+ const s=shoreline(),b=bases[0]
+ Object.assign(s.p,{x:b.face.x-504,y:b.face.y+148,dir:-.22})
+ Object.assign(s,{raid:0,ore:28,t:44,silence:52,insight:8,rack:true,weapon:'missile'})
+ s.relic={stage:1,done:true,active:false}
+ s.tactical={version:1,unlocked:true,receipt:'colossus.nav-core.v1',upgrades:['flight','catch']}
+ s.tacticalLab={version:1,reserve:8}
+ weatherStep(s,0)
+ return s
+}
+export function strait(){
+ const s=raidFlight()
+ Object.assign(s.p,{x:4770,y:-2420,dir:-.44})
+ Object.assign(s,{strait:true,raid:4,ore:48,insight:11})
+ for(const i of [0,4,6,7])s.mods[i]=[0,i===7||i===6?2:1,3]
+ return s
+}
+export function convoyRun(){
+ const s=strait()
+ Object.assign(s.p,{x:5850,y:1080,dir:-1.18})
+ s.raid=6;s.dispatch='enroute';s.silence=s.t+14
+ const wing=++s.serial
+ for(const [type,x,y,side] of [['jammer',6160,420,1],['guard',5965,619,-1],['flank',6355,609,1],['interceptor',6160,288,-1]]){
+  const courier=type==='jammer'
+  unit(s,type,x,y,{wing,convoy14:true,courier,raid:4,born:s.t,side,rally:{x:bases[6].x,y:bases[6].y},fire:s.t+2.55,...courier?{hp:246,max:246,sentry:true}:{} })
+ }
+ say(s,'Золотая метка · сблизьтесь и примените импульс',3.3)
+ return s
+}
 export function exercise(space=false){
  const s=estuary()
  Object.assign(s,{seen:true,delivered:[true,true,true],found:[0,1,2],ore:20,insight:6,maxHp:135,maxShield:65})
@@ -1332,21 +1651,31 @@ export function exercise(space=false){
  Object.assign(s.hive,{gift:true,won:true,stage:'done',eaten:12,marked:false})
  Object.assign(s.p,{hp:135,shield:65,x:0,y:300})
  if(space)return toOrbit(s)
- s.ships=[];failLaunch(s,wingAPI);return s
+ s.ships=[];s.tactical={version:1,unlocked:true,receipt:'colossus.nav-core.v1',upgrades:['flight','catch']};s.tacticalLab={version:1,reserve:8}
+ failLaunch(s,wingAPI);return s
 }
-const wingAPI={occluded,shelf,fracture,unit,purge,detonate,bomb,fall,fx,say,damage,hurt,demolish,blast,beginWave,rockAt,checkpoint}
+export function pulseCount(s){return s.ships.reduce((n,a)=>n+Number(inPulse(s,a,wingAPI)),0)}
+const wingAPI={woodland,shoot,visible,occluded,shelf,fracture,unit,purge,detonate,bomb,fall,fx,say,damage,hurt,demolish,blast,beginWave,rockAt,checkpoint}
 export function step(s,i={},dt=1/60){
  if(s.mode!=='play')return
  s.t+=dt;const start=s.events.length
+ fieldStep(s,wingAPI,dt);weathering(s,dt,wingAPI);zoneStep(s,dt,wingAPI)
  if(s.mission?.orbit){s.rain=0;s.windX=s.windY=0}else weatherStep(s,dt)
  const phase=s.t%75
  if(!scene(s.hive)&&!busy(s.hive)&&(phase>=17.37&&phase-dt<17.37||phase>=27.6&&phase-dt<27.6))fx(s,'thunder',s.p,cyan,0)
- if(!s.mission?.orbit)settle(s,dt)
+ if(!s.mission?.orbit){
+  settle(s,dt)
+  if(s.toppling?.length||s.driftwood?.length||s.splashes?.length)watershed(s,dt,woodland(s))
+ }
  if(s.mode!=='play')return
+ if(s.counterShot&&(s.t>s.counterShot.until||s.rack||s.grip||s.hive.left||s.hive.stand||s.ending))s.counterShot=null
  if(s.ending){finale(s,dt,i);ripple(s,dt,start);return}
  if(s.entryScene){apparition(s,dt,i);return}
  s.links=s.links.filter(b=>(b.life-=dt)>0)
  if(sequence(s,i,dt,wingAPI))return
+ if(nano(s.hive)&&track(s)&&s.relic?.stage===1&&dist(s.p,synapse)<154&&!s.ships.some(a=>a.bastion&&a.hp>0)){
+  i={...i,swarm:true};say(s,'Рой собрался · заберите ядро',2.1)
+ }
  const command=wings(s,i,dt,wingAPI)
  if(scene(s.hive))return
  pilot(s,command,dt)
@@ -1358,7 +1687,7 @@ export function step(s,i={},dt=1/60){
   s.ambush=false;s.nextWave=s.t+31;beginWave(s,pad,4+count(s),2)
  }
  s.still=hypot(s.p.vx,s.p.vy)<55?(s.still||0)+dt:0
- if(!s.mission?.orbit&&(s.scars?.length||s.slicks?.length||s.grass?.length))advanceFire(s,woodland(s),hurt,damage)
+ if(!s.mission?.orbit&&(s.scars?.length||s.slicks?.length||s.grass?.length||s.tar?.length))advanceFire(s,woodland(s),hurt,damage)
  if(!s.mission?.orbit&&s.scars?.length)firefront(s,shore,hurt,woodland(s),damage)
  if(s.mode!=='play')return
  if(s.hive.stage==='battle'||s.acid||s.coat)corrosion(s,dt,shore,hurt,fx)
@@ -1375,7 +1704,8 @@ export function step(s,i={},dt=1/60){
  if(s.mission)advanceMission(s,i,dt,wingAPI)
  if(s.mode!=='play')return
  if(!s.mission)predator(s,dt)
- hostiles(s,dt);bodies(s,dt,constrain,!s.grip&&!nano(s.hive)&&!anchor(s.hive),clearPath);ballistics(s,dt)
+ if(!busy(s.hive)&&!scene(s.hive))posts(s,dt,wingAPI)
+ hostiles(s,dt);bodies(s,dt,(o,b)=>constrain(s,o,b),!s.grip&&!nano(s.hive)&&!anchor(s.hive),clearPath);ballistics(s,dt)
  if(s.strike&&s.t>=s.strike.until){
   const b=s.strike;s.strike=null;s.lastStrike={...b,t:s.t}
   blast(s,b,true);fx(s,'cannon',b)
@@ -1387,6 +1717,9 @@ export function step(s,i={},dt=1/60){
  }
  s.ships=s.ships.filter(a=>a.hp>0&&!a.retired)
  s.drops=s.drops.filter(o=>{
+  if(pro(s,1,1)&&s.drill&&dist(o,s.p)<420){
+   const f=min(1,dt*688/max(1,dist(o,s.p)));o.x+=(s.p.x-o.x)*f;o.y+=(s.p.y-o.y)*f
+  }
   if(dist(o,s.p)<136){reward(s,1);recover(s);return false}
   return (o.ttl-=dt)>0
  })

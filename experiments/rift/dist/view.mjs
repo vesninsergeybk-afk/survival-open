@@ -1,3 +1,4 @@
+import {texture} from './textures.mjs'
 import {isShipyard,isCaravan,serviceGap,trialGap,frameSocket,lensPreview} from './chapter.mjs'
 import {murmuration} from './murmuration.mjs'
 import {weather,spray} from './squall.mjs'
@@ -10,7 +11,7 @@ const {ice,fire,mint,gold,violet}=color
 export {light,line,ring,disk,label,art}
 const art={}
 export const ready=Promise.all(['valley','sky','plume','asteroid-realistic','world0','world1','world2','nebula-a','nebula-b'].map(async name=>{
- const i=new Image();i.src='art/'+name+'.webp';await i.decode();art[name]=i
+ art[name]=await texture(new Image(),'art/'+name+'.webp')
 })).then(()=>true,()=>false)
 const tile=(w,h=w)=>{const a=document.createElement('canvas');a.width=w;a.height=h;return a}
 const glows={}
@@ -190,18 +191,19 @@ export class View{
  marker(s,o){
    let c=this.c,w=this.w,h=this.h,[sx,sy]=this.lens.screen(o.x,o.y),dx=sx-w/2,dy=sy-h/2
    const upper=min(h*.33,h<520?82:w<=650?163:115),lower=min(h*.31,h<500?95:w<700?188:160)
-   const cap=dx>0&&abs(dy)<103?99:67
+   const cap=s.delta?min(w*.26,dx>0?159:143):dx>0&&abs(dy)<103?99:67
    const scale=min(1,(w*.5-cap)/(abs(dx)||1),(h*.5-(dy<0?upper:lower))/(abs(dy)||1))
    let x=w/2+dx*scale,y=h/2+dy*scale,ang=Math.atan2(dy,dx)
    this.markers.push({x,y,o});c.save();c.translate(x,y)
    if(scale<1){
      c.save();c.rotate(ang);c.fillStyle=o.color;c.beginPath();c.moveTo(12,0);c.lineTo(-5,-7);c.lineTo(0,0);c.lineTo(-5,7);c.fill();c.restore()
-     label(c,0,23,(o.label==='Ретранслятор'?'Антенна':o.label)+' '+Math.round(o.metres??distance(s.p,o))+(o.metres!=null?' м':''),o.color,12)
+     const offset=s.delta?clamp(x,w*.27,w*.73)-x:0
+     label(c,offset,23,(o.label==='Ретранслятор'?'Антенна':o.label)+' '+Math.round(o.metres??distance(s.p,o))+(o.metres!=null?' м':''),o.color,12)
    }else{
      let r=clamp((s.exit?111:o.type==='boss'?106:(o.r||42)+19)*this.lens.scale,14,min(h,w)*.27)
      let yoff=-r-12
      if(y+yoff<upper-30)yoff=r+29
-     label(c,0,yoff,o.label.toUpperCase(),o.color,12)
+     label(c,s.delta?clamp(x,w*.25,w*.75)-x:0,yoff,o.label.toUpperCase(),o.color,12)
      for(let j=0;j<4;j++)ring(c,0,0,r,o.color,2,.046,j*TAU/4-.143)
    }
    c.restore()
@@ -274,9 +276,19 @@ export class View{
    let spd=min(1,Math.hypot(p.vx,p.vy)/270)
    const side=(-sin(p.dir)*p.vx+cos(p.dir)*p.vy)/293
    this.roll+=(side*.52+.107*sin(1.65*s.t)-this.roll)*min(1,dt*9)
+   if(s.hullFault&&s.weakEngine&&!this.reduce){
+    const u=s.weakEngine,r=p.dir,dx=p.x-13*cos(r)-u*11*sin(r),dy=p.y-13*sin(r)+u*11*cos(r)
+    this.roll+=dt*1.6*u
+    for(let i=0;i<9;i++){
+     const a=(s.t*1.93+i*.1111)%1
+     const x=dx-p.vx*a*.33+(s.windX||0)*a*.54+3*cos(i*8+s.t*3)
+     const y=dy-p.vy*a*.33+(s.windY||0)*a*.54-18*a
+     light(c,x,y,6+19*a,a<.14?'#ff8b23':'#202631',.72*(1-a))
+    }
+   }
    let h=2+sin(s.t*1.7)*1.3
    const hull=l.hull
-   this.render.object('hero:'+s.kit+':'+(z>.85&&!this.render.cpu?1:0)+(s.delta?(s.fixed?':azure':':damaged'):''),p.x,p.y,hull,p.dir+PI/2,this.roll,.06*cos(s.t*1.6),h)
+   this.render.object('hero:'+s.kit+':'+(z>.85&&!this.render.cpu?1:0)+(s.delta?(s.fixed&&!s.hullFault?':azure':':damaged'):''),p.x,p.y,hull,p.dir+PI/2,this.roll,.06*cos(s.t*1.6),h)
    if(!s.sputter&&!s.hive?.stand)this.exhaust(p,spd,true,hull)
    if(!s.sputter&&(p.dash||spd>.39))this.trail.push({x:p.x,y:p.y,dir:p.dir,life:.29,dash:p.dash})
    for(let j=0;j<this.trail.length;j++){

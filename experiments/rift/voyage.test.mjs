@@ -7,7 +7,7 @@ import {learn,replaceChoice} from './dist/specialties.mjs'
 import fs from 'node:fs'
 for(const route of ['service','seam']){
  let s=practiceShip()
- const shot=id=>{if(process.env.PICS)fs.writeFileSync('android-build/qa/'+id+'.json',d.snapshot(s))}
+ const shot=id=>{if(process.env.PICS)fs.writeFileSync('webqa/qa/'+id+'.json',d.snapshot(s))}
  function tick(i){
   s.events=[];s.brief=null;d.step(s,i)
   if(s.mode!=='play'||!validate(s))throw Error(JSON.stringify([s.mode,s.p,s.colossus,s.t]))
@@ -41,7 +41,7 @@ for(const route of ['service','seam']){
  if(route==='service'){
   go(600,2440);go(600,1700);go(742,1680);use();shot('ravine');go(562,1920);go(-767,1920);go(-767,832);use();go(-768,1220);go(-477,1150);go(-470,797);go(0,787)
  }else{
-  go(0,2224);use();go(0,1450);use();go(0,800)
+  go(0,2224);shot("canyon");use();for(let j=0;j<19;j++)tick({});shot("cut10");go(0,1450);use();go(0,800)
  }
  go(0,310)
  if(route==='seam'){go(0,99);use();go(0,-201)}

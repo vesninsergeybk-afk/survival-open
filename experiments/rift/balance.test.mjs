@@ -41,7 +41,7 @@ console.log('8 branches, 16 paths, resale & specialization OK')
 {
  let s=d.estuary()
  for(let n=0;n<100;n++){practice(s,'combat');practice(s,'mining')}
- assert.equal(s.insight,11)
+ assert.equal(s.insight,3+7+6) // first seven combat and six mining milestones
 }
 for(const id of [1,2,3]){
  let s=funded()

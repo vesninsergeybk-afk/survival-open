@@ -1,3 +1,8 @@
+import {has as pro,area} from './advanced.mjs'
+import {impulse} from './geology.mjs'
+import {linked as coupled} from './doctrine.mjs'
+import {peaks as slopes} from './atlas.mjs'
+import {hasPerk as perk} from './mastery.mjs'
 import {startForm,enterForm,closeForm,feed,field,reformBonus} from './swarm.mjs'
 import {earn} from './progress.mjs'
 // The mind in the estuary. Flight, siege, swarming and the three breaches.
@@ -24,6 +29,8 @@ export const gardens=[
  {x:1890,y:-446,z:134,label:'Певчая отмель'},
  {x:3310,y:145,z:43,label:'Тихая заводь'}
 ]
+const voices=['Корни удержат стаю у разлома','Свод заморозит верхний эшелон','Отмель выманит охотников на ложную цель','Заводь отразит первый налёт']
+const remembers=(h,n)=>h.voices?.includes(n)
 export const secret={x:1200,y:302,z:43,label:'Потерянный голос'}
 export const perch={x:2410,y:-1900,z:30,r:96,label:'Чаша'}
 const extra=[
@@ -99,7 +106,12 @@ export function omen(s){
  if(!h||s.ending||s.entryScene)return ''
  if(h.stage==='flight'&&h.rings===3)return 'Низко — питание щита · Высоко — быстрый рост стаи'
  if(h.stage==='flight')return 'Справа — сплав за проход на другой высоте'
- if(h.stage==='lesson'&&h.echoes)return h.rig?'Залп вскроет кристалл. Попадите в два разных.':h.echoes.carry!=null?'Алые нити крадут голос. Меняйте высоту.':'Спасите голоса у кристаллов или разбейте их осадой'
+ if(h.stage==='lesson'&&h.echoes){
+  const q=h.echoes
+  if(h.rig)return 'Разбитый кристалл не поможет в битве за разломы'
+  if(q.carry!=null)return q.grace>s.t?voices[q.carry]:'Алые нити крадут голос. Меняйте высоту.'
+  return voices[gardens.indexOf(sideTarget(s))]||'Выберите голос'
+ }
  if(h.stage==='lesson')return h.rig?'Нажмите «Залп», затем укажите точку':'Опоры раскроются на чаше'
  if(h.ghost&&h.ghost.age<1.6)return nano(h)?'Перехватите двойника на красной линии':'Двойник повторяет ваш полёт · Уходите с линии'
  if(h.stage==='battle'&&h.marked&&h.nest&&h.nest.open){
@@ -158,6 +170,7 @@ export function withdraw(s){
 export function sceneText(s){
  const h=s.hive,t=s.t-h.since
  if(h.stage==='meet')return t<6?'Я помню твоё падение. Я была травой под твоим кораблём.':'Всё, что ты видишь, — моя память. Помоги мне вспомнить, как летать.'
+ if(h.stage==='gift'&&t>=3&&t<6.4&&h.voices?.length)return h.voices.map(i=>voices[i]).join('. ')+'.'
  if(h.stage==='gift')return t<5.8?'Теперь ты слышишь нас. Удержи тех, кто идёт из глубины.':'Поле исчезло. Под ним что-то движется.'
  return ''
 }
@@ -210,6 +223,11 @@ function hatch(s,origin,n,radius,slow,api){
 function makeNest(s,api){
  const h=s.hive,[x,y]=[[-625,-223],[323,-275],[-40,536]][h.seals]
  h.nest={x:iva.x+x,y:iva.y+y,z:52,r:64,hp:224+60*h.seals,open:false,fed:0,need:[0,8,16][h.seals]}
+ if(remembers(h,3))h.nest.ward=true
+ if(remembers(h,2)){
+  h.decoy={x:h.nest.x-238*cos(s.p.dir),y:h.nest.y-238*sin(s.p.dir),z:73,until:s.t+6}
+  api.fx(s,'lift',h.decoy)
+ }
  if(h.seals===2)h.shadowAt=s.t+.6
  hatch(s,h.nest,36+h.seals*9,155,false,api)
  h.spawn=s.t+8;h.next=0;api.fx(s,'cannon',h.nest)
@@ -240,7 +258,10 @@ function waves(s,dt,api){
      const idx=gardens.findIndex((a,i)=>!q.saved.includes(i)&&!q.broken.includes(i)&&D(a,p)<114&&abs(p.z-a.z)<31)
      if(idx!==-1){q.carry=idx;q.grace=t+1.6;api.fx(s,'shield',p);s.saveId++}
     }else if(D(p,perch)<148){
-     q.saved.push(q.carry);q.carry=null;s.ore+=3;api.fx(s,'dock',p);s.saveId++
+     q.saved.push(q.carry)
+     const key=1<<q.carry
+     if(!(h.voicePaid&key)){s.ore+=3;h.voicePaid=(h.voicePaid||0)|key}
+     api.say(s,voices[q.carry],2.7);q.carry=null;api.fx(s,'dock',p);s.saveId++
     }else if(t>q.grace){
      for(const a of currents(t))if(D(a,p)<83&&abs(a.z-p.z)<37&&!p.dash){
       q.carry=null;api.fx(s,'nova',p);api.say(s,'Голос вернулся в сад. Пройдите над нитью или рывком.',3);break
@@ -248,7 +269,7 @@ function waves(s,dt,api){
     }
     return
    }
-   h.remembered=q.saved.length;h.echoes=null;h.cool=0
+   h.voices=q.saved.slice();h.remembered=q.saved.length;h.echoes=null;h.cool=0
    halt(s);h.fly=[];s.high=false;s.lift=0
    Object.assign(p,{x:iva.x-176,y:iva.y+108,z:43,dir:-.46})
    stage(s,'gift');api.fx(s,'dock',p);return
@@ -295,10 +316,12 @@ function waves(s,dt,api){
  const list=h.fly,lesson=h.stage==='lesson'
  for(let j=0;j<list.length;j++){
   let a=list[j];if(!a.hp)continue
+  if(a.frost>t){a.z+=(131-a.z)*dt*3;continue}
   if(a.sacrifice||a.scatterUntil>t){a.x+=a.vx*dt;a.y+=a.vy*dt;continue}
   const d=D(a,p),u=a.kind*TAU/3+.88*t,swoop=sin(t*1.72+a.kind*2.09)>.16
   const r=lesson?max(244,d*.47):swoop?0:136
-  const x=p.x+(p.vx||0)*.26+cos(u)*r,y=p.y+(p.vy||0)*.26+sin(u)*r
+  const focus=!lesson&&a.kind===2&&h.decoy?.until>t?h.decoy:p
+  const x=focus.x+(focus.vx||0)*.26+cos(u)*r,y=focus.y+(focus.vy||0)*.26+sin(u)*r
   let vx=x-a.x,vy=y-a.y,mag=hypot(vx,vy)||1
   // Skimmers stay low. A second squad guards the high approach.
   // Only the pursuit squad commits to the altitude it saw at the last dive.
@@ -318,6 +341,13 @@ function waves(s,dt,api){
   a.vx+=(vx+gust*(s.windX||0)-a.vx)*dt*3.1;a.vy+=(vy+gust*(s.windY||0)-a.vy)*dt*3.1
   a.x+=a.vx*dt;a.y+=a.vy*dt;a.z+=(ceiling+16*sin(a.id+t*5)-a.z)*dt*2
   if(!lesson&&d<39&&abs(p.z-a.z)<52&&!nano(h)&&a.safe<t){
+   if(h.nest?.ward){
+    h.nest.ward=false
+    for(const o of list)if(D(p,o)<238){
+     const u=angle(p,o);o.vx=185*cos(u);o.vy=185*sin(u);o.scatterUntil=t+1.12;o.safe=t+1.38
+    }
+    api.fx(s,'pulse',p,'#5bfce2',4);api.say(s,'Заводь отбросила стаю',1.8);continue
+   }
    api.hurt(s,h.rig?12:8,{cause:'nanite'});a.safe=t+1.6;a.vx*=-2;a.vy*=-2
   }
  }
@@ -339,12 +369,27 @@ export function bomb(s,b,api){
    const n=h.nest
    for(const sign of [-1,1])hatch(s,{x:n.x+240*sign,y:n.y-90*sign},17,102,false,api)
   }
+  for(const a of h.fly)if(a.hp>0){
+   if(remembers(h,0)&&a.kind===0&&D(h.nest,a)<450){
+    const u=angle(a,h.nest);a.vx=74*cos(u);a.vy=74*sin(u);a.scatterUntil=s.t+2.35
+   }
+   if(remembers(h,1)&&a.kind===1){a.frost=s.t+3.1;api.fx(s,'spark',a,'#99ccef',2)}
+  }
   api.say(s,'Броня раскололась. Теперь включите Рой!',4)
   api.fx(s,'shield',h.nest)
  }
  h.cool=max(0,h.cool-min(4,hits*.25))
  if(busy(h))return
+ const kills=s.kills
+ const charged=!s.mission&&coupled(s,'quench')&&Object.keys(s.terrain||{}).some(j=>{
+  const a=s.terrain[j],[x,y,r]=slopes[j]
+  return !a.gone&&a.fuse>s.t&&Math.hypot(x-b.x,y-b.y)<r+b.r*.86
+ })
+ if(!s.mission?.orbit&&(pro(s,5)||charged))impulse(s,{...b,z:2},b.r,pro(s,5)?1.56:.76,charged)
+ if(pro(s,5,1))s.jam=max(s.jam||0,s.t+5)
+ if(pro(s,5,2)&&!b.second)area(s,b,b.r,'cover',2,api)
  for(const a of s.ships.slice())if(a.hp>0&&!a.roost&&D(a,b)<b.r+a.r)api.damage(s,a,b.second?86:172,'comet',b)
+ if(s.kills>kills&&pro(s,5,3))area(s,b,b.r,'nest',24,api)
  for(const a of s.blocks)if(a.hp>0&&D(a,b)<b.r)api.demolish(s,a)
  api.blast(s,b,true)
 }
@@ -355,7 +400,7 @@ function deploy(s,i,dt,api){
   if(h.rig)h.rig=false
   else if(s.carrying>=0)api.say(s,'Сначала доставьте аккумулятор')
   else if(h.stage==='lesson'&&!h.echoes&&D(p,perch)>163)api.say(s,'Развернитесь внутри золотого круга')
-  else if(!busy(h)&&(shore(p.x,p.y)<6||api.rockAt(p.x,p.y,43)))api.say(s,'Для опор нужна ровная суша.')
+  else if(!busy(h)&&(shore(p.x,p.y)<6||api.rockAt(p.x,p.y,43,s.broken,s)))api.say(s,'Для опор нужна ровная суша.')
   else{
    api.fx(s,'servo',p);h.rig=true;h.primed=false;p.dash=0;h.angle=p.dir;h.at=t;s.latch=false;s.high=false
    p.vx=p.vy=0;api.fx(s,'lift',p);h.release=hypot(i.x||0,i.y||0)>.19
@@ -415,6 +460,7 @@ function cloud(s,i,dt,api){
   if(h.cool>0)api.say(s,'Рой собирается · '+Math.ceil(h.cool)+' с')
   else if(s.carrying>=0)api.say(s,'Сначала доставьте груз.')
   else{
+   s.tacticalLab??={version:1,reserve:8}
    startForm(h,t,mods)
    api.fx(s,'flux',p,'#52ffed',0);enterForm(h,t)
    s.grip=0;s.cut=0;s.latch=false;s.progress=0;s.operation=null;s.drill=null
@@ -424,7 +470,47 @@ function cloud(s,i,dt,api){
  if(!nano(h))return
  h.left-=dt
  if(h.left<=0){fold(s,api);return}
+ const drive=h.surge
+ if(drive&&t>=drive.until){
+  h.surge=null;api.fx(s,'pulse',p,'#72fff5',6)
+  if(perk(s,'chain')&&drive.kills>=2)s.planAfter=t
+  if(perk(s,'fuel')&&drive.kills>=3&&h.refuelled!==h.born&&s.tacticalLab){
+   h.refuelled=h.born;s.tacticalLab.reserve=min(8,s.tacticalLab.reserve+2)
+  }
+  if(perk(s,'spiral'))for(const a of s.ships){
+   if(a.hp<=0||a.heavy||a.caught||a.roost||!['bird','scout','flank','guard','interceptor'].includes(a.type)||D(a,p)>235)continue
+   const u=angle(a,p);a.vx=cos(u)*156;a.vy=sin(u)*156;a.recover=t+.55;a.lock=null
+  }
+  if(perk(s,'veil'))for(const m of s.missiles.filter(b=>b.enemy&&!b.mark&&D(p,b)<190).slice(0,2)){
+   s.missiles.splice(s.missiles.indexOf(m),1);s.intercepts++;api.fx(s,'parry',m)
+   if(perk(s,'clean'))p.shield=min(s.maxShield,p.shield+9)
+  }
+  if(drive.kills>1)api.say(s,'Рой · уничтожено за бросок '+drive.kills,1.8)
+ }
  const {range,bite}=field(s,i,dt,mods)
+ let width=h.surge?7:i.fire?1:3
+ for(const o of s.ships.slice()){
+  if(width<=0)break
+  if(o.hp<=0||o.caught||o.port||o.roost||['core','carrier'].includes(o.type)||D(p,o)>range||api.occluded(s,p,o)||api.shelf(s,p,o))continue
+  if(h.surge&&!drive.hit.includes(o.id)){
+   drive.hit.push(o.id)
+   if(o.bastion){o.jammed=t+3.4;o.windup=null}
+   const heavy=o.heavy||o.sentry
+   if(o.heavy&&perk(s,'bite'))o.cracked=true
+   api.damage(s,o,heavy?38:81,'nano')
+   api.fx(s,'digest',o,'#5afff5',2,{angle:angle(o,p)})
+   if(o.hp<=0){drive.kills++;feed(s,3);h.left=min(h.duration,h.left+.29)}
+   width--
+  }else if(!i.fire&&!o.bastion&&D(p,o)>42){
+   const u=angle(o,p)
+   if(!o.heavy&&o.type!=='gun'){o.vx+=cos(u)*dt*525;o.vy+=sin(u)*dt*525}
+   api.damage(s,o,bite*.46,'nano')
+   if(o.hp<=0)feed(s,3)
+   width--
+  }
+ }
+
+
  if(h.screen)s.shots=s.shots.filter(a=>{
   if(!a.hurt||D(p,a)>range||abs(a.z-p.z)>61)return true
   api.fx(s,'parry',a);return false
@@ -432,6 +518,7 @@ function cloud(s,i,dt,api){
  let d=range,a=null
  for(const o of s.ships){
   if(o.port&&o.method!=='nano'||o.roost||o.caught||o.hp<=0||abs(o.z-p.z)>105||['core','carrier'].includes(o.type)&&!o.exposed)continue
+  if(api.occluded(s,p,o)||api.shelf(s,p,o))continue
   if(D(p,o)<d||o.port&&D(p,o)<range){d=D(p,o);a=o;if(o.port)break}
  }
  if(h.nest?.open&&h.nest.fed>=h.nest.need&&D(p,h.nest)<range+44)a=h.nest
@@ -457,8 +544,9 @@ function cloud(s,i,dt,api){
     h.fly=[];s.ore+=5;earn(s,2,'Разлом '+h.seals+'/3');p.hp=min(s.maxHp,p.hp+35);p.shield=s.maxShield
     api.fx(s,'nova',a);h.ghost=null
     if(h.seals===3){
+     if(!s.tactical?.unlocked)s.relic={stage:0,active:true}
      h.won=true;stage(s,'done');h.marked=false
-     api.say(s,'Глубина молчит. В мастерской открыто «Возвращение».',6)
+     api.say(s,'Ива · На западе проснулся крейсер. Я слышу его сквозь скалы.',6)
     }else api.say(s,'Разлом закрыт. Нажмите «Сборка» для нового залпа.',4)
     s.saveId++;return
    }
@@ -470,7 +558,7 @@ function cloud(s,i,dt,api){
  }
  for(const o of h.fly)if(o.hp>0&&D(p,o)<range){
   o.hp-=bite*1.36
-  if(o.hp<=0)fall(s,o,true,api)
+  if(o.hp<=0){if(h.surge)h.surge.kills++;fall(s,o,true,api)}
   else if(!a)h.feast={x:o.x,y:o.y,z:o.z,r:29}
  }
 }

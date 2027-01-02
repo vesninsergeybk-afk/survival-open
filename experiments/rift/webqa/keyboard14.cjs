@@ -1,0 +1,46 @@
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert')
+const base='https://appassets.androidplatform.net/'
+const types={mjs:'text/javascript',html:'text/html',css:'text/css',txt:'text/plain',woff:'font/woff',webp:'image/webp',mp3:'audio/mpeg'}
+;(async()=>{
+let b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:[...(process.env.FLAGS||'').split(' ').filter(Boolean),'--no-sandbox','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--mute-audio']})
+try{
+let c=await b.newContext({hasTouch:false,viewport:{width:1024,height:528},deviceScaleFactor:1})
+let p=await c.newPage(),errors=[],paths=new Set()
+p.setDefaultTimeout(65000)
+const url=require('node:url').pathToFileURL(path.resolve('../Survivor-0.14.0.html')).href
+p.on('pageerror',e=>{errors.push(e.message);console.log('error',e.stack.slice(0,320))})
+p.on('console',e=>{if(e.type()==='error')console.log('console',e.text().slice(0,156))})
+p.on('request',r=>{if(!/^(blob|file|data):/.test(r.url()))errors.push(r.url())})
+const ready=()=>p.waitForFunction(()=>typeof document.getElementById('go')?.onclick==='function')
+const snap=async n=>p.screenshot({path:'qa/'+n+'.png'})
+const game=async()=>{await ready();await p.tap('#go');await p.waitForSelector('#hud')}
+
+await p.goto(url);await ready()
+await p.click('#colLink')
+await p.waitForURL('**/*flight=colossus');await ready();await snap('hulk13')
+const raw=fs.readFileSync('qa/ready11.json','utf8')
+await p.evaluate(raw=>localStorage.setItem('survivor.rift.v1.delta-wreck11',raw),raw)
+await p.reload();await ready();await p.click('#go')
+await p.waitForSelector('#tacticalMode')
+console.log('renderer',await p.getAttribute('#flight','data-graphics'))
+await p.keyboard.press('z')
+await p.waitForSelector('#tacticalPanel',{state:'attached'})
+const first=await p.locator('#tacticalPanel .readout').innerText()
+await p.keyboard.press('Tab')
+await p.waitForFunction(a=>document.querySelector('#tacticalPanel .readout').innerText.split('\n').at(-1)!==a,first.split('\n').at(-1))
+await p.keyboard.press('Escape')
+await p.waitForSelector('#tacticalPanel',{state:'hidden'})
+console.log('keyboard cancel',await p.evaluate(()=>document.querySelector('#tacticalMode').outerHTML.slice(0,195)+' / '+document.querySelector('#panel').innerText.slice(0,95)),errors)
+await p.waitForTimeout(300)
+console.log('after',await p.evaluate(()=>document.querySelector('#tacticalMode').outerHTML.slice(0,195)+' / '+document.querySelector('#panel').innerText.slice(0,95)),errors)
+await p.waitForFunction(()=>!document.querySelector('#tacticalMode').disabled)
+await p.keyboard.press('z')
+await p.waitForSelector('#tacticalPanel:not([hidden]) .tacGo:enabled',{state:'attached'})
+await p.keyboard.press('Enter')
+await p.waitForSelector('#tacticalPanel',{state:'hidden'})
+await p.waitForFunction(()=>JSON.parse(localStorage.getItem('survivor.rift.v1.delta-wreck11'))?.ships?.some(a=>a.bastion&&a.jammed>10))
+console.log('saved suppression via keyboard without network')
+console.log('final renderer',await p.getAttribute('#flight','data-graphics'))
+assert(!errors.length,errors.join(','))
+}finally{await b.close()}
+})().catch(e=>{console.error(e.stack.slice(0,600));process.exit(1)})

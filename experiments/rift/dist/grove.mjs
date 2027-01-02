@@ -303,3 +303,35 @@ export function meadow(v,s,obj,shade,region){
  }
  if(at)obj(data.subarray(0,at),meadowOrigin,32)
 }
+
+// Torn wood uses real cross-sections. Longitudinal bark strips, broken
+// lateral branches and the radial fibres share the same local coordinates.
+export function timber(h,id){
+ const stump=id>=5,k=id%5,seed=random(733+k*191)
+ const bark=stump?0x664630:0x735139
+ if(stump){
+  const n=10
+  const root=Array.from({length:n},(_,i)=>[cos(i*tau/n)*.14,sin(i*tau/n)*.14,-.013])
+  const rim=root.map(([x,y])=>[x*.67,y*.67,.15+seed()*.23])
+  h.solid(root,rim,bark,3)
+  h.solid(rim,rim.map(([x,y,z])=>[x*.79,y*.79,z+.017]),0xd59555,3)
+  for(let i=0;i<6;i++)stem(h,[0,0,.12],around([0,0,.01],i*2.4,.21+.17*seed(),0),.057,.011,4,bark)
+  return
+ }
+ const start=[-.49,0,0],end=[.51,.02,.018]
+ stem(h,start,end,.086,.041,10,bark)
+ for(const [p,r] of [[start,.086],[end,.041]]){
+  const ring=i=>[p[0],p[1]+r*cos(i*tau/10),p[2]+r*sin(i*tau/10)]
+  for(let i=0;i<10;i++)h.tri(p,ring(i),ring(i+1),[0,0,0],0xbf9363,3)
+ }
+ for(let i=0;i<8;i++){
+  const a=i*tau/8,d=.057*seed()
+  stem(h,[-.5,cos(a)*.045,sin(a)*.045],[-.51-d,cos(a)*.067,sin(a)*.067],.024,.005,4,0xc18952)
+ }
+ for(let i=0;i<9;i++){
+  const a=i*2.4,x=i*.087-.26
+  const p=[x,.012,0],q=[x+.11,cos(a)*(.18+.05*seed()),sin(a)*.17]
+  stem(h,p,q,.024,.01,4,bark)
+  if(i%2)stem(h,q,[x+.22,q[1]*1.17,q[2]+.051],.012,0,3,0x96673f)
+ }
+}

@@ -1,3 +1,6 @@
+import {has as pro} from './advanced.mjs'
+import {hasPerk as perk} from './mastery.mjs'
+import {linked,online} from './doctrine.mjs'
 // Delta ordnance. All distances and heat weights are fictional game parameters.
 // The save contains IDs and world coordinates, never actor references.
 const {atan2,cos,sin,hypot,min,max,abs,PI}=Math
@@ -38,6 +41,10 @@ export function comet(s,q,api){
    r:b.r,rig:b.rig,second:j,dir:u,age:0,duration:b.time+j*.19,trail:[]})
  }
  if(b.rig){
+  if(linked(s,'siege'))for(const pod of s.pods)if(online(s,pod)){
+   api.fx(s,'pulse',pod,'#92fff3',0)
+   for(const a of s.ships)if(!a.port&&!a.insulated&&a.hp>0&&D(a,pod)<215&&!api.occluded(s,pod,a)&&!api.shelf(s,pod,a))a.jammed=max(a.jammed||0,t+2)
+  }
   h.angle=u;h.kick=t;h.volley=t+(has(s,5,2)?1.25:2.1)
   if(t>=h.pursuit&&s.ships.some(a=>a.hp>0&&['gun','core','carrier'].includes(a.type)&&D(a,q)<b.r+a.r)){
    api.beginWave(s,p,5,7);h.pursuit=t+14;h.warning=t+5
@@ -56,6 +63,9 @@ function arc(s,b,dt,api){
  // The blast lingers just long enough to cut through the middle of a volley.
  // It cannot stop a siege shell or guard the entire route indefinitely.
  s.fronts.push({x:b.tx,y:b.ty,z:b.tz,r:b.r,born:s.t,until:s.t+.38})
+ if(!b.rig&&linked(s,'glass'))for(const a of s.rocks)if(D(a,b)<b.r+a.r){
+  a.glassUntil=s.t+9;api.fx(s,'shield',a,'#68fff5',2);api.say(s,'Раскалённая жила · включите резак',2)
+ }
  if(b.rig)api.bomb(s,b,api)
  else api.detonate(s,b,b.r,b.second?54:91,'comet')
  return false
@@ -73,9 +83,9 @@ export function salvo(s,source,kind,target){
  const enemy=source!==s.p,f=series[kind],serial=++s.projectileId
  const n=enemy?f.n:(kind==='hammer'?3:has(s,7,2)?9:6)+(has(s,7,3)?(kind==='hammer'?2:3):0)
  let goals=[target]
- if(!enemy){
+ if(!enemy&&!(target.jammed>s.t)&&!(pro(s,7,2)&&target.hp>=target.max)){
   const pool=s.ships.concat(s.hive.fly).filter(a=>a!==target&&!a.caught&&!a.roost&&a.hp>0&&D(source,a)<=rackRange(s)&&D(a,target)<320)
-  goals.push(...pool.sort((a,b)=>D(a,target)-D(b,target)).slice(0,2))
+  goals.push(...pool.sort((a,b)=>D(a,target)-D(b,target)).slice(0,pro(s,7,1)?4:2))
  }
  const duration=D(source,target)/f.speed+.13
  for(let j=0;j<n;j++){
@@ -90,7 +100,7 @@ export function salvo(s,source,kind,target){
 export const rackRange=s=>824+(s.found.includes(1)?95:0)
 export function rackTarget(s,i={}){
  const pool=s.ships.concat(s.hive.fly).filter(a=>a.hp>0&&!a.roost&&!a.caught&&(!a.port||['rocket','gun'].includes(a.method))&&D(a,s.p)<=rackRange(s)&&(!['core','carrier'].includes(a.type)||a.exposed))
- const rank=a=>D(a,s.p)-(a.port?420:0)+(i.aim==null?0:abs(turn(A(s.p,a)-i.aim))*382)
+ const rank=a=>D(a,s.p)-(a.port?420:a.jammed>s.t?(a.courier?790:330):a.relay?175:0)+(i.aim==null?0:abs(turn(A(s.p,a)-i.aim))*382)
  return pool.sort((a,b)=>rank(a)-rank(b))[0]
 }
 export function fireRack(s,i,api){
@@ -101,7 +111,7 @@ export function fireRack(s,i,api){
 }
 function commitRack(s,target){
  salvo(s,s.p,has(s,7,1)?'hammer':'lance',target)
- s.nextRack=s.t+5.4;s.lastShot=s.t;s.manual++
+ s.nextRack=s.t+(s.hullFault===2&&!pro(s,3,2)?7.2:5.4);s.lastShot=s.t;s.manual++
 }
 // Explicit primary target for the opt-in tactical lab. The ordinary salvo's
 // secondary targets and post-launch flight remain exactly the same.
@@ -118,9 +128,14 @@ function seek(s,b){
  return (b.fly?s.hive.fly:s.ships).find(a=>a.id===b.to&&a.hp>0&&!a.caught)
 }
 function launch(s,b,api){
- const a=b.enemy?s.ships.find(a=>a.id===b.src&&a.hp>0&&!a.caught&&a.stun<=s.t):s.p
+ let a=b.enemy?s.ships.find(a=>a.id===b.src&&a.hp>0&&!a.caught&&a.stun<=s.t):s.p
  if(!a||!b.enemy&&(s.hive.left>0||s.hive.stand||!s.rack||s.grip))return
- const target=seek(s,b)||b,u=A(a,target),lateral=b.enemy?(a.heavy?24:14):18
+ const target=seek(s,b)||b
+ if(!b.enemy&&b.j%2&&linked(s,'cross')){
+  const pod=s.pods.find(p=>online(s,p)&&D(p,target)<=620&&D(p,s.p)>70&&!api.occluded(s,p,target)&&!api.shelf(s,p,target))
+  if(pod){a=pod;a.exposedUntil=s.t+2.6;api.fx(s,'cannon',pod,'#91ffdb',1)}
+ }
+ const u=A(a,target),lateral=b.enemy?(a.heavy?24:14):18
  const x=a.x-sin(u)*b.side*lateral,y=a.y+cos(u)*b.side*lateral
  const dir=u+b.side*(b.mark?.05:min(.83,D(a,target)*.0015)*(.72+(b.j%3)*.14))
  const m={...b,id:++s.projectileId,tx:target.x,ty:target.y,tz:target.z,x,y,z:a.z+6,dir,age:0,vx:0,vy:0,vz:0,trail:[]}
@@ -139,7 +154,7 @@ function counter(s,a,m,api){
  const u=A(m,a),d=D(a,m),player=m.enemy
  if(d>500||d<39||m.mark||m.bait||m.miss)return
  if(player?!s.fixed||s.hive.stand||s.grip||s.catchId!=null:!['guard','interceptor','flank','scout','jammer'].includes(a.type))return
- if(!player&&(a.stun>s.t||a.caught))return
+ if(!player&&(a.stun>s.t||a.jammed>s.t||a.caught))return
  if(!player&&a.evaded!==m.serial&&!(a.evadeReady>s.t)&&d>105){
   // Break across the line of fire. A second attack before recovery catches the pilot.
   const side=sin(a.dir-u)<0?-1:1
@@ -160,7 +175,7 @@ function counter(s,a,m,api){
  api.fx(s,'decoy',a,'#ffb439',0)
 }
 function divert(s,m,a){
- if(m.mark||m.bait||m.miss||D(m,a)>514)return
+ if(m.mark||m.bait||m.miss||D(m,a)>514||!m.enemy&&a.magnetic>s.t)return
  const facing=max(0,cos(a.dir-A(m,a)))||0
  let heat=(.58+facing*.7+(a.dash?1.9:0))/(1+D(a,m)/330),choice
  for(const b of s.decoys){
@@ -290,6 +305,13 @@ export function reverseOne(s,api,chosen){
  const dir=A(m,source)
  Object.assign(m,{kind:'rebound',enemy:false,fly:false,to:source.id,age:0,trail:[],
   dir,tx:source.x,ty:source.y,tz:source.z,vx:0,vy:0,vz:0})
+ if(perk(s,'back')&&!(s.suppressed>s.t))s.p.shield=min(s.maxShield,s.p.shield+14)
+ if(perk(s,'safe'))s.p.hp=min(s.maxHp,s.p.hp+12)
+ if(perk(s,'echo')&&!source.insulated)source.jammed=max(source.jammed||0,s.t+3)
+ if(perk(s,'relay')&&s.pods.some(p=>p.hp>0&&D(s.p,p)<240)){
+  for(const b of s.missiles.filter(b=>b.enemy&&!b.mark&&!b.miss&&D(s.p,b)<340).slice(0,2)){b.miss=true;api.fx(s,'parry',b)}
+ }
+ if(linked(s,'wake')){s.wakeUntil=s.t+4;api.say(s,'Рывок в течение 4 с выпустит ловушки',2)}
  s.returns++;s.intercepts++;s.returnAt=s.t
  s.links.push({x:s.p.x,y:s.p.y,z:s.p.z,x2:m.x,y2:m.y,z2:m.z,life:.17,col:'#a4fff3'})
  api.fx(s,'parry',m);api.fx(s,'rebound',m,'#86fff0',0)
@@ -350,7 +372,7 @@ function flight(s,m,dt,api){
    api.fx(s,'nova',m,'#ef9261',4);return false
   }
  }
- if(api.rockAt(m.x,m.y,m.z)){api.blast(s,m);return false}
+ if(api.rockAt(m.x,m.y,m.z,s.broken,s)){api.blast(s,m);return false}
  if(m.z<65&&s.blocks.some(b=>b.hp>0&&D(b,m)<b.r+4)){
   impact(s,m,f,api);return false
  }

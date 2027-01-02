@@ -1,106 +1,242 @@
-import {limit,skill} from "./specialties.mjs"
-import {advice,actionLabels,canPlan,labConfig,targetFor,targetLabel,targets} from './nanotactics.mjs'
-
+import {limit,skill} from './specialties.mjs'
+import {advice,actionLabels,canPlan,targetFor,targetLabel,targets} from './nanotactics.mjs'
+const {min,max,hypot,cos,sin,atan2}=Math
+const tag=(parent,kind,css,text)=>{
+ const n=document.createElement(kind);n.className=css||'';parent.append(n)
+ if(text)n.textContent=text
+ return n
+}
+const txt=(n,text)=>{if(n.textContent!==text)n.textContent=text}
 const css=`
-#tacticalMode{pointer-events:auto;border-color:#78e3ddaa;min-height:44px;background:linear-gradient(145deg,#163d55,#031924);white-space:nowrap}
-#tacticalMode[aria-pressed="true"]{background:#1d595f;color:#d8fff8}
-#tacticalMode span,#tacticalMode small{display:block;color:inherit;letter-spacing:0;text-transform:none;font-size:inherit}
-#tacticalMode small{font-weight:400;font-size:10px;color:#b8dcd9;margin-top:1px;max-width:170px;overflow:hidden;text-overflow:ellipsis}
-#tacticalPanel{position:absolute;z-index:5;pointer-events:auto;left:var(--pad);bottom:var(--foot);width:min(250px,calc(100vw - 24px));padding:8px 10px;background:#061b29f2;border:1px solid #79e4d7a8;border-radius:10px;color:#e0fff8;text-align:center;box-shadow:0 6px 24px #0008;font-size:12px;line-height:1.3}
-#tacticalPanel.right{left:auto;right:var(--pad)}
-#tacticalPanel .tacActions{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:4px}
-#tacticalPanel .tacTarget{width:100%;margin-top:4px}
-#tacticalPanel button{pointer-events:auto;min-height:44px;padding:0 7px;flex:1;white-space:nowrap}
-#tacticalPanel .tacTarget{min-height:44px;color:#e1fff6;border-color:#82edcf7a;white-space:normal}
-#tacticalPanel .tacQueue{min-height:16px;margin-top:4px;color:#ffdc88;overflow-wrap:anywhere}
-#tacticalPanel .tacStatus{min-height:14px;color:#bdd2da;font-size:11px}
-#tacticalPanel .tacGo{background:#22635d;color:#ddfff5;border-color:#89f1d0}
-#tacticalMarker{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,-50%);height:32px;width:32px;border:2px solid #8ffff0;border-radius:50%;box-shadow:0 0 7px #65e9db;display:grid;place-items:center}
-#tacticalMarker span{position:absolute;bottom:calc(100% + 4px);color:#e8fff9;background:#061c29d9;padding:2px 6px;border-radius:5px;white-space:nowrap;font-size:11px;font-weight:700}
-#tacticalMarker.suppressed{border-color:#ffda8b;box-shadow:0 0 8px #f4ba62}
-#deck.tactical-planning #arms,#deck.tactical-planning #move,#deck.tactical-planning #zoom,#deck.tactical-planning #toast{visibility:hidden}
-#deck.tactical-planning #middle{display:none}
-@media (max-height:380px){#tacticalPanel{padding:5px 8px}#tacticalPanel .tacActions{margin-top:3px}#tacticalPanel .tacStatus{min-height:12px}}
-@media (max-width:680px) and (orientation:landscape){#tacticalMode{font-size:11px;padding:0 7px}#tacticalMode small{max-width:103px}#tacticalPanel{width:216px}#tacticalPanel button{font-size:11px;padding:0 5px}}
+#tacticalMode{position:relative;min-width:110px;min-height:51px;touch-action:none;color:#b4ffed;border:1px solid #6affdc;background:linear-gradient(115deg,#103e4b var(--s),#0b1729 var(--s));padding:5px 10px}
+#tacticalMode b{display:block;font-size:15px}
+#tacticalMode small{display:block;font-size:10px;line-height:1.26;letter-spacing:.03em}
+#deck.tactical-planning :is(#power,#mission,#toast,#top,#controls,#meter,#focus,#cast,#zoom,#rescue,#responses){visibility:hidden}
+#tacticalPanel{position:absolute;inset:0;pointer-events:none;z-index:6;display:flex;flex-direction:column;justify-content:end;align-items:center;padding:0 6px max(6px,env(safe-area-inset-bottom));max-height:none;overflow:visible}
+#tacticalPanel[hidden],#tacticalPanel [hidden],#tacticalMarker[hidden]{display:none!important}
+#tacticalPanel button{pointer-events:auto;font:700 14px Inter,sans-serif;min-height:47px;min-width:57px;padding:6px 13px;color:#edffff;border-radius:12px;background:#061925f7;border:1px solid #52758a;touch-action:manipulation}
+#tacticalPanel .readout{position:absolute;top:8px;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center;padding:8px 17px 11px 12px;max-width:92vw;color:#f5fcff;box-shadow:0 2px 16px #04101975;background:#061622ed;overflow:hidden;border-radius:11px;text-align:left}
+#tacticalPanel .readout strong{grid-row:1/3;font-size:21px;color:#8effdf;min-width:54px;font-variant-numeric:tabular-nums;padding-right:10px;text-align:center;border-right:1px solid #8cc4cd66}
+#tacticalPanel .readout span{font-size:12px;color:#b1d6de}
+#tacticalPanel .readout b{font-size:14px}
+#tacticalPanel .readout i{position:absolute;height:3px;bottom:0;background:#60fbe2}
+#tacticalPanel .row13{display:flex;justify-content:center;max-width:98vw;align-items:center;gap:6px;margin-top:5px}
+#tacticalPanel .tacGo{background:linear-gradient(120deg,#abffce,#6fe7e7);color:#001d25;min-width:min(32vw,204px);max-width:40vw;border:0;line-height:1.16}
+#tacticalPanel .tacGo small{display:block;font-size:11px;color:#134859;margin-top:2px}
+#tacticalPanel .ops{overflow:auto;pointer-events:auto;justify-content:start;padding:2px;max-width:96vw}
+#tacticalPanel .ops button{flex:none}
+#tacticalPanel .ops button:enabled{color:#ffdc96;border-color:#e4b457}
+#tacticalPanel button:disabled{opacity:.55}
+#tacticalPanel .orders13{background:#041523ed;color:#ffe1a1;font-size:13px;font-weight:bold;padding:5px 10px;border-radius:8px}
+#tacticalMarker{position:absolute;pointer-events:none;transform:translate(-50%,-50%);border:none;box-shadow:none;background:none;width:50px;height:50px}
+@media(max-height:350px),(max-width:720px){
+ #tacticalPanel .readout{padding:5px 10px 8px;top:4px;gap:2px 7px}
+ #tacticalPanel .readout b{font-size:13px}
+ #tacticalPanel .readout strong{font-size:17px}
+ #tacticalPanel button{font-size:12px;padding:4px 8px;min-height:42px}
+ #tacticalPanel .row13{gap:4px;margin-top:3px}
+ #tacticalMode{min-width:93px;min-height:43px;padding:4px 7px}
+ #tacticalMode b{font-size:13px}
+}
 `
-const set=(a,t)=>{if(a.textContent!==t)a.textContent=t}
-const el=(tag,cls,t)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(t)set(a,t);return a}
 export class TacticalUI{
- constructor(deck,plan,callbacks){
-  this.deck=deck;this.plan=plan;this.cb=callbacks;this.last=null;this.noteUntil=0;this.wasActive=false;this.lastSelected=null
-  const style=el('style');style.textContent=css;document.head.append(style)
-  const button=(root,txt,fn,cls='')=>{const b=el('button',cls,txt);b.type='button';b.onclick=fn;root.append(b);return b}
-  this.mode=button(document.getElementById('middle'),'Нанотактика',callbacks.toggle);this.mode.id='tacticalMode';this.mode.hidden=true;this.mode.title='Нанотактика · Z'
-  this.mode.setAttribute('aria-controls','tacticalPanel');this.mode.setAttribute('aria-pressed','false')
-  this.modeText=el('span');this.modeNote=el('small');this.mode.replaceChildren(this.modeText,this.modeNote)
+ constructor(deck,plan,cb){
+  this.deck=deck;this.plan=plan;this.cb=cb
+  tag(document.head,'style','',css)
   const hud=document.getElementById('hud')
-  this.panel=el('section');this.panel.id='tacticalPanel';this.panel.hidden=true;this.panel.setAttribute('role','region');this.panel.setAttribute('aria-label','План действий');hud.append(this.panel)
-  this.title=el('div','','Выберите цель на поле или кнопкой');this.panel.append(this.title)
-  this.target=button(this.panel,'Следующая цель',callbacks.cycle,'tacTarget');this.target.setAttribute('aria-label','Выбрать следующую цель')
-  const actions=el('div','tacActions');this.panel.append(actions);this.actions={}
-  for(const [kind,label] of Object.entries(actionLabels))this.actions[kind]=button(actions,label,()=>callbacks.add(kind))
-  this.status=el('div','tacStatus');this.status.setAttribute('role','status');this.panel.append(this.status)
-  this.queue=el('div','tacQueue');this.panel.append(this.queue)
-  const finish=el('div','tacActions');this.panel.append(finish)
-  this.go=button(finish,'Исполнить',callbacks.commit,'tacGo');this.undo=button(finish,'↶',callbacks.undo);this.undo.title='Убрать последнюю команду';this.cancel=button(finish,'Отмена',callbacks.cancel)
-  this.marker=el('div');this.marker.id='tacticalMarker';this.marker.hidden=true;this.marker.setAttribute('aria-hidden','true');this.markLabel=el('span');this.marker.append(this.markLabel);hud.append(this.marker)
+  const btn=(p,t,f,cl)=>{const a=tag(p,'button',cl,t);a.type='button';a.onclick=f;return a}
+  this.mode=btn(document.getElementById('middle'),' ',e=>{if(!e.detail)cb.toggle()})
+  this.mode.id='tacticalMode';this.modeText=tag(this.mode,'b');this.note=tag(this.mode,'small')
+  this.layer=tag(hud,'canvas');this.layer.style='position:absolute;inset:0;pointer-events:none;z-index:3'
+  this.panel=tag(hud,'section');this.panel.id='tacticalPanel'
+  this.marker=tag(hud,'div');this.marker.id='tacticalMarker'
+  const r=tag(this.panel,'div','readout')
+  this.clock=tag(r,'strong');this.title=tag(r,'b');this.info=tag(r,'span');this.time=tag(r,'i')
+  this.queue=tag(this.panel,'div','orders13')
+  this.ops=tag(this.panel,'div','row13 ops');this.tools={}
+  for(const [k,n] of Object.entries(actionLabels))this.tools[k]=btn(this.ops,n,()=>cb.add(k))
+  const bar=tag(this.panel,'div','row13')
+  this.cancel=btn(bar,'Отмена',cb.cancel)
+  this.manual=btn(bar,'Серия',()=>{this.edit=!this.edit;plan.orders.length=0;plan.last='';this.update(plan.bound,this.view)})
+  this.undo=btn(bar,'Назад',cb.undo)
+  this.go=btn(bar,'',()=>this.edit?cb.commit():cb.quick(),'tacGo')
+  this.goTitle=tag(this.go,'b');this.goDesc=tag(this.go,'small')
+  this.next=btn(bar,'Цель ›',()=>{plan.last='';cb.cycle()})
+  this.mode.addEventListener('pointerdown',e=>this.begin(e,true))
+  addEventListener('click',e=>{
+   const g=this.guard
+   if(g&&performance.now()-g.t<510&&hypot(g.x-e.clientX,g.y-e.clientY)<14){e.preventDefault();e.stopImmediatePropagation();this.guard=null}
+  },true)
+  addEventListener('pointerdown',()=>this.guard=null,true)
+  addEventListener('pointermove',e=>this.move(e),true)
+  addEventListener('pointerup',e=>this.end(e),true)
+  addEventListener('pointercancel',e=>{if(this.drag?.id===e.pointerId){this.drag=null;this.view.frameLock=false;if(plan.planning)cb.cancel()}},true)
+  this.hide()
  }
- pick(s,v,x,y){
-  if(!this.plan.planning||!Number.isFinite(x)||!Number.isFinite(y))return false
-  let best=null,dd=Infinity
-  for(const a of targets(s)){
-   const q=v.lens.screen(a.x,a.y,a.z-s.p.z),d=Math.hypot(q[0]-x,q[1]-y)
-   if(d<dd&&d<=Math.max(28,a.r*v.lens.scale+12)){best=a;dd=d}
+ begin(e,start=false){
+  if(e.button===2){if(this.plan.planning)this.cb.cancel();return}
+  if(this.drag||e.button>0)return
+  e.stopPropagation();e.preventDefault()
+  const x=e.clientX,y=e.clientY
+  if(start&&!this.plan.planning)this.cb.toggle()
+  if(!this.plan.planning)return
+  this.view.frameLock=true
+  this.drag={id:e.pointerId,x,y,start,stroke:[],initial:this.plan.selected}
+  if(!start)this.move(e)
+ }
+ move(e){
+  const d=this.drag,p=this.plan,s=p.bound,v=this.view
+  if(!d||e.pointerId!==d.id||!p.planning)return
+  e.preventDefault();e.stopPropagation()
+  const x=e.clientX,y=e.clientY,dx=x-d.x,dy=y-d.y,l=v.lens
+  const distance=hypot(dx,dy)
+  if(d.start&&distance<14){
+   d.back=d.moved;d.hit=null;d.point=null
+   if(d.back)p.choose(s,d.initial)
+   return
   }
-  return best?this.plan.choose(s,best.id):false
+  d.moved=true;d.back=false
+  const all=targets(s),project=a=>l.screen(a.x,a.y,(a.z??s.p.z)-s.p.z)
+  let hit,dd=Infinity
+  for(const a of all){
+   const [u,w]=project(a),gap=hypot(x-u,y-w)
+   if(gap<dd&&gap<max(39,min(69,(a.r||12)*l.scale+15))){dd=gap;hit=a}
+  }
+  if(d.start&&!hit&&all.length&&!s.hive.left){
+   // A thumb can scroll the target list without crossing the screen.
+   const i=max(0,all.findIndex(a=>a.id===d.initial))
+   const step=Math.round(dx/49)
+   hit=all[(i+step%all.length+all.length)%all.length]
+  }
+  if(hit){
+   p.choose(s,hit.id);p.last=''
+   if(!d.start&&this.edit&&!d.stroke.includes(hit.id)&&d.stroke.length<limit(s)){
+    d.stroke.push(hit.id)
+    if(d.stroke.length>1)p.paint(s,d.stroke)
+   }
+  }
+  d.cursor=[x,y];d.point=hit||l.world(x,y);d.hit=hit
+ }
+ end(e){
+  const d=this.drag
+  if(!d||d.id!==e.pointerId)return
+  this.move(e);this.drag=null;this.view.frameLock=false
+  this.guard={x:e.clientX,y:e.clientY,t:performance.now()}
+  if(!this.plan.planning||!d.moved)return
+  if(d.back){this.cb.cancel();return}
+  if(this.plan.bound.hive.left>0){this.cb.quick(d.point);return}
+  if(this.edit)return
+  if(!d.hit){this.plan.last='Коснитесь врага или нажмите «Атаковать»';return}
+  this.cb.quick()
  }
  update(s,v){
-  const active=this.plan.planning,visible=canPlan(s)
-  this.mode.hidden=!visible&&!this.plan.busy;this.panel.hidden=!active;this.deck.classList.toggle('tactical-planning',active)
-  this.mode.setAttribute('aria-pressed',String(active));this.mode.setAttribute('aria-expanded',String(active))
-  this.mode.disabled=!active&&(this.plan.executing||!visible||s.planAfter>s.t||this.plan.charge(s)<=labConfig.entry)
-  set(this.modeText,(this.plan.executing?'Исполняется':'Тактика')+' · '+(s.planAfter>s.t?'…':this.plan.charge(s).toFixed(1)+' с'))
-  if(this.last!==this.plan.last){this.last=this.plan.last;this.noteUntil=(s?.t||0)+2.4}
-  set(this.modeNote,!active&&this.last&&(s?.t||0)<this.noteUntil?this.last:'')
-  if(active){
-   set(this.title,'Запас '+this.plan.charge(s).toFixed(1)+' с · Выберите цель')
-   if(!this.wasActive)this.target.focus({preventScroll:true})
-   const a=targetFor(s,this.plan.selected)
-   if(!this.wasActive||this.lastSelected!==this.plan.selected){const x=a?v.lens.screen(a.x,a.y,a.z-s.p.z)[0]:v.w*.7;this.panel.classList.toggle('right',x<v.w/2);this.lastSelected=this.plan.selected}
-   set(this.target,a?targetLabel(a)+' · '+Math.round(Math.hypot(a.x-s.p.x,a.y-s.p.y))+' м ›':'Выбрать цель ›')
-   for(const [kind,b] of Object.entries(this.actions)){
-    b.hidden=kind==='swarm'?!skill(s,'flight'):['catch','dodge'].includes(kind)?!skill(s,kind):kind==='rack'&&!s.rack
-    b.disabled=!this.plan.canAdd(s,kind)
-   }
-   this.undo.disabled=!this.plan.orders.length
-   set(this.queue,this.plan.orders.length?'План: '+this.plan.orders.map(o=>actionLabels[o.kind]+'').join(' → '):'Команд в плане · до '+limit(s))
-   set(this.status,this.plan.last||(this.plan.orders.length&&a?.relayKey?'Подтвердите готовый план':advice(s,a)))
-   this.go.disabled=!this.plan.orders.length||this.plan.charge(s)<labConfig.order*this.plan.orders.length
-  }
-  if(!active&&this.wasActive&&!this.mode.disabled&&!this.mode.hidden)this.mode.focus({preventScroll:true})
+  this.view=v
+  const p=this.plan,active=p.planning,rush=s?.hive?.left>0
+  if(active&&!this.wasActive){this.edit=false;this.drag=null}
   this.wasActive=active
-  if(this.tracks)this.tracks.hidden=!active
-  if(active&&v.lens){
-   const canvas=this.tracks??=document.createElement('canvas')
-   if(!canvas.isConnected){canvas.style='position:absolute;inset:0;pointer-events:none;z-index:1'
-   this.marker.before(canvas)}
-   if(canvas.width!==v.w||canvas.height!==v.h){canvas.width=v.w;canvas.height=v.h}
-   const c=canvas.getContext('2d')
-   c.clearRect(0,0,v.w,v.h)
-   for(const a of targets(s).slice(0,12)){
-    const [x,y]=v.lens.screen(a.x,a.y,a.z-s.p.z),[u,w]=v.lens.screen(a.x+(a.vx||0)*.39,a.y+(a.vy||0)*.39,a.z-s.p.z)
-    c.strokeStyle=a.threat?'#ff8b67':'#5ceadc';c.lineWidth=2;c.setLineDash([6,5]);c.beginPath();c.moveTo(x,y);c.lineTo(u,w);c.stroke()
-    c.beginPath();c.arc(x,y,18,0,Math.PI*2);c.stroke()
+  this.mode.hidden=!canPlan(s)&&!active
+  const wait=max(0,(s.planAfter||0)-s.t),reserve=p.charge(s)
+  this.mode.disabled=!!(p.executing||wait||reserve<(rush?1.05:.9))
+  txt(this.modeText,rush?'Бросок':'Замедлить')
+  txt(this.note,wait?'через '+wait.toFixed(1)+' с':reserve<(rush?1.05:.9)?'зарядка':rush?'Проведи путь':'Выбрать цель')
+  this.mode.style.setProperty('--s',reserve*12.5+'%')
+  this.panel.hidden=this.marker.hidden=this.layer.hidden=!active
+  this.deck.classList.toggle('tactical-planning',active)
+  if(!active){this.drag=null;v.frameLock=false;return}
+  const all=targets(s)
+  let a=targetFor(s,p.selected)
+  if(!a&&all.length){a=all[0];p.choose(s,a.id)}
+  const d=this.drag?.moved?this.drag:null
+  this.manual.hidden=rush;this.undo.hidden=this.ops.hidden=this.queue.hidden=!this.edit
+  this.next.hidden=rush||all.length<2
+  txt(this.manual,this.edit?'Авто':'Серия')
+  const keys=this.edit?[]:p.quickKeys(s,a)
+  const free=max(0,reserve-.45*(this.edit?p.orders.length:keys.length))
+  const seconds=free+(p.grace||0)
+  txt(this.clock,seconds.toFixed(1).replace('.',','))
+  this.clock.style.color=seconds<1.6?'#ff966b':'#8effdf'
+  this.time.style.width=min(100,seconds*10.36)+'%'
+  const title=this.edit?'Проведите по врагам или выберите оружие':rush?'Укажите точку за строем противника':d?.back?'Отпустите для отмены':d?.hit?'Отпустите для атаки':'Коснитесь врага или нажмите «Атаковать»'
+  txt(this.title,title)
+  txt(this.info,p.last||(rush?'Рой пройдёт сквозь все цели на пути':a?targetLabel(a)+' · '+Math.round(hypot(a.x-s.p.x,a.y-s.p.y))+' м  /  '+advice(s,a):'Целей поблизости нет · отмените замедление'))
+  const ready=!!a&&(rush||keys.length>0)
+  this.go.disabled=this.edit?!p.orders.length||reserve+.000001<.45*p.orders.length:!ready
+  txt(this.goTitle,this.edit?'Исполнить':rush?'Бросок Роя':a?.threat?'Отразить':!a?'Нет цели':!ready?(a.port?({nano:'Нужен Рой',cut:'Нужен резак'}[a.method]||'Смените оружие'):'Нет выстрела'):'Атаковать')
+  this.goDesc.hidden=this.edit||rush||!keys.length||!!a?.threat
+  txt(this.goDesc,keys.map(k=>actionLabels[k]).join(' → '))
+  if(this.edit){
+   this.undo.disabled=!p.orders.length
+   txt(this.queue,p.orders.length?p.orders.map((o,i)=>(i+1)+' · '+actionLabels[o.kind]).join('   →   '):'Мест в серии · '+limit(s))
+   for(const [k,b] of Object.entries(this.tools)){
+    b.hidden=k==='swarm'?!skill(s,'flight'):['catch','dodge'].includes(k)?!skill(s,k):k==='rail'?s.rack||!!a?.relayKey:k==='rack'&&!s.rack
+    b.disabled=!p.canAdd(s,k)
    }
   }
-  const effect=this.plan.effect
-  const o=active?targetFor(s,this.plan.selected):effect&&s?.t<effect.until?s.ships.find(a=>a.id===effect.id&&a.hp>0):null
-  if(!o||!v.lens){this.marker.hidden=true;return}
-  const [x,y]=v.lens.screen(o.x,o.y,o.z-s.p.z)
-  if(x<12||y<12||x>v.w-12||y>v.h-12){this.marker.hidden=true;return}
-  this.marker.hidden=false;this.marker.style.left=x+'px';this.marker.style.top=y+'px'
-  const r=Math.max(32,Math.min(86,2*o.r*v.lens.scale+10));this.marker.style.width=r+'px';this.marker.style.height=r+'px'
-  const suppressed=!active&&effect&&s.t<effect.until;this.marker.classList.toggle('suppressed',!!suppressed);set(this.markLabel,suppressed?'Подавлен':targetLabel(o))
+  this.draw(s,v,a,all,d,rush)
  }
- hide(){this.wasActive=false;this.mode.hidden=this.panel.hidden=this.marker.hidden=true;this.deck.classList.remove('tactical-planning')}
+ draw(s,v,a,all,drag,rush){
+  const cv=this.layer,p=this.plan,l=v.lens,w=v.w,h=v.h
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const c=cv.getContext('2d')
+  const xy=o=>l.screen(o.x,o.y,(o.z??s.p.z)-s.p.z)
+  const [x0,y0]=xy(s.p),target=rush&&drag?drag.point:a
+  c.clearRect(0,0,w,h)
+  const shade=c.createRadialGradient(x0,y0,24,x0,y0,w*.63)
+  shade.addColorStop(0,'#05172819');shade.addColorStop(1,'#020917a6')
+  c.fillStyle=shade;c.fillRect(0,0,w,h)
+  const line=(x,y,u,z,col,size)=>{c.strokeStyle=col;c.lineWidth=size;c.beginPath();c.moveTo(x,y);c.lineTo(u,z);c.stroke()}
+  const route=(o,end,color)=>{
+   const [x,y]=xy(o),[u,z]=xy(end),dx=u-x,dy=z-y,n=hypot(dx,dy)||1
+   const head=atan2(dy,dx)
+   c.save();c.translate(x,y);c.rotate(head)
+   if(rush){
+    c.fillStyle='#57ffdb35';c.fillRect(0,-21,n,42)
+    for(const j of [-21,21])line(0,j,n,j,'#6cffdd88',1)
+   }
+   for(let j=25+(performance.now()*.037)%34;j<n-23;j+=34){
+    line(j-5,-4,j,0,color,1.8);line(j-5,4,j,0,color,1.8)
+   }
+   c.restore()
+  }
+  if(target){
+   const [u,y]=xy(target)
+   this.marker.style.left=u+'px';this.marker.style.top=y+'px'
+   if(!p.orders.length)route(s.p,target,'#a1fff1')
+  }else this.marker.hidden=true
+  for(const o of p.orders){
+   const b=targetFor(s,o.targetId);if(b)route(s.p,b,'#ffd174')
+  }
+  const visible=all.slice(0,16)
+  if(a&&!visible.some(o=>o.id===a.id))visible.push(a)
+  for(const b of visible){
+   const [x,y]=xy(b),on=b.id===a?.id,r=on?max(21,min(45,(b.r||0)*l.scale+6)):12
+   const paint=b.threat?'#ff906c':on?'#ffe191':'#7efcff'
+   if(b.threat){
+    c.setLineDash([6,5]);line(x,y,x0,y0,'#ff856f',1.8);c.setLineDash([])
+   }
+   if((on||b.threat)&&hypot(b.vx||0,b.vy||0)>12){
+    const [u,z]=xy({...b,x:b.x+b.vx*.48,y:b.y+b.vy*.48})
+    c.setLineDash([4,4]);line(x,y,u,z,paint,1.6);c.setLineDash([])
+    c.fillStyle=paint;c.fillRect(u-2,z-2,4,4)
+   }
+   if(x<8||x>w-8||y<8||y>h-8){
+    if(on){const u=max(16,min(w-16,x)),z=max(73,min(h-72,y));c.save();c.translate(u,z);c.rotate(atan2(y-y0,x-x0));c.fillStyle=paint;c.beginPath();c.moveTo(11,0);c.lineTo(-8,-7);c.lineTo(-8,7);c.fill();c.restore()}
+    continue
+   }
+   for(let j=0;j<4;j++){
+    const dx=j%2?1:-1,dy=j>1?1:-1
+    line(x+dx*r,y+dy*r,x+dx*r*.46,y+dy*r,paint,on?2.7:1.45)
+    line(x+dx*r,y+dy*r,x+dx*r,y+dy*r*.46,paint,on?2.7:1.45)
+   }
+   const marks=p.orders.flatMap((o,i)=>o.targetId===b.id?[i+1]:[])
+   if(on||marks.length){
+    const tag=marks.length?marks.join(' · '):targetLabel(b)
+    c.font='bold 12px sans-serif';c.textAlign='center'
+    const len=c.measureText(tag).width+18,xx=max(len/2,min(w-len/2,x)),yy=y-r<83?y+r+15:y-r-15
+    c.fillStyle=paint;c.beginPath();c.roundRect(xx-len/2,yy-11,len,21,6);c.fill()
+    c.fillStyle='#071825';c.fillText(tag,xx,yy+4)
+   }
+  }
+ }
+ hide(){this.wasActive=false;this.drag=null;this.mode.hidden=this.marker.hidden=this.panel.hidden=this.layer.hidden=true;this.deck.classList.remove('tactical-planning')}
 }

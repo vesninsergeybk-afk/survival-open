@@ -1,7 +1,8 @@
+import {bases,eastCount,raid} from './outposts.mjs'
 import {TacticalPlan} from './nanotactics.mjs'
 import {TacticalUI} from './tactical-ui.mjs'
 import {practiceShip,embark,returnShip} from './voyage.mjs'
-import {exercise,toOrbit,decision,resumeLaunch} from './delta.mjs'
+import {convoyRun,pulseCount,strait,raidFlight,shoreline,exercise,toOrbit,decision,resumeLaunch} from './delta.mjs'
 import {missionPhase,options,waveDashCue} from './expedition.mjs'
 import {drawChart} from './expedition-art.mjs'
 import {profileSlot,chapterSlot,chapterSlotV2,validOrbitSave} from './orbit-profile.mjs'
@@ -23,19 +24,21 @@ const radarTest=flight==='radar',grottoTest=flight==='grotto'
 const drill=flight==='intercept',storm=flight==='wildfire',range=flight==='salvo'||drill,clash=flight==='breach',trial=flight==='estuary'
 const orbitSlot=radarTest?'radarOrbit':grottoTest?'grottoOrbit':drill?'interceptOrbit':storm?'stormOrbit':range?'salvoOrbit':clash?'breachOrbit':trial?'estuaryOrbit':'deltaOrbit'
 const pitTest=flight==='pit',spaceTest=flight==='cosmos'
-const cruiser=flight==='colossus'
-const slot=cruiser?'colossus099':pitTest?'pit098':spaceTest?'cosmos098':radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
+const cruiser=flight==='colossus'||flight==='archiveCruiser'
+const wingTest=flight==='wing',islands=wingTest||flight==='strait',raidTest=flight==='outposts'||islands
+const slot=wingTest?'delta-courier14':islands?'delta-strait13':raidTest?'delta-outposts12':flight==='archiveCruiser'?'colossus099':cruiser?'delta-wreck11':pitTest?'pit098':spaceTest?'cosmos098':radarTest?'radar096':grottoTest?'grotto096':drill?'intercept091':storm?'storm095':range?'salvo08':clash?'breach07':trial?'estuary06':'delta05',touch=matchMedia('(pointer:coarse)').matches
 const v=new DeltaView($('flight')),keys=new Set(),holds=new Map(),one={},panel=$('panel')
 let s=null,opened='',busy=false,saved=get(slot),lastId=0,clock=0,lag=0,placing=null,joy=null,aim=null,pinch=null
 const plan=new TacticalPlan()
 const tactics=new TacticalUI($('deck'),plan,{
+ quick:point=>{const ok=plan.quick(s,performance.now(),point);if(ok&&!plan.executing)record();hud();return ok},
  toggle:()=>togglePlan(),cycle:()=>{plan.cycle(s);hud()},
  add:k=>{plan.add(s,k);hud()},commit:()=>togglePlan(),undo:()=>{plan.orders.pop();hud()},
  cancel:()=>{plan.cancel(s,performance.now());reset();record();hud()}
 })
 function togglePlan(){
  if(!s||opened||plan.executing)return
- if(plan.planning){if(plan.commit(s,performance.now()))record()}
+ if(plan.planning){if(plan.orders.length?plan.commit(s,performance.now()):plan.quick(s,performance.now()))record()}
  else{
   reset()
   if(!plan.start(s,performance.now()))return
@@ -61,6 +64,41 @@ function setQuality(q){
 setQuality(Math.max(0,quality.indexOf(get('surfaceQuality'))))
 function header(){
  $('deck').classList.toggle('swap',swap)
+ if(!flight){
+  // Feature the new region at launch, but retain the original campaign
+  // as the primary action and never write across their two save slots.
+  const link=$('straitLink'),raids=$('raidLink')
+  if(!link.closest('.row')){
+   link.before(raids);$('new').after(link)
+   link.className='feature13';link.textContent='Пролив'
+   const mark=document.createElement('span')
+   mark.textContent='0.14';link.append(mark)
+  }
+ }else if(islands||cruiser){
+  const home=$('menu')
+  home.classList.add('sortie13',islands?'coast13':'hulk13')
+  home.querySelector('h1').innerHTML=islands?'Битва за<br>пролив':'Спящий<br>колосс'
+  if(islands){
+   $('straitLink').href=wingTest?'?flight=strait':'?flight=wing'
+   text('straitLink',wingTest?'Пролив':'Связной')
+  }
+ }
+ $('raidLink').hidden=!!flight&&!raidTest
+ $('raidLink').onclick=()=>location.href=raidTest?'index.html':'?flight=outposts'
+ if(raidTest){
+  text('raidLink','В кампанию')
+  text('go','К Кузне')
+  text('story','Подрежьте скалу у Кузни или обойдите её и разбейте башню. Нажмите «Замедлить» для выбора цели. Рой и школы уже доступны. Отдельное сохранение.')
+ }
+ if(islands){
+  text('go','В пролив')
+  text('story','Дозор наводит Батарею, Верфь шлёт подкрепления. Выберите первую цель на карте. Чтобы ударить, нажмите «Замедлить» и коснитесь врага. Отдельное сохранение.')
+ }
+ if(wingTest){
+  $('menu').querySelector('h1').innerHTML='Сбить<br>связного'
+  text('go','На перехват')
+  text('story','Связной везёт коды Батарее. Сблизьтесь и нажмите «Импульс». Дождитесь голубой метки на связном и пустите ракеты.')
+ }
  $('new').hidden=!saved
  if(radarTest||grottoTest){
   const key=radarTest?'radarLink':'grottoLink'
@@ -95,18 +133,23 @@ function header(){
  if(pitTest||spaceTest){
   const id=pitTest?'pitLink':'spaceLink'
   $(id).href='index.html';text(id,'В кампанию')
-  text('go',pitTest?'Прерванный пуск':'Во Внешний пояс')
+  text('go',pitTest?'Северный карьер':'Во Внешний пояс')
   text('story',(pitTest?'На севере заработали древние машины. Выясните, куда уходит энергия стартового стола.':'Пять секторов за Дельтой. Сохраните караван и пробейте оборону Кольца.')+' У этого вылета своё сохранение.')
  }
  if(cruiser){
+  if(flight==='colossus'&&get('colossus099')&&!$('oldCruiser')){
+   const link=$('colLink').cloneNode()
+   link.id='oldCruiser';link.href='?flight=archiveCruiser';link.textContent='Старый вылет'
+   $('colLink').after(link)
+  }
   $('colLink').href='index.html';text('colLink','В кампанию')
-  text('go','К крейсеру');text('story','«Спящий колосс» · Пройдите ущелье, найдите вычислитель и освойте тактику. Вылет сохраняется отдельно. В кампании сигнал появится на Тёмной верфи.')
+  text('go','К крейсеру');text('story','Западный берег Дельты. На обшивке лежат обломки горы. Подлетите к бирюзовому огню, нажмите «Связь». В кампании сигнал откроется после победы у Ивы.')
  }
  if(saved){
   try{
    const a=restore(saved)
    text('go',a.mode==='won'?(a.quarryDone?'На орбиту':'Выбрать главу'):'Продолжить')
-   text('story',a.mode==='victory'?'Кольцо пройдено':a.mission?missionPhase(a)+' · '+task(a):clash&&a.entryScene?'Перехват · У вас уже есть Рой и «Комета».':a.mode==='won'?(a.quarryDone?'Старт состоялся. Впереди Внешний пояс.':'Вы прошли Дельту. Ваш корабль готов к вылету в карьер или на орбиту.'):task(a)+' · Аккумуляторы '+count(a)+'/3')
+   text('story',a.mode==='victory'?'Кольцо пройдено':a.mission?missionPhase(a)+' · '+task(a):clash&&a.entryScene?'Перехват · У вас уже есть Рой и «Комета».':a.mode==='won'?(a.quarryDone?'Старт состоялся. Впереди Внешний пояс.':'Вы прошли Дельту. Ваш корабль готов к вылету в карьер или на орбиту.'):islands?'Пролив · '+eastCount(a)+'/3 · '+task(a):task(a)+' · Аккумуляторы '+count(a)+'/3')
   }catch{saved=null;$('new').hidden=true}
  }
 }
@@ -193,8 +236,11 @@ async function launch(fresh=false){
  busy=true;void landscape();startSound(sound,music)
  const btn=$('go');btn.disabled=true;text('go','Загрузка…')
  try{
-  if(!await loaded)throw Error('art')
-  const data=!fresh&&saved?restore(saved):cruiser?practiceShip():pitTest||spaceTest?exercise(spaceTest):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
+  if(!await loaded){
+   text('story','Текстуры не загрузились. Обновите игру кнопкой ниже.')
+   text('go','Обновить');btn.onclick=()=>location.reload();return
+  }
+  const data=!fresh&&saved?restore(saved):wingTest?convoyRun():islands?strait():raidTest?raidFlight():cruiser?shoreline():pitTest||spaceTest?exercise(spaceTest):radarTest?radar():grottoTest?grotto():drill?intercept():storm?wildfire():range?rangeFlight():clash?breach():trial?estuary():create()
   if(data.mode==='victory'){s=data;finish();return}
   if(data.mode==='won'){
    if(regularCampaign()||pitTest||spaceTest){
@@ -234,7 +280,7 @@ function button(root,t,fn,cls=''){
 function row(){const a=document.createElement('div');a.className='row';panel.append(a);return a}
 $('new').onclick=()=>{
  const el=dialog('fresh','Начать заново?','Дельта')
- el('p',cruiser||pitTest||spaceTest?'Заново начнётся только выбранный вылет. Сохранение основной кампании останется на месте.':storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только этот боевой вылет?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
+ el('p',raidTest||cruiser||pitTest||spaceTest?'Заново начнётся только выбранный вылет. Сохранение основной кампании останется на месте.':storm?'Повторить вылет у переправы? Сохранения основной кампании останутся на месте.':range?'Начать заново только этот боевой вылет?':clash?'Начать перехват заново? Сохранения основной кампании и залива останутся на месте.':trial?'Заново начнётся только вылет в залив. Основная кампания сохранится.':'Новый вылет заменит контрольную точку Дельты. Прежняя кампания останется в отдельном слоте.')
  const g=row();button(g,'Начать',()=>{resume();launch(true)},'main');button(g,'Отмена',resume)
 }
 function guide(){
@@ -242,11 +288,19 @@ function guide(){
  el('p','Увидели «Отразить» — нажмите один раз. Защита дождётся ракеты и вернёт её противнику. Повторным нажатием можно выпустить импульс сразу. Если враг отменил пуск, заряд сохранится.')
  el('p',touch?'Ведите пальцем по полю, чтобы лететь. Другим пальцем удерживайте кнопку оружия. Потяните её в сторону цели, чтобы выбрать направление. Без отклонения орудие само наводится.':'WASD или стрелки — полёт. Удерживайте левую кнопку мыши или пробел для стрельбы. Курсор задаёт направление. Клавиша F включает прицел «Кометы». Рывок — Shift, импульс — Q, турель — T.')
  el('p','У дока нажмите «Запуск», над рудой — «Добыча». Обе команды выполняет E. Автоматика подведёт корабль к причалу. Если вас схватили, удерживайте резак.')
+ el('p','У крейсера появится кнопка «Замедлить» (Z). Затем нажмите «Атаковать» или коснитесь врага. Можно удерживать кнопку и перебирать цели коротким движением влево или вправо. Отпустите для атаки. Рой по тому же жесту пролетит сквозь строй. В режиме «Серия» проведите пальцем по нескольким врагам или добавляйте команды вручную. Нажмите «Исполнить».')
+ el('p','На карте к востоку от материка находятся три базы. Выберите цель. Чтобы обрушить склон на башню, подлетите к скале на малой высоте и один раз нажмите «Резать скалу». Можно уйти из-под обвала рывком.')
+ el('p','В ангаре у каждого оружия шесть ступеней. Изучите третью, чтобы открыть четвёртую. На второй и пятой выберите один из двух вариантов. Вернуть ресурсы можно в обратном порядке, когда бой стихнет.')
+ el('p','В ангаре откройте «Школы». За сплав можно изучать навыки и возвращать их полную стоимость. У новых баз два пути. Бейте по башне либо подлетите к скале на малой высоте и срежьте склон. После обвала отремонтируйте корабль у руин.')
+ el('p','Ниже 39% прочности падает тяга. Ниже 21% перегреваются рельса и ракеты. Отойдите от врага и откройте ангар. За 3 сплава механики восстановят корпус до 55%. В доке ремонт бесплатный.')
  el('p','После трёх улучшений в ангаре откройте «Пилот» и выберите навык. Очки развития дают за бои, добычу, аккумуляторы, руины и помощь Иве. В затишье можно сменить специализацию или снять последнее купленное улучшение в каждой ветке.')
  el('p','После ремонта летите к арсеналу. На карте выберите маршрут. Стрелка у ангара означает, что хватает ресурсов на улучшение. В ангаре установите рельсу или ракеты. Улучшения требуют очков развития и сплава. Красный круг предупреждает о залпе. Можно уйти из круга, сменить высоту или сбить наводку импульсом.')
  el('p','На высоте можно пройти над перевалами и уйти от наземных пушек. Следите за розовыми метками перехватчиков. Для стыковки и добычи нужно снизиться.')
  el('p','Нажмите «Комета» или F, затем коснитесь поля. Удерживайте палец, чтобы поправить прицел, отпустите для выстрела. Пунктир показывает, где может оказаться противник. Повторное нажатие кнопки отменяет прицел. Можно сразу провести пальцем от кнопки на поле и отпустить над целью.')
  el('p','При выборе точки время замедляется на 1,1 секунды. Полный запас восстанавливается за 4,4 секунды без прицела. Взрыв «Кометы» сбивает пролетающие через него управляемые ракеты.')
+ el('p','Импульс (Q) глушит электронику в пределах 438 м. Число на кнопке показывает, сколько целей открыто. Подлетите на 292 м, чтобы отбросить истребители. Пока горят голубые метки, запускайте ракеты. Противник не успеет сбросить ловушки.')
+ el('p','Если перехват уже взведён, можно опередить врага. Нажмите «Ракеты», пока его пусковая установка рядом и ещё готовит залп. Импульс сорвёт захват перед вашим выстрелом.')
+ el('p','Фиолетовый выстрел разряжает щит. Белый прицел перехватчика показывает линию скоростного выстрела. Уходите поперёк курса. Перед веером стража отойдите подальше или поднимитесь выше.')
  el('p','Когда кнопка импульса подсветится бирюзовым, нажмите её, чтобы вернуть ближайшую ракету тому, кто её выпустил. Если нажать раньше, импульс просто собьёт ракеты в зоне действия.')
  el('p','Добудьте руду для опор. Над сушей нажмите «Осада» или G. Выберите «Залп», затем точку. Чтобы взлететь, снова нажмите кнопку посадки или отклоните джойстик. После удара по базе ждите перехватчиков.')
  el('p','После ремонта система сбрасывает по две ловушки, с улучшением — по пять. На месте сброс невозможен. Летите от ракет, чтобы сбросить их. Во время захвата нажмите «Отразить» или проведите пальцем с кнопки огня на «Отразить». Пока противник целится, жёлтая дуга показывает его направление. Красная указывает на летящую ракету. ПВО турели перехватывает управляемые ракеты. Из круга обстрела и сектора клешней уходите рывком. У шагохода крепкая лобовая броня. «Комета» пробивает её с любой стороны.')
@@ -257,6 +311,7 @@ function guide(){
  el('p','Над горящими обломками поднимитесь выше. В сухую погоду огонь может перекинуться на соседний участок. Ливень гасит пожар.')
  el('p','Зелёный круг у гнезда предупреждает о кислоте. Поднимитесь выше или покиньте круг. Если кислота попала на корпус, пролетите низко над водой.')
  el('p','Камера за кормой поворачивает вслед за носом. Вперёд — тяга, в стороны — поворот. C меняет вид, R — высоту. Карта — M, ангар — U.')
+ el('p','Музыка орбитальных сцен: Scott Buckley — Meanwhile, Eyes in the Void. Адаптированы для игры (сокращение, зацикливание, громкость). CC BY 4.0; scottbuckley.com.au · creativecommons.org/licenses/by/4.0/.')
  button(row(),'Понятно',resume,'main')
 }
 $('guide').onclick=guide
@@ -321,7 +376,7 @@ function map(){
  if(s.mission){
   const el=dialog('map',missionPhase(s),task(s),true)
   if(s.colossus?.visitId)button(row(),'Прервать вылет и вернуться без ядра',()=>{const a=returnShip(s,true);if(a){enter(a);record()}})
-  if(s.mission.phase==='fork'&&!s.tactical?.unlocked)button(row(),'Спящий колосс · исследовать сигнал Ивы',()=>{enter(embark(s));record()},'main')
+
   const opts=options(s)
   if(opts.length){
    for(const [key,title,desc] of opts){
@@ -345,18 +400,27 @@ function map(){
  const info=document.createElement('span');a.append(info)
  const msg=['Сбейте два узла на флангах. Первый удар по реактору нанесите «Кометой».','Крыланы атакуют группами. Маневрируйте и бейте по стае в момент сближения.','У радара включите резак. Ложная команда ненадолго остановит колонну.','Быстрая установка турелей','Увеличенная дальность наведения','Ускоренное восстановление щита','Крылан-спутник']
  const free=planner
- info.textContent=free&&!s.seekKit?msg[s.way]:task(s)
+ info.textContent=free&&!s.seekKit&&s.raid==null?msg[s.way]:task(s)
  if(free&&s.way<3&&!s.seekKit){
   const perk=document.createElement('span');perk.className='perk'
   perk.textContent='После доставки '+powers[s.way][0].toLowerCase()+powers[s.way].slice(1);a.append(perk)
  }
  if(free)for(let [i,name] of [...names,...ruins.map(a=>a.label)].entries()){
   const done=i<3?s.delivered[i]:s.found.includes(i-3)
-  const b=button(a,(done?'✓ ':'')+name,()=>{s.way=i;s.seekKit=false;s.hive.marked=false;s.hive.manualRoute=true;s.hive.returning=false;record();map()},s.way===i&&!s.seekKit?'pick':'')
+  const b=button(a,(done?'✓ ':'')+name,()=>{s.raid=null;s.way=i;s.seekKit=false;s.hive.marked=false;s.hive.manualRoute=true;s.hive.returning=false;record();map()},s.way===i&&!s.seekKit?'pick':'')
   b.disabled=done
  }
- if(s.armed&&s.hive.found&&!s.hive.won&&s.carrying<0)button(a,s.hive.stage==='battle'?'Разломы':'Сигнал Ивы',()=>{s.hive.marked=true;s.hive.manualRoute=false;s.hive.returning=true;record();resume()},'pick')
- if(free&&!s.siegeUnlocked&&s.rocks.length)button(a,'Опоры',()=>{s.seekKit=true;s.hive.marked=false;record();map()},s.seekKit?'pick':'')
+ if(s.armed&&s.hive.found&&!s.hive.won&&s.carrying<0)button(a,s.hive.stage==='battle'?'Разломы':'Сигнал Ивы',()=>{s.raid=null;s.hive.marked=true;s.hive.manualRoute=false;s.hive.returning=true;record();resume()},'pick')
+ if(free&&!s.siegeUnlocked&&s.rocks.length)button(a,'Опоры',()=>{s.raid=null;s.seekKit=true;s.hive.marked=false;record();map()},s.seekKit?'pick':'')
+ if(s.armed&&s.carrying<0){
+  a.style.overflowY='auto'
+  const head=document.createElement('span');head.textContent='Базы · обрушьте склон или бейте по башне';a.append(head)
+  for(const b of bases){
+   if(b.k===4){const east=document.createElement('span');east.textContent='Пролив · Дозор наводит Батарею, Верфь шлёт подкрепление';a.append(east)}
+   const on=b.k===s.raid,down=s.forts?.[b.k]?.down
+   button(a,on?'Снять цель · '+b.name:down?'✓ '+b.name+' · ремонт':b.name,()=>{s.raid=on?null:b.k;record();resume()},on?'pick':'')
+  }
+ }
  if(s.armed)button(a,available(s)?'Ангар ↑':'Ангар',upgrade)
  button(a,'В полёт',resume,'main')
  for(let j=0;j<3;j++)if(s.delivered[j]){
@@ -489,15 +553,16 @@ async function sensors(){
   setTimeout(()=>{if(sensor&&performance.now()-sampleAt>800&&!opened)tell('Нет данных датчика. Используйте джойстик.')},1800)
  }catch{if(opened==='pause')panel.append('Датчик недоступен. Джойстик работает.') }
 }
-function zoom(k){v.zoom=Math.max(.65,Math.min(3.55,v.zoom*k))}
+function zoom(k){v.zoom=Math.max(.41,Math.min(3.55,v.zoom*k))}
 $('camera').onclick=camera;$('plus').onclick=()=>zoom(1.22);$('minus').onclick=()=>zoom(1/1.22)
 addEventListener('keydown',e=>{
  if(e.code==='Escape'&&opened&&!['lost','won'].includes(opened)){resume();return}
  if(!s||opened||!$('rotate').hidden)return
  if(e.repeat)return
- if(e.code==='KeyZ'&&(s.tactical||s.colossus)&&!scene(s.hive)&&!inMemory(s.hive)){e.preventDefault();togglePlan();return}
+ if(e.code==='KeyZ'&&(s.tacticalLab||s.tactical||s.colossus||s.hive?.left)&&!scene(s.hive)&&!inMemory(s.hive)){e.preventDefault();togglePlan();return}
  if(plan.planning){
-  if(e.code==='Escape'){plan.cancel(s,performance.now());record();hud()}
+  if(e.code==='Enter'||e.code==='Space'){e.preventDefault();togglePlan()}
+  else if(e.code==='Escape'){plan.cancel(s,performance.now());record();hud()}
   else if(e.code==='Tab'){e.preventDefault();plan.cycle(s);hud()}
   return
  }
@@ -554,7 +619,7 @@ function stick(e){
 }
 $('joy').onpointerdown=stick
 $('flight').onpointerdown=e=>{
- if(plan.planning){e.preventDefault();tactics.pick(s,v,e.clientX,e.clientY);hud();return}
+ if(plan.planning){tactics.begin(e);return}
  if(!s||opened)return
  if(placing){
   e.preventDefault()
@@ -576,7 +641,7 @@ addEventListener('pointermove',e=>{
  const a=placing?.start
  if(a&&a.id===e.pointerId&&placing.id==null&&Math.hypot(e.clientX-a.x,e.clientY-a.y)>39)placing.id=a.id
  if(placing&&(placing.id===e.pointerId||placing.id==null&&e.pointerType==='mouse'))setPoint(e)
- if(pinch&&joy&&pinch.id===e.pointerId)v.zoom=Math.max(.65,Math.min(3.55,pinch.z*Math.hypot(e.clientX-joy.x,e.clientY-joy.y)/Math.max(30,pinch.d)))
+ if(pinch&&joy&&pinch.id===e.pointerId)v.zoom=Math.max(.41,Math.min(3.55,pinch.z*Math.hypot(e.clientX-joy.x,e.clientY-joy.y)/Math.max(30,pinch.d)))
  if(aim?.id===e.pointerId){
   if(!aim.world&&e.pointerType==='touch'&&$('pulse').classList.contains('answer')){
    const r=$('pulse').getBoundingClientRect()
@@ -653,7 +718,7 @@ function hud(){
  text('cloud',swarm?'Сборка':h.cool>0?'Рой '+Math.ceil(h.cool):'Рой')
  $('meter').hidden=!swarm
  if(swarm){
-  text('nanoLabel','Рой · '+h.left.toFixed(1)+' с  ×'+(1+h.mass*.036).toFixed(1))
+  text('nanoLabel',h.surge?'Прорыв ×'+h.surge.kills:'Рой · '+h.left.toFixed(1)+' с  ×'+(1+h.mass*.036).toFixed(1))
   $('nanoBar').style.width=100*h.left/h.duration+'%'
  }
  $('use').hidden=other||swarm
@@ -669,7 +734,7 @@ function hud(){
  text('goal',cleared?'Переправа свободна · 4/4':task(s,touch))
  if(h.rig&&h.stand===1&&!placing&&h.stage!=='lesson'&&h.stage!=='battle')text('goal','«Залп» → точка на местности')
  $('boost').classList.toggle('wave',waveDashCue(s))
- text('phase',s.mission?missionPhase(s):s.fireDemo&&s.t<17?'Крушение':cleared?'Прорыв · '+Math.round(s.crossing.cleared-s.crossing.since)+' с':atRiver(s)?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
+ text('phase',!s.mission&&s.raid>=4&&raid(s)?'Пролив · '+eastCount(s)+'/3':!s.mission&&s.relic?.active&&s.carrying<0?'Спящий колосс':s.mission?missionPhase(s):s.fireDemo&&s.t<17?'Крушение':cleared?'Прорыв · '+Math.round(s.crossing.cleared-s.crossing.since)+' с':atRiver(s)?'Ракетный бой':other?'Память Ивы':h.stage==='battle'&&h.marked?'Прорыв · '+h.seals+'/3':s.entryScene?'Перехват':s.ending?'Дельта · Эвакуация':!s.fixed?'Авария · Двигатель':!s.armed?'Док в сети':'Аккумуляторы · '+count(s)+'/3')
  text('hp',Math.ceil(Math.max(0,p.hp))+' / '+s.maxHp+'  ◇ '+Math.ceil(p.shield))
  $('power').classList.toggle('critical',p.hp<=s.maxHp*.32)
  $('power').classList.toggle('hit',s.hitLog?.at>t-.28)
@@ -690,8 +755,13 @@ function hud(){
  if(!$('rescue').hidden)text('rescue',s.ending?((touch?'':'Пробел · ')+'«Комета» · Прикрыть  '+(3.42-s.evac.age).toFixed(1)+' с'):(touch?'':'E · ')+'Спасти пилота · отдать щит на 17 с')
  const cool=(p.flareAt||0)-t
  text('flares',!s.fixed||swarm||other||film?'':h.rig?'Ловушки отключены':cool>0?'Ловушки · '+Math.ceil(cool)+' с':'Ловушки × '+(s.mods[7].includes(0)?5:2)+(v.cockpit?' · '+Math.round(Math.hypot(p.vx,p.vy))+' м/с':' за сброс'))
+ if(s.hullFault&&!swarm&&!other&&!film&&cool<=0&&!h.rig)text('flares',s.overdrive>s.t?'Форсаж':s.training?.advanced?.[3]?.includes(2)?'Дублёр · Тяга −21%':s.hullFault===2?'Перегрев · В ангар':s.weakEngine<0?'Левый двигатель · −21%':'Правый двигатель · −21%')
  $('flares').classList.toggle('wait',cool>0||!!h.rig)
  const {cue,feedback,reverse,queued,urgent}=alertState(s)
+ const readyEMP=!reverse&&!queued&&!other&&s.fixed&&t>=s.pulseAt&&!swarm&&!film
+ const reach=readyEMP?pulseCount(s):0
+ if(reach)text('pulse','Импульс · '+reach)
+ $('pulse').classList.toggle('charged',reach>0)
  $('pulse').classList.toggle('answer',reverse)
  $('cast').classList.toggle('urgent',urgent)
  $('pulse').classList.toggle('armed',queued)
@@ -713,10 +783,22 @@ function hud(){
  const rank=s.promotion?.at>t-3.1?s.promotion.reason+' · Очки развития +'+s.promotion.n:''
  text('toast',film||s.entryScene||s.evac?'':signal||loss||feedback?signal||loss||feedback:s.operation&&s.progress?'Выполняется · '+Math.floor(100*s.progress)+'%':s.grip?(s.hive.gift&&!s.hive.cool&&s.carrying<0?'Рой или резак · ':'Резак · ')+s.grip.toFixed(1)+' с':ctx&&!s.ending&&!s.entryScene?('Нажмите '+(touch?'«'+ctx.label+'»':'E · '+ctx.label)):s.until>t?s.notice:rank||change|| (t<7?(touch?(swap?'Курс слева · Огонь справа':'Курс справа · Огонь слева'):'WASD · курс    Пробел · огонь    E · действие'):''))
 }
+let wakeCue=null
+let blockedFrames=0
 function loop(now){
  requestAnimationFrame(loop)
- let dt=Math.min(.13,(now-clock)/1000);clock=now
- if(opened||!s||!$('rotate').hidden||dt<0){if(frameProbe)frameProbe.cut();return}
+ const raw=(now-clock)/1000
+ let dt=Math.min(.13,raw);clock=now
+ if(opened||!s||!$('rotate').hidden||dt<0){blockedFrames=0;if(frameProbe)frameProbe.cut();return}
+ // A driver can expose WebGL yet take seconds per frame. Only switch
+ // after repeated stalls in active play. Honour manual quality settings.
+ if(!v.render.cpu&&v.quality===0){
+  blockedFrames=raw>.38?blockedFrames+1:Math.max(0,blockedFrames-1)
+  if(blockedFrames>=3){
+   v.render.fallback();v.canvas.dataset.graphics='canvas3d';v.eco=true;v.resize()
+   tell('Медленная отрисовка · включён запасной режим')
+  }
+ }
  const probe=frameProbe
  if(probe)probe.begin(now,s,v)
  const t0=probe?performance.now():0
@@ -731,6 +813,8 @@ function loop(now){
   if(cmd)i.tactical=cmd
   step(s,i);lag-=1/60
   plan.afterStep(s,cmd)
+  if(cmd&&!plan.busy&&plan.outcome?.length)tell(plan.outcome.join(' → '))
+  if(cmd&&!plan.busy)record()
   if(s.colossus?.stage==='complete'){
    const a=returnShip(s)
    if(a){enter(a);record();dispatch();break}
@@ -741,9 +825,18 @@ function loop(now){
   if(planner&&s.armed&&s.mode==='play'){map();break}
  }
  const t1=probe?performance.now():0
- for(const e of s.events){event(e,s,v.lens);if(!['thunder','servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)}
- s.events.length=0;if(!opened)mix(s)
+ for(const e of s.events){
+  if(!opened)event(e,s,v.lens)
+  else if(opened==='brief'&&e.audioKey==='wake')wakeCue={owner:s,event:e}
+  if(!e.audioOnly&&!['thunder','servo','ripple','decoy','cometfall','siege','radio','comet','cough','lift','dock','alert','cannon','shield','enemy','rebound'].includes(e.type))v.add(e)
+ }
+ s.events.length=0
+ if(!opened){
+  if(wakeCue?.owner===s)event(wakeCue.event,s,v.lens)
+  wakeCue=null;mix(s)
+ }
  const t2=probe?performance.now():0
+ v.overview=plan.planning
  v.draw(s,dt)
  const t3=probe?performance.now():0
  hud()

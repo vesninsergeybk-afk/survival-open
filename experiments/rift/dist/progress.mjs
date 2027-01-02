@@ -1,6 +1,6 @@
 // Paid modules keep their receipts. Presets and old saves cannot mint currency.
 export const cost=[3,5,5,8],points=[1,1,1,2]
-const combat=[6,14,25,40,60],mining=[2,5,9]
+const combat=[6,14,25,40,60,78,98,120,145,175,210,250],mining=[2,5,9,13,18,24]
 export const total=s=>s.mods.reduce((n,a)=>n+a.length,0)
 export function initProgress(s){
  if(!s.training){
@@ -58,7 +58,7 @@ export function swap(s,j,k){
 export function refund(s,j){
  const a=s.mods[j],p=s.training?.paid?.[j+'-'+a?.at(-1)]
  if(!a?.length||!p)return null
- let reason=retoolReason(s)
+ let reason=s.training.advanced?.[j]?.length?'Сначала снимите ступени IV–VI':retoolReason(s)
  if(j===3&&a.at(-1)===1&&s.p.shield<35)reason='Нужно 35 ед. щита'
  if(j===3&&a.at(-1)===0&&s.p.hp<=35)reason='Сначала почините корпус'
  return {...p,reason}

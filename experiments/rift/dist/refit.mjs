@@ -1,3 +1,6 @@
+import {catalogue,prices,installed,reason as check,install} from './advanced.mjs'
+import {academy,fixHull,hasPerk} from './mastery.mjs'
+import {links,connect,ready,linked} from './doctrine.mjs'
 import {school} from './specialties.mjs'
 import {progress,total,tactics,specialize,refund,undo,swapReason,swap,retoolReason,initProgress} from './progress.mjs'
 import {rackRange} from './salvo.mjs'
@@ -6,7 +9,8 @@ import {need} from './wings.mjs'
 const order=[0,7,4,5,3,1,2,6]
 const visible=(s,j)=>j!==6||s.hive.gift
 const keys=[0,1,2,3]
-export const available=s=>s.armed?Number(total(s)>=3&&!s.training?.rank&&!retoolReason(s))+order.filter(j=>visible(s,j)&&keys.some(k=>canBuy(s,j,k))).length:0
+const next=(s,b)=>s.mods[b].includes(3)&&installed(s,b).length<3&&!check(s,b,[0,1,3][installed(s,b).length])
+export const available=s=>s.armed?Number(total(s)>=3&&!s.training?.rank&&!retoolReason(s))+order.filter(j=>visible(s,j)&&(next(s,j)||keys.some(k=>canBuy(s,j,k)))).length:0
 function telemetry(s,j){
  const a=s.mods[j],has=k=>a.includes(k),extra=s.found.includes(1)?95:0
  return [
@@ -27,33 +31,68 @@ const combos=[
 ]
 export function workshop(s,panel,button,record,close,back){
  initProgress(s)
- let j=0,k=0,gear=false,scroll=0,confirm='',message=''
+ let advanced=false,j=0,k=0,index=0,gear=false,scroll=0,confirm='',message=''
  const first=order.find(b=>visible(s,b)&&keys.some(n=>canBuy(s,b,n)))
  if(first!=null){j=first;k=keys.find(n=>canBuy(s,j,n))}
- function commit(text){confirm='';message=text;record();draw()}
+ function commit(text){
+  const before=panel.querySelector('.schools,.combos')?.scrollTop
+  confirm='';message=text;record();draw()
+  if(before)panel.querySelector('.schools,.combos').scrollTop=before
+ }
  const elem=(root,tag,t,cl)=>{const a=document.createElement(tag);a.className=cl;a.textContent=t;root.append(a);return a}
  const label=(root,t,cl='')=>elem(root,'span',t,cl)
  const box=(root,cl)=>elem(root,'div','',cl)
  const btn=(root,t,fn,cl='')=>button(root,t,fn,cl)
- function select(b){confirm='';j=b;k=keys.find(i=>canBuy(s,j,i))??[0,1,3,3][s.mods[j].length];gear=false;draw()}
+ function choosePage(high){
+  advanced=high
+  k=high?[0,1,3,3][installed(s,j).length]:[0,1,3,3][s.mods[j].length]
+  confirm='';draw()
+ }
+ function select(b){confirm='';j=b;advanced=s.mods[b].includes(3);k=advanced?[0,1,3,3][installed(s,b).length]:keys.find(i=>canBuy(s,j,i))??[0,1,3,3][s.mods[j].length];gear=false;draw()}
  function draw(){
   panel.replaceChildren()
   const top=box(panel,'hangarbar')
   btn(top,'Развитие',()=>{gear=false;draw()},!gear?'active':'')
-  btn(top,'Оснащение',()=>{gear=true;draw()},gear===true?'active':'')
+  btn(top,'Школы',()=>{gear='school';draw()},gear==='school'?'active':'')
+  btn(top,'Орудия',()=>{gear=true;draw()},gear===true?'active':'')
   btn(top,'Пилот'+(total(s)>=3&&!s.training.rank?' ↑':''),()=>{gear='pilot';draw()},gear==='pilot'?'active':'')
+  btn(top,'Связки',()=>{gear='combo';draw()},gear==='combo'?'active':'')
   if(s.tactical?.unlocked)btn(top,'Тактика',()=>{gear='tactics';draw()},gear==='tactics'?'active':'')
-  label(top,'Сплав  '+s.ore+'    /    Очки  '+s.insight,'budget')
+  label(top,'Сплав '+s.ore+' · Очки '+s.insight,'budget')
   btn(top,'×',close,'exit').setAttribute('aria-label','В полёт')
   if(gear==='tactics')school(s,panel,box,btn,label,commit)
+  else if(gear==='school')academy(s,index,{panel,box,btn,label,commit,paths,choose:v=>{index=v;draw()}})
+  else if(gear==='combo')pairs()
   else if(gear==='pilot')pilot()
   else if(gear)equipment()
   else research()
   const foot=box(panel,'hangarfoot')
   const track=progress(s)
-  label(foot,message||(gear==='tactics'?'Выберите один из двух путей. В затишье его можно сменить бесплатно.':track?track+'   ·   За каждый рубеж +1 очко':'Очки дают за аккумуляторы, руины и помощь Иве.'))
+  label(foot,message||(s.hullFault?(retoolReason(s)||'Тяга снижена · В доке ремонт бесплатный'):gear==='school'?'Две ветви сходятся на III ступени. Выберите один финал. Навыки можно вернуть.':gear==='combo'?(hasPerk(s,'rearm')?'Две связки одновременно · При замене отключится первая.':'Развейте обе системы. В школе инженера можно открыть вторую связку.'):gear==='tactics'?'Выберите один из двух путей. В затишье его можно сменить бесплатно.':track?track+'   ·   За каждый рубеж +1 очко':'Очки дают за аккумуляторы, руины и помощь Иве.'))
   message=''
+  if(s.hullFault)btn(foot,'Ремонт · 3 спл.',()=>{if(fixHull(s))commit('Тяга восстановлена · Корпус 55%')},'quickFix').disabled=!!retoolReason(s)||s.ore<3
   btn(foot,back?'К маршруту':'В полёт',back||close)
+ }
+ function pairs(){
+  const grid=box(panel,'combos')
+  for(const [id,a,b,name,info] of links){
+   const active=linked(s,id),ok=ready(s,id)
+   const card=box(grid,'linkCard'+(active?' live':ok?' ready':''))
+   const row=box(card,'pair')
+   for(const node of [a,b]){
+    if(node===b)label(row,'＋','join')
+    const open=s.mods[node]?.length>0
+    const chip=btn(row,(open?'✓ ':'')+paths[node][0],()=>select(node),open?'wired':'')
+    chip.disabled=!visible(s,node)
+   }
+   elem(card,'b',name,'linkName')
+   label(card,info,'how')
+   const reason=!visible(s,b)?'Сначала найдите Иву':!ok?'Открыто '+(Number(!!s.mods[a]?.length)+Number(!!s.mods[b]?.length))+' из 2':retoolReason(s)
+   const choose=btn(card,active?'✓ В бою':reason||'Подключить',()=>{
+    commit(connect(s,id)?'Активная связка · '+name:'Дождитесь затишья')
+   },'linkPick')
+   choose.disabled=active||!!reason
+  }
  }
  function pilot(){
   const grid=box(panel,'pilots')
@@ -101,7 +140,8 @@ export function workshop(s,panel,button,record,close,back){
    if(!visible(s,b))continue
    const ready=keys.some(n=>canBuy(s,b,n))
    const a=btn(list,paths[b][0],()=>{scroll=list.scrollTop;select(b)},(b===j?'active ':'')+(ready?'possible':''))
-   label(a,ready?'+':s.mods[b].length+'/3')
+   const n=s.mods[b].length+installed(s,b).length
+   label(a,(ready||next(s,b)?'↑ ':'')+n+'/6')
   }
   list.scrollTop=scroll
   const active=list.querySelector('.active')
@@ -110,12 +150,42 @@ export function workshop(s,panel,button,record,close,back){
    if(r.top<v.top||r.bottom>v.bottom)list.scrollTop+=r.top-v.top
   }
   const mid=box(grid,'scheme')
-  const path=paths[j],own=s.mods[j]
-  label(mid,telemetry(s,j),'stat')
+  const path=paths[j],own=advanced?installed(s,j):s.mods[j]
+  const bar=box(mid,'rangeBar')
+  btn(bar,'I – III',()=>choosePage(false),advanced?'':'active')
+  label(bar,advanced?'Специализация':telemetry(s,j),advanced?'stat metal':'stat')
+  btn(bar,'IV – VI'+(next(s,j)?' ↑':''),()=>choosePage(true),advanced?'active':'')
   const board=box(mid,'schematic')
   // Only fixed path data. Each fork shows the chosen route even after a reload.
   const svg=box(board,'wires')
   svg.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%">'+[1,2].map(n=>'<path vector-effect="non-scaling-stroke" fill="none" stroke-width="2" stroke="'+(own.includes(n)?'#58fbe4':'#437084')+'" d="M50 16V28L'+(n===1?25:75)+' 39V61L50 72V84"/>').join('')+'</svg>'
+  if(advanced){
+   board.classList.add('advanced')
+   let names=catalogue[j]
+   for(const n of keys){
+    const done=own.includes(n),swap=n>0&&n<3&&own.includes(3-n),ok=!check(s,j,n)
+    const b=btn(board,names[n][0],()=>{scroll=list.scrollTop;k=n;confirm='';draw()},'tech t'+n+(done?' learned':ok?' possible':'')+(n===k?' chosen':''))
+    label(b,done?'✓ Изучено':swap?'Сменить':prices[n]+' спл. / 1 очк.')
+   }
+   const details=box(grid,'details'),done=own.includes(k),swap=k>0&&k<3&&own.includes(3-k)
+   label(details,['IV   /   Приём','V   /   Вариант А','V   /   Вариант Б','VI   /   Мастерство'][k],'over')
+   elem(details,'b',names[k][0],'model').classList.add(done?'owned':'candidate')
+   label(details,names[k][1],'info')
+   if(k===1||k===2)label(details,'Вне боя вариант можно сменить бесплатно.','caution')
+   const why=check(s,j,k,done),key='advanced'+j+k
+   if(why==='Сначала пройдите I–III'){btn(details,'Открыть I–III',()=>choosePage(false),'learn');label(details,'Чтобы открыть IV, завершите III.','caution');return}
+   if(done&&own.at(-1)!==k){label(details,'Для возврата снимите '+(own.at(-1)===3?'VI.':'V.'),'caution');return}
+   const verb=done?(confirm===key?'Подтвердить возврат':'Вернуть '+prices[k]+' спл. и 1 очк.'):swap?'Сменить бесплатно':'Изучить за '+prices[k]+' спл. и 1 очк.'
+   btn(details,why||verb,()=>{
+    if(done&&confirm!==key){confirm=key;draw();return}
+    if(install(s,j,k,done)){
+     const name=names[k][0]
+     if(!done&&!swap)k=k===0?1:3
+     commit((done?'Снято · ':'Установлено · ')+name)
+    }
+   },done?'refund':'learn').disabled=!!why
+   return
+  }
   const blocked=n=>[1,2].includes(n)&&own.includes(3-n)
   for(const n of keys){
    const ok=canBuy(s,j,n),done=own.includes(n)
@@ -145,7 +215,9 @@ export function workshop(s,panel,button,record,close,back){
    const act=btn(details,stop||(replacing?'Сменить бесплатно':'Изучить за '+cost[k]+' спл. и '+points[k]+' очк.'),()=>{
     if(replacing?swap(s,j,k):buy(s,j,k)){
      scroll=list.scrollTop
-     commit('Установлено · '+path[2*k+1]+(total(s)===3&&!s.training.rank?'   /   Выберите навык пилота':''))
+     const name=path[2*k+1]
+     if(k===3){advanced=true;k=0}
+     commit('Установлено · '+name+(total(s)===3&&!s.training.rank?'   /   Выберите навык пилота':''))
     }
    },'learn')
    act.disabled=replacing?!!stop:!canBuy(s,j,k)

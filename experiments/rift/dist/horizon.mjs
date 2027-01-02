@@ -154,3 +154,4 @@ export function combat(v,s,visible,line,ring,light){
  ring(c,b.x,b.y,66,vivid,2.5/z,max(.001,b.hp/b.max),-PI/2)
  if(s.grab)ring(c,s.p.x,s.p.y,45,'#ff755c',4/z,max(.01,b.hold/4),-PI/2)
 }
+

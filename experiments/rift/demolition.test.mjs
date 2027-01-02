@@ -5,7 +5,7 @@ import {spareReturn,salvo} from './dist/salvo.mjs'
 import {TacticalPlan} from './dist/nanotactics.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-const capture=(s,name)=>{if(process.env.PICS)fs.writeFileSync('android-build/qa/'+name+'.json',d.snapshot(s))}
+const capture=(s,name)=>{if(process.env.PICS)fs.writeFileSync('webqa/qa/'+name+'.json',d.snapshot(s))}
 const s=d.exercise(),o={x:-1380,y:-4850},m=s.mission
 m.phase='rim';m.n=1;Object.assign(s.p,{x:o.x+284,y:o.y+152})
 const h=floorZ(s,o.x,o.y)

@@ -31,7 +31,7 @@ function cloud(){
 }
 function haze(v,s,scale,factor,opacity,mode){
  const c=v.c,l=v.lens,a=v.mist??=cloud()
- const layer=factor>1?1:0,depth=layer?233:88
+ const layer=factor>1?1:factor>.8?2:0,depth=layer?233:88
  const flow=v.mistDrift??=[]
  let f=flow[layer]
  if(!f||s!==f.state)f=flow[layer]={x:0,y:0,t:s.t,state:s}
@@ -46,43 +46,48 @@ function haze(v,s,scale,factor,opacity,mode){
  for(let u=floor((dx-X)/w)*w;u<dx+X;u+=w)for(let y=floor((dy-Y)/h)*h;y<dy+Y;y+=h)c.drawImage(a,u,y,w+.28,h+.28)
  c.restore()
 }
-// Drops move with wind in the world frame. Different heights have different
-// apparent velocities, exposure lengths and parallax relative to the camera.
+// Small highlights on soft, hollow drops. The velocity is projected onto
+// the sensor for the exposure. Closer drops blur rather than becoming rods.
+const drops=[]
+function droplet(layer){
+ if(drops[layer])return drops[layer]
+ const canvas=document.createElement('canvas');canvas.width=32;canvas.height=72
+ const g=canvas.getContext('2d')
+ for(const [x,y,a,b,k] of [[16,35,10,35,.29],[16,47,7,21,.63],[13,50,3,10,.89],[19,58,4,5,.79]]){
+  g.save();g.translate(x,y);g.scale(a,b)
+  const grad=g.createRadialGradient(0,0,0,0,0,1)
+  grad.addColorStop(0,'rgba(215,246,255,'+k+')');grad.addColorStop(1,'rgba(138,208,246,0)')
+  g.fillStyle=grad;g.fillRect(-1,-1,2,2);g.restore()
+ }
+ return drops[layer]=canvas
+}
 function sheet(v,s,layer,scale,wind,opacity){
- const c=v.c,l=v.lens,w=v.w,h=v.h,t=s.t
+ const c=v.c,l=v.lens,w=v.w,h=v.h,t=s.t,z=l.scale
  const wx=s.windX??wind*120,wy=s.windY??20
- const u=(wx*l.u-wy*l.v)/120,f=.93+(wx*l.v+wy*l.u)*l.c/120
- // Integrate projected wind and translation. Rotating the camera must not
- // retroactively rotate the accumulated drift of a minute's worth of rain.
- const sheets=v.sheets??=[]
- let a=sheets[layer]
- if(!a||a.state!==s)a=sheets[layer]={state:s,time:t,x:l.x,y:l.y,wx:0,wy:0,cx:0,cy:0}
- const dt=max(0,min(.1,t-a.time))
- const px=dt>0?(l.x-a.x)/dt:0,py=dt>0?(l.y-a.y)/dt:0
- const relX=min(.65,max(-.65,(px*l.u-py*l.v)*l.scale/590))
- const relY=min(.51,max(-.51,(px*l.v+py*l.u)*l.c*l.scale/590))
- a.wx+=u*dt;a.wy+=f*dt
- a.cx-=((l.x-a.x)*l.u-(l.y-a.y)*l.v)*l.scale*scale
- a.cy-=((l.y-a.y)*l.u+(l.x-a.x)*l.v)*l.scale*scale*l.c
- a.x=l.x;a.y=l.y;a.time=t
- const count=Math.floor(min(1800,w*h*.0016)*(layer===0?.81:layer===1?.44:.102)*(v.eco?.53:1)*s.rain)
- const length=(layer===0?7:layer===1?15:31)*min(1.55,h/510+.31)
- c.save();c.lineCap='round'
- for(let group=0;group<3;group++){
-  c.beginPath()
-  const speed=(.91+group*.16)*scale*590
-  const x0=a.cx+a.wx*speed,y0=a.cy+a.wy*speed,k=length*(1.17-.16*group)
-  for(let i=group;i<count;i+=3){
-   const q=i+727*layer,seed=fract(q*.7548776662),vec=fract(q*.5698402963)
-   const x=wrap((w+104)*seed+x0+21*sin(q*134.34),w+104)-52
-   const y=wrap((h+120)*vec+y0+36*cos(q*93.1),h+120)-60
-   // Alternating curtains of rain rather than a uniform screen filter.
-   if(sin((x-y*u)*.014+t*1.63+layer*.42)+sin((x+y*.22)*.006+t*.93)<-.32&&i%4)continue
-   c.moveTo(x,y);c.lineTo(x+k*(u-relX),y+k*(f-relY))
-  }
-  c.lineWidth=(layer===0?.62:layer===1?.97:1.75)/(1+.18*group)
-  c.strokeStyle='rgba(205,235,255,'+opacity*(1-.18*group)+')'
-  c.stroke()
+ const body=droplet(layer),near=layer===2,parallax=[1,1.14,1.47][layer]
+ const period=[.95,.77,.71][layer],speed=1/period
+ const cap=[470,240,54][layer],n=floor(min(cap,w*h*.001*[.79,.4,.09][layer])*(v.eco?.65:1)*s.rain)
+ const k=parallax*z,side=max(440,min(2350,max(w,h/l.c)*1.22/k))
+ c.save();c.globalCompositeOperation='screen'
+ // Sample a world-space volume. Wind gusts follow the same valleys at
+ // all three depths, even while the pilot rotates the camera.
+ for(let i=0;i<n;i++){
+  const q=i+727*layer,life=t*speed+hash(q),f=fract(life),id=5101*floor(life)+q
+  const height=(1-f)*(layer===0?122:layer===1?238:412)
+  const hitX=l.x+wrap(hash(id)*side-l.x,side)-.5*side
+  const hitY=l.y+wrap(hash(id+87)*side-l.y,side)-.5*side
+  const cloud=sin((hitX+.31*hitY-wx*t)*.007)+.53*cos((hitY-.53*hitX-wy*t)*.016)
+  const mass=.63+.24*cloud,sec=(1-f)*period
+  const U=(wx*(1+.19*cloud)+10*sin(t*1.6+q*.5)),V=wy+6*cos(t*1.85+q)
+  const dx=hitX-l.x-U*sec,dy=hitY-l.y-V*sec
+  const x=l.ox+(dx*l.u-dy*l.v)*k,y=l.oy+((dy*l.u+dx*l.v)*l.c+(s.p.z-height)*l.d)*k
+  if(x<-27||x>w+27||y<-25||y>h+25)continue
+  const tilt=(U*l.u-V*l.v)*.004-.0013*(s.p.vx*l.u-s.p.vy*l.v)
+  const r=(.74+hash(id+35)*.79)*(near?9.8:layer===1?4.7:2.81)
+  const length=r*(near?2.36:layer===1?3.12:2.61)
+  c.globalAlpha=opacity*min(1,f*7,(1-f)*6)*mass
+  c.save();c.translate(x,y);c.transform(1,0,tilt,1,0,0)
+  c.drawImage(body,-r,-length*.5,r*2,length);c.restore()
  }
  c.restore()
 }
@@ -92,7 +97,7 @@ export function spray(v,s){
  c.save();const shift=alt*l.d/l.c
  c.translate(shift*l.v,shift*l.u)
  if(!v.reduce&&s.rain>0){
-  const n=(v.eco?230:570)*s.rain
+  const n=(v.eco?355:944)*s.rain
   const area=min(2000,v.w/z),height=min(2200,v.h/(z*l.c))
   const originX=l.x-l.v*shift,originY=l.y-l.u*shift
   for(let j=0;j<n;j++){
@@ -104,10 +109,18 @@ export function spray(v,s){
    // First the streak, then the splash at the very same world coordinate.
    if(s.delta&&q<.36){
     const sec=(.36-q)/2.35,dx=(s.windX||0)+l.v*328*l.d/l.c,dy=(s.windY||0)+l.u*328*l.d/l.c
-    c.beginPath();c.moveTo(x-sec*dx,y-sec*dy);c.lineTo(x-(sec+.026)*dx,y-(sec+.026)*dy)
-    c.lineWidth=.92/z;c.strokeStyle='#c2edff86';c.stroke();continue
+    const width=4.5/z
+    c.globalAlpha=.54
+    c.drawImage(droplet(0),x-sec*dx-width*.5,y-sec*dy-6/z,width,7/z)
+    c.globalAlpha=1;continue
    }
    if(s.delta)q=(q-.36)/.53
+   if(!river&&s.delta&&s.wet>.18&&hash(j+8001)>.75){
+    // Isolated highlights and little crowns on wet ground.
+    const u=q*1.24
+    c.fillStyle='rgba(161,217,243,'+(.35*s.wet*max(0,1-u))+')'
+    c.beginPath();c.ellipse(x,y,3.8+u*7,1.3+u*2,.24,0,2*PI);c.fill()
+   }
    if(!river){
     if(s.delta&&q<.32){
      const u=q/.32,d=u*2.6,f=9*u*(1-u)*l.d/l.c
@@ -117,7 +130,8 @@ export function spray(v,s){
     continue
    }
    const r=.55+q*(2.85+hash(3301+j)*4.1)
-   c.beginPath();c.arc(x,y,r,0,PI*2)
+   c.beginPath();c.arc(x,y,r,.4*q+hash(j),PI*(1.71+.28*q)+hash(j))
+   if(q<.4){c.moveTo(x+r*.51,y);c.arc(x,y,r*.51,0,PI*2)}
    c.strokeStyle='rgba(197,248,255,'+(.41*(1-q)**1.43)+')';c.lineWidth=.49+.47/z;c.stroke()
    if(q<.25){c.fillStyle='#c9fdffb8';c.fillRect(x,y-4*q-1,1.3,1.3)}
   }
@@ -201,11 +215,12 @@ export function weather(v,s){
  if(!v.eco||s.lift>.12)haze(v,s,1600,.64,.108+.14*s.lift+.055*k,'screen')
  if(k>.01){
   c.fillStyle='rgba(12,21,54,'+.16*k+')';c.fillRect(0,0,w,h)
-  haze(v,s,914,1.16,.13*k,'screen')
+  haze(v,s,914,1.16,.19*k,'screen')
+  if(s.delta&&!v.eco)haze(v,s,560,.86,.084*k,'screen')
   if(!v.reduce){
-   sheet(v,s,0,.52,-.454,.39)
-   sheet(v,s,1,.95,-.391,.55)
-   sheet(v,s,2,1.82,-.354,.35)
+   sheet(v,s,0,.52,-.454,.52)
+   sheet(v,s,1,.95,-.391,.69)
+   sheet(v,s,2,1.82,-.354,.42)
    // One distant flash per shower, with a slow fade.
    const dt=t%42-10.6
    const flash=s.delta?s.flash:dt>=0&&dt<1.6?k*Math.exp(-dt*3):0

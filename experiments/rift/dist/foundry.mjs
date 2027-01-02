@@ -460,3 +460,4 @@ export function buildAsset(h,type,id,near=0){
  assets[type](h,type==='cradle'&&!Number.isFinite(id)?3:(id||0)&7,near)
  return h.data
 }
+

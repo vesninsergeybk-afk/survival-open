@@ -1,3 +1,10 @@
+import {geometry as rockMesh} from './yard.mjs'
+import {bases} from './outposts.mjs'
+import {texture} from './textures.mjs'
+import {upheaval} from './heat-art.mjs'
+import {coastline,buried} from './leviathan.mjs'
+import {shelf as blocksBeam} from './bedrock.mjs'
+import {occluded as deckWall} from './colossus.mjs'
 import {expeditionArt,planet,preparePit} from './expedition-art.mjs'
 import {localTrees,intensity} from './biosphere.mjs'
 import {daylight,shadows,gravel,caldera,localLights,strata,shafts,wreckage,flush} from './daylight.mjs'
@@ -17,16 +24,16 @@ import {woodland,dock,cache,pad,zones,ruins,context,dist,target,count,relays,roc
 import {Basin} from './water.mjs'
 import {weather,spray} from './squall.mjs'
 const {cos,sin,abs,PI,hypot,min,max,floor,atan2}=Math
-const image=new Image()
-image.src='art/delta.webp'
-export const loaded=Promise.all([ready,image.decode(),painted,fireReady]).then(([a,,b])=>a&&b,()=>false)
+import {settling} from './strata.mjs'
+const image=new Image(),south=new Image(),east=new Image()
+export const loaded=Promise.all([ready,texture(image,'art/delta.webp'),painted,fireReady,texture(south,'art/south.webp'),texture(east,'art/strait.webp')]).then(([a,,b])=>a&&b,()=>false)
 const ice='#86eeff',gold='#ffd77b',red='#ff5a47',violet='#ff81dd'
 const sat=x=>clamp(x,0,1),rad=PI*2
 const offset=(o,a,r)=>({x:o.x+cos(a)*r,y:o.y+sin(a)*r})
 function camera(v,s,dt){
  const l=v.lens,p=s.p,e=s.ending||0,cut=s.entryScene
  const h=s.hive,film=scene(h),memory=h.stage==='flight'||h.stage==='lesson'
- const chase=v.chase&&!e&&!cut&&!film&&!memory&&!anchor(h)
+ const chase=v.chase&&!v.overview&&!e&&!cut&&!film&&!memory&&!anchor(h)
  v.inside=chase&&v.cockpit&&!nano(h)
  const fresh=l.state!==s
  if(fresh){l.state=s;l.x=p.x;l.y=p.y;l.zoom=v.zoom;l.yaw=chase?-PI/2-p.dir:0}
@@ -68,6 +75,10 @@ function camera(v,s,dt){
   const f=sat((1130-d)/460)
   X+=((b.x+p.x)*.5-X)*.69*f;Y+=((b.y+p.y)*.5-Y)*.69*f;z*=1-.32*f
  }
+ if(v.overview){
+  X=p.x;Y=p.y;z=min(z,.72);pitch=.8;yaw=l.yaw
+  if(v.frameLock){z=l.zoom;X=l.x;Y=l.y}
+ }
  if(v.bombSight&&!anchor(h)&&!chase)z=min(z,.77*v.zoom)
  if(fresh&&(film||memory)){l.x=X;l.y=Y;l.yaw=yaw;l.zoom=z}
  l.yaw+=atan2(sin(yaw-l.yaw),cos(yaw-l.yaw))*min(1,dt*10)
@@ -75,7 +86,7 @@ function camera(v,s,dt){
  l.zoom+=(z-l.zoom)*k;l.pitch=pitch;l.c=cos(pitch);l.d=sin(pitch);l.u=cos(l.yaw);l.v=sin(l.yaw)
  l.w=v.w;l.h=v.h;l.scale=max(anchor(h)?.155:.29,wide*l.zoom*(1-s.lift*.12))
  l.hull=.59+.19*sat(l.zoom-1)+(chase?.13:0)
- const shake=v.reduce?0:min(v.shake,5)
+ const shake=v.reduce||v.overview?0:min(v.shake,5)
  l.ox=v.w*.5+shake*sin(s.t*77);l.oy=v.h*(v.inside?.86:chase?.692:.52)+shake*cos(s.t*81)
  if(film)l.oy=v.h*(.454+sat((s.t-h.since-2.2)*.31)*(h.stage==='gift'?.14:0))
  if(e>23)l.oy-=(s.p.z-43)*l.d*l.scale*.71
@@ -175,7 +186,7 @@ export class DeltaView extends View{
   camera(this,s,dt)
   const l=this.lens,c=this.c,g=this.sky,w=this.w,h=this.h,p=s.p,t=s.t,R=this.render,z=l.scale,H=p.z,e=s.ending||0
   const lod=!this.eco&&!R.cpu&&z>.78?':1':''
-  const obj=(key,o,r,height=0,angle=0,roll=0,pitch=0,flash=0,tint)=>R.object(key,o.x,o.y,r,angle,roll,pitch,height-H,flash,tint)
+  const obj=(key,o,r,height=0,angle=0,roll=0,pitch=0,flash=0,tint)=>R.object(key,o.x,o.y,r,angle,roll,pitch,height-H,flash,tint,o===p&&typeof key!=='string')
   const point=(o,height=o.z??0)=>[o.x-l.v*(height-H)*l.d/l.c,o.y-l.u*(height-H)*l.d/l.c]
   const beam=(a,b,col,width)=>line(c,...point(a),...point(b),col,width/z)
   const inView=(o,m=220)=>abs(o.x-l.x)<s.viewRange+m&&abs(o.y-l.y)<s.viewRange+m
@@ -193,13 +204,16 @@ export class DeltaView extends View{
   const hq=s.hive,mirrored=hq.stage==='flight'||hq.stage==='lesson'
   if(mirrored)otherSide(this,s,obj,point,beam)
   else{
-  const ground=!s.mission||!s.mission.orbit&&l.y>=-4200
+  const ground=!s.mission||!s.mission.orbit&&l.y>=-5330
   if(ground){
   g.save();g.translate(l.v*H*l.d/l.c,l.u*H*l.d/l.c)
   // Tile the hinterland well beyond the navigable frontier.
   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
    if(abs(i*extent*2-l.x)>extent+s.viewRange+500||abs(j*extent*2-l.y)>extent+s.viewRange+500)continue
-   g.save();g.translate(i*extent*2,j*extent*2);g.scale(i?-1:1,j?-1:1);g.drawImage(image,-extent,-extent,extent*2,extent*2);g.restore()
+   g.save();g.translate(i*extent*2,j*extent*2);g.scale(i?-1:1,j?-1:1);g.drawImage(image,-extent,-extent,extent*2,extent*2);if(south.naturalWidth)g.drawImage(south,-extent,extent-1462.5,extent*2,1462.5);g.restore()
+  }
+  if(east.naturalWidth&&l.x+s.viewRange+1800>extent)for(let j=-1;j<=1;j++){
+   g.save();g.translate(0,j*extent*2);g.scale(1,j?-1:1);g.drawImage(east,4050,-extent,4446,9216);g.restore()
   }
   terrain(this,s)
   strata(this,s)
@@ -242,10 +256,36 @@ export class DeltaView extends View{
     caldera(this,s,obj,x,y,r)
     continue
    }
-   obj('bluff:'+j,{x,y},r,0,0,0,0,0,y<-1500?[1.09,.73,.68]:[1,1,1])
+   obj(settling(j,s.terrain?.[j],t),{x,y},r,0,0,0,0,0,y<-1500?[1.09,.73,.68]:[1,1,1])
   }
+  if(!s.mission)for(const b of bases)if(inView(b,256)){
+   const w=s.forts?.[b.k],f=w?.down?1:w?.fall?sat((s.t-w.fall)/1.24)**2:0
+   light(g,b.x+23,b.y+38,188,'#0b1214',.85)
+   obj('works:'+b.k+lod,b,121,-62*f,.12*b.k,.42*f,-.55*f)
+   if((b.k===1||b.k===4)&&!f){
+    const u=.12*b.k,x=b.x+121*(-.49*cos(u)+.88*sin(u)),y=b.y+121*(-.49*sin(u)-.88*cos(u))
+    obj('aerial:0',{x,y},69,181,t*.89)
+    light(c,...point({x,y},186),39,'#ffb851',.5+.32*sin(4*t))
+   }
+   if(w?.down){for(let j=0;j<18;j++)obj('rock:'+j%6+':2',{x:b.x-65+138*cos(j*71),y:b.y+110*sin(j*6.66)},21+20*cos(j),4,j,j*.18)}
+   else light(c,...point(b,57),59,'#ff934c',.41+.34*sin(t*4))
+  }
+  if(!s.mission)for(const b of bases){
+   const w=s.forts?.[b.k]
+   if(!w||w.down||w.arc<t||!w.arc||!inView(b,630))continue
+   const other=s.ships.find(a=>a.id===w.repair)
+   if(!other)continue
+   const from={...b,z:62},u=t*1.35%1
+   beam(from,other,'#3df8e548',5)
+   beam(from,other,'#b3fbf9c8',1.25)
+   light(c,...point({x:b.x+(other.x-b.x)*u,y:b.y+(other.y-b.y)*u,z:62+(other.z-62)*u}),18,'#60fff5',.88)
+  }
+  coastline(this,s,obj,point,beam,inView)
+  upheaval(this,s,obj,inView,point)
   this.forest=woodland(s)
   localTrees(this.forest,l.x,l.y,s.viewRange+100,(a,j)=>{
+   if(bases.some(b=>abs(a.x-b.x)<145&&abs(a.y-b.y)<120))return
+   if(buried(a.x,a.y)&&j%19)return
    const fallen=s.felled?.[j]
    const age=t-(fallen?.t??Infinity),f=sat(age/(fallen?.duration||.64))
    const bend=f<1?f*f*(1.17-.17*f):1-.07*Math.exp(-12*(age-(fallen?.duration||.64)))*abs(sin(21*(age-(fallen?.duration||.64))))
@@ -258,14 +298,14 @@ export class DeltaView extends View{
    let r=a.r+2
    if(a!==p||!nano(hq))shadow(g,a,r)
   }
-  g.strokeStyle='#ffae48';g.lineWidth=3/z;g.setLineDash([19,12]);if(!s.mission)g.strokeRect(-4100,-3400,8200,6800);g.setLineDash([])
+  g.strokeStyle='#ffae48';g.lineWidth=3/z;g.setLineDash([19,12]);if(!s.mission)g.strokeRect(-s.wx,-s.wy,s.wx+7260,2*s.wy);g.setLineDash([])
   for(const q of [dock,pad,zones[1]])if(inView(q))shadow(g,{...q,z:16},q===pad?145:108)
   for(const b of s.blocks)if(b.hp>0&&inView(b)){
    shadow(g,{...b,z:11},b.r)
    obj('box:0'+lod,b,b.r,0,0,0,0,0,b.powder?[1.65,.53,.27]:[1,1,1])
    if(b.powder)light(g,b.x,b.y,42,red,.66)
   }
-  for(const a of s.rocks){obj('vein:'+a.idx,a,a.r,29,a.idx);light(g,a.x,a.y,68,gold,.52)}
+  for(const a of s.rocks){obj('vein:'+a.idx,a,a.r,29,a.idx);light(g,a.x,a.y,a.glassUntil>t?131:68,a.glassUntil>t?'#53ffef':gold,.67)}
   obj('wreck',{x:67,y:3084},68,0,.81)
   obj('dock',dock,104,0,0,0,0,s.operation==='dock'?sin(s.t*12)*.15+.23:0)
   if(!s.armed)obj('cell',cache,31,20+6*sin(3*t),t)
@@ -276,6 +316,16 @@ export class DeltaView extends View{
   g.restore()
   }
   if(s.mission)expeditionArt(this,s,obj,point,beam,inView)
+  for(const a of s.zonesFX||[]){
+   const col=a.type==='cover'?ice:a.type==='nest'?gold:'#78ffd9'
+   const [x,y]=point(a,3)
+   light(c,x,y,a.r,col,.28)
+   for(let i=0;i<12;i++){
+    const u=i*.5236,r=a.r*(.81+.06*sin(3*t))
+    line(c,x+r*cos(u),y+r*sin(u),x+r*cos(u+.18),y+r*sin(u+.18),col,2/z)
+   }
+   if(!this.clean)label(c,...point(a,55),a.type==='cover'?'ЗАВЕСА':a.type==='nest'?'РОЙ +4 с':'РЕМОНТ',col,13/z)
+  }
   for(const o of s.drops)obj('shard:2',o,8,29,t*4,t,t)
   for(const o of s.pods){
    const off=o.mutedUntil>t
@@ -289,7 +339,7 @@ export class DeltaView extends View{
     ring(c,u,h,31,'#70fff1',2/z,(o.interceptAt-t)/.32)
    }
   }
-  if(s.mods[2].includes(2)&&s.pods.length===2&&!s.pods.some(o=>o.mutedUntil>t))beam(...s.pods,'#59ffb6',3)
+  if(s.mods[2].includes(2)&&s.pods.length===2&&!s.pods.some(o=>o.mutedUntil>t)&&!blocksBeam(s,...s.pods)&&!deckWall(s,...s.pods))beam(...s.pods,'#59ffb6',3)
   if(ground)guardian(this,s,obj,point,beam)
   if(e<23&&!scene(hq)&&ground){
    spray(this,s);spindrift(this,s);wreckage(this,s,obj,point);fieldArt(this,s,point,inView);fires(this,s,obj,point,dt);flush(this,s,point)
@@ -305,9 +355,25 @@ export class DeltaView extends View{
     light(c,...point(o,a.z),13,'#5fffee',.66)
    }
   }
-  for(const a of [...s.ships,...s.friends])if(!a.ancient&&!a.roost&&!a.port&&inView(a)){
+  for(const a of [...s.ships,...s.friends])if(!a.bastion&&!a.ancient&&!a.roost&&!a.port&&inView(a)){
    const {body,turn,roll,pitch,flash:F}=reaction(this,s,a,point),kind=a.type
-   const tint=a.stun>t?[.46,1.4,1.9]:a.escort?[1.38,.8,.58]:undefined
+   const tint=a.stun>t?[.46,1.4,1.9]:a.garrison?[[1.55,.91,.64],[.58,1.51,1.48],[1.68,1.41,.7],[1.32,.82,1.54],[.6,1.5,2],[1.9,.97,.55],[1.6,.6,.87]][a.garrison-1]:a.escort?[1.38,.8,.58]:undefined
+   if(a.paintUntil>t&&a.hp>0&&!(a.stun>t||a.jammed>t)){
+    const o={x:p.x+p.vx*.12,y:p.y+p.vy*.12,z:p.z}
+    beam(a,o,'#ffb55394',1.14)
+    const f=t*1.93%1
+    light(c,...point({x:a.x+f*(o.x-a.x),y:a.y+f*(o.y-a.y)},a.z+f*(o.z-a.z)),16,'#ff8b41',.92)
+   }
+   if(a.weld>t||a.escortShield>t){
+    const patch=a.weld>t,q=s.ships.find(b=>b.id===(patch?a.toPatient:a.warden))
+    if(q&&q.hp>0&&!(a.jammed>t||q.jammed>t||q.stun>t||a.stun>t)){
+     const col=patch?'#54ffca':'#b8a2ff'
+     beam(a,q,col+'40',4);beam(a,q,col+'cd',1.1)
+     const f=t*1.37%1
+     light(c,...point({x:a.x+f*(q.x-a.x),y:a.y+f*(q.y-a.y)},a.z+f*(q.z-a.z)),21,col,.86)
+    }
+   }
+   if(a.droneMark>t||a.markedRail>t||a.tracer>t||a.primedAt>t)light(c,...point(a,a.z+14),54,a.droneMark>t?'#80ffb1':'#96c4ff',.67)
    if(kind==='walker'){
     obj('walker:'+floor((a.stride||0)*8)%8+lod,body,a.heavy?44:35,0,turn,roll*.37+(a.bank||0),pitch*.68,F,tint)
     if(a.heavy){
@@ -317,13 +383,14 @@ export class DeltaView extends View{
     }
    }
    else if(kind==='core')obj('citadel',a,111,0,0,0,0,F)
-   else if(kind==='gun')obj('emplacement:2'+lod,body,a.relay?48:36,21,turn,0,pitch*.26,F,a.relay?[.69,1.5,2]:tint)
+   else if(kind==='gun')obj('emplacement:2'+lod,body,a.fort?65:a.relay?48:36,a.fort?51:21,turn,0,pitch*.26,F,a.relay?[.69,1.5,2]:tint)
    else if(kind==='bird'||a.bird)obj('raptor:'+floor(a.beat??(t*17+(a.id||0)))%8+lod,body,a.bird?28:23,a.z+4*sin(t*3+(a.id||0)),turn,roll+(a.bank||0),pitch-.14*(a.thrust||0),F,a.bird?[.35,2.4,2]:tint)
    else{
     const carrier=kind==='carrier',key=kind==='interceptor'?1:kind==='jammer'?2:kind==='guard'?3:kind==='flank'?4:0
     const throttle=a.thrust||0,dir=turn-PI/2
-    const bank=roll+(a.bank||0)+.032*sin(t*2+a.id)
-    obj(carrier?'ark':'corsair:'+key+lod,body,carrier?1.31:.78,a.z,turn,bank,pitch-throttle*.105,F,tint)
+    const bank=roll+(a.bank||0)+(a.spin||0)+.032*sin(t*2+a.id)
+    obj(carrier?'ark':'corsair:'+key+lod,body,carrier?1.31:.78,a.z,turn,bank,pitch+(a.tilt||0)-throttle*.105,F,tint)
+    if(a.special)obj('equipment:'+({eye:0,tug:1,warden:2}[a.special]),body,23,a.z+6,turn,bank,pitch+(a.tilt||0),F)
     const col=key===1?'#ff3e86':key===4?'#ffc554':key===2?'#fd9b43':'#ff6231'
     if(!(a.stun>t))for(const i of [-1,1])for(const side of key===4?[8,20]:[carrier?24:8]){
      const d=carrier?40:side===20?17:14
@@ -336,6 +403,25 @@ export class DeltaView extends View{
     }
    }
    const [x,y]=point(body)
+   if(a.courier&&!this.clean){
+    for(const j of [0,1])for(const side of [1,-1])line(c,x,y-a.r-20/z-j*7/z,x+side*9/z,y-a.r-13/z-j*7/z,'#ffcb71',2.4/z)
+   }
+   if(a.jammed>t&&s.pulseReport?.hit.includes(a.id)){
+    const r=(a.r+8)+2*sin(t*12)
+    if(t-s.pulseReport.t<.27)beam(s.pulseReport,a,'#7df6ff88',1.8/z)
+    for(const k of [-1,1]){
+     const h=x+r*k
+     line(c,h,y-7/z,h,y+7/z,'#7cffff',2.4/z)
+     line(c,h,y-7/z,h-5*k/z,y-12/z,'#a5efff',2/z)
+     line(c,h,y+7/z,h-5*k/z,y+12/z,'#a5efff',2/z)
+    }
+    const l=15/z
+    line(c,x-l,y+r,x-l+2*l*sat((a.jammed-t)/3.9),y+r,'#76ffef',2/z)
+   }
+   if(!this.clean&&(a.magnetic>t||a.telemetry>t||a.corona>t||a.hound>t)){
+    const col=a.magnetic>t?'#ffbc5f':ice
+    for(const k of [-1,1])line(c,x+k*(a.r+3),y-6/z,x+k*(a.r+3),y+6/z,col,2.1/z)
+   }
    if(kind==='gun'||kind==='walker'||kind==='core'){
     const charge=a.lock?sat(1-(a.lock.end-t)/.83):0
     const r=kind==='core'?0:a.r*.84,dir=turn-PI/2
@@ -362,6 +448,16 @@ export class DeltaView extends View{
    }else if(a.lock?.suppress!=null){
     c.setLineDash([6/z,3/z]);beam(a,a.lock,'#ff9142',2.4);c.setLineDash([])
     ring(c,...point(a.lock),35,'#ffd07e',3/z,sat((a.lock.end-t)/.81))
+   }else if(a.lock?.ordnance){
+    const type=a.lock.ordnance,col=type==='ion'?'#d282ff':type==='fan'?'#ff9b52':'#fff6b8'
+    const k=sat(1-(a.lock.end-t)/.94)
+    const v=Math.atan2(a.lock.y-a.y,a.lock.x-a.x)
+    const n=type==='fan'?2:0
+    for(let i=-n;i<=n;i++){
+     const end=i===0?a.lock:{x:a.x+349*cos(v+i*.195),y:a.y+349*sin(v+i*.195),z:a.lock.z}
+     beam(a,end,col+'79',(.6+k*1.1)/z)
+    }
+    light(c,...point(a),14+24*k,col,k)
    }else if(a.lock?.fixedPoint){
     const q=point(a.lock)
     disk(c,...q,108,'#ff440b36');ring(c,...q,108,'#ff713a',2/z)
@@ -405,7 +501,8 @@ export class DeltaView extends View{
     for(let j=1;j<b.trail.length;j++)beam(b.trail[j],b.trail[j-1],'#46b8ff9f',10-j*.7)
     light(c,...point(b),58,'#00aaff',1.6);disk(c,...point(b),6,'#efffff')
    }else{
-    const col=b.aa?'#ff64dc':'#ff5d21'
+    const col=b.ordnance==='ion'?'#cc73ff':b.ordnance==='needle'?'#fcfbd4':b.aa?'#ff64dc':'#ff5d21'
+    if(b.ordnance==='ion'){light(c,...point(b),38,col,.9);disk(c,...point(b),7/z,col)}
     beam(b,{...b,x:b.x-b.vx*.085,y:b.y-b.vy*.085},col,4)
     disk(c,...point(b),4/z,'#fff6bb');light(c,...point(b),24/z,col)
    }
@@ -450,7 +547,7 @@ export class DeltaView extends View{
   screen();if(!s.mission?.orbit&&!mirrored&&!scene(hq))weather(this,s)
   if(!mirrored&&!s.mission?.orbit){if(!scene(hq))shafts(this,s);grade(this,s)}
   if(this.red>0){c.fillStyle='rgba(240,48,21,'+this.red*.57+')';c.fillRect(0,0,w,h)}
-  if(!e&&!s.entryScene&&!scene(hq)&&!this.clean){
+  if(!e&&!s.entryScene&&!scene(hq)&&!this.clean&&!this.overview){
    if(this.inside&&!this.bombSight){
     c.save();c.strokeStyle='#89faff';c.lineWidth=1.5
     c.beginPath()
@@ -607,9 +704,11 @@ export class DeltaView extends View{
 export function chart(c,s){
  const w=c.canvas.width,h=c.canvas.height
  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h)
- c.drawImage(image,0,0,w,h)
+ const base=w*9216/11952
+ c.drawImage(image,0,0,base,h);if(south.naturalWidth)c.drawImage(south,0,h*(1-650/4096),base,h*650/4096)
+ if(east.naturalWidth)c.drawImage(east,base*(1-558/9216),0,base*4446/9216,h)
  c.fillStyle='#0615246c';c.fillRect(0,0,w,h)
- const pos=o=>[w*(.5+o.x/(extent*2)),h*(.5+o.y/(extent*2))]
+ const pos=o=>[base*(.5+o.x/(extent*2)),h*(.5+o.y/(extent*2))]
  const goal=target(s)
  c.setLineDash([6,8]);line(c,...pos(s.p),...pos(goal),gold,2);c.setLineDash([])
  for(const a of s.ships)if(!a.roost&&dist(a,s.p)<800)disk(c,...pos(a),3,red)
@@ -620,6 +719,14 @@ export function chart(c,s){
   disk(c,x,y,8,col);label(c,x,y-14,o.label,col,15)
  }
  if(s.hive?.found){const [x,y]=pos(iva);ring(c,x,y,11,'#70ffcc',2.2);label(c,x,y-17,'Ива','#88ffed',15)}
+ if(s.armed&&!s.mission)for(const b of bases){
+  if(b.k>=4&&s.forts?.[b.k]?.down==null)for(const peer of bases.slice(4,b.k)){
+   if(s.forts?.[peer.k]?.down)continue
+   c.setLineDash([3,5]);line(c,...pos(peer),...pos(b),'#79e5ee99',2);c.setLineDash([])
+  }
+  const [x,y]=pos(b),col=s.forts?.[b.k]?.down?'#92ffd0':'#ffb08b'
+  disk(c,x,y,6,col);label(c,Math.max(52,x),y-13,b.name,col,14)
+ }
  ring(c,...pos(goal),16,gold,2)
  const [x,y]=pos(s.p);c.save();c.translate(x,y);c.rotate(s.p.dir)
  c.fillStyle='#fff';c.beginPath();c.moveTo(15,0);c.lineTo(-8,-9);c.lineTo(-5,0);c.lineTo(-8,9);c.fill();c.restore()

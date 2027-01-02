@@ -1,3 +1,4 @@
+import {scatter} from './fault.mjs'
 // Quarry coordinates in metres. Only the history of the cuts and moving
 // solids is saved. The height field can be rebuilt on any rendering backend.
 const {abs,sqrt,floor,ceil,sin,cos,min,max,hypot}=Math
@@ -136,12 +137,24 @@ export function rubbleStep(s,dt,api){
  const m=s.mission
  if(!m||m.orbit||(!m.cuts&&!m.fragments))return
  const f=terrain(m,s.t)
+ // A second impact removes support beneath previously settled debris.
+ if(f.running.length&&m.rubble?.length){
+  let n=0
+  for(const a of m.rubble){
+   const h=sample(f,a.x,a.y)
+   if(a.base-h>Math.max(3,a.r*.23)&&m.fragments.length<108){
+    m.fragments.push({...a,z:a.base+a.r*.62,vx:0,vy:0,vz:-4,spin:1.9,bounces:0})
+   }else m.rubble[n++]=a
+  }
+  m.rubble.length=n
+ }
  for(const a of m.stone)if(a.crack&&!a.down&&s.t>=a.crack+.32){
-  a.down=s.t;pieces(m,a.x,a.y,a.top+a.r*.42,a.r,floor(a.x*47),6,0,45*cos(a.dir),45*sin(a.dir))
+  a.down=s.t;m.changedRock=(m.changedRock||0)+1;pieces(m,a.x,a.y,a.top+a.r*.42,a.r,floor(a.x*47),6,0,45*cos(a.dir),45*sin(a.dir))
   api.fx(s,'spark',{...a,z:a.top+10},'#ffbc79',4)
  }
  const fr=m.fragments
  if(!fr?.length)return
+ scatter(fr)
  let count=0
  for(const a of fr){
   const k=1-dt*.17
@@ -165,7 +178,7 @@ export function rubbleStep(s,dt,api){
    if(a.bounces>5||a.bounces>0&&hypot(a.vx,a.vy,a.vz)<26){
     if(a.r>7){
      const rubble=m.rubble??=[]
-     rubble.push({x:a.x,y:a.y,r:a.r,rot:a.rot,tilt:a.tilt,type:a.type})
+     rubble.push({base:h-a.r*.62,x:a.x,y:a.y,r:a.r,rot:a.rot,tilt:a.tilt,type:a.type})
      if(rubble.length>98)rubble.shift()
     }
     continue
@@ -187,7 +200,7 @@ export function renderGround(v,s,anchors){
  const dx=(abs(l.u)*l.w*.57+abs(l.v)*l.h*.84/l.c)/z+abs(l.v)*410
  const dy=(abs(l.v)*l.w*.57+abs(l.u)*l.h*.84/l.c)/z+abs(l.u)*410
  let step=(v.eco||v.render.cpu)?(z<.6?3:2):z<.5?2:1
- const cap=v.eco||v.render.cpu?9400:25400
+ const cap=v.render.cpu?6100:v.eco?9400:25400
  while((2*dx/(pitch*step)+10)*(2*dy/(pitch*step)+10)>cap)step++
  const S=pitch*step
  const x0=max(-2390,(floor((l.x-dx)/(4*S))-1)*4*S),y0=max(-2390,(floor((l.y-C-dy)/(4*S))-1)*4*S)
@@ -195,16 +208,35 @@ export function renderGround(v,s,anchors){
  const w=1+floor((x1-x0)/S),h=1+floor((y1-y0)/S)
  if(w<2||h<2)return
  const cpu=v.render.cpu
- const key=[x0,y0,w,h,step,f.revision].join('/')
+ const key=[x0,y0,w,h,step,m.changedRock].join('/')
+ const revision=f.revision
  let tile=v.bench
- if(!tile||tile.key!==key||tile.state!==m){
+ const reset=!tile||tile.key!==key||tile.state!==m
+ if(reset||tile.revision!==revision||tile.rubble!==m.rubble?.length){
   const n=w*h
   const data=tile?.data.length===n*10?tile.data:new Float32Array(n*10)
   const indices=tile?.indices.length===n*6?tile.indices:new Uint16Array(n*6)
-  let p=0
+  let p=reset?0:tile.index.length
+  // Reuse positions, normals and indices outside the changing surface.
+  const shade=reset?new Float32Array(n):tile.shade
+  if(reset||tile.rubble!==m.rubble?.length){
+   shade.fill(1)
+   for(const a of anchors){
+    if(a.down)continue
+    const r=(a.r||220)*1.32,bx=a.x+.22*r,by=a.y-C+.25*r
+    if(bx+r<x0||by+r<y0||bx-r>x1||by-r>y1)continue
+    for(let j=max(0,floor((by-r-y0)/S));j<h&&y0+j*S<by+r;j++)
+     for(let i=max(0,floor((bx-r-x0)/S));i<w&&x0+i*S<bx+r;i++){
+      const U=(x0+i*S-bx)/r,V=(y0+j*S-by)/r
+      shade[j*w+i]*=1-.78*smooth(1-U*U-V*V)
+     }
+   }
+  }
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
    const x=x0+i*S,y=y0+j*S,k=(R+y/pitch)*W+R+x/pitch,d=j*w+i,u=d*10
-   const H=value(f,k),drop=base(k)-H,scar=clamp(drop*.044)
+   const H=value(f,k)
+   if(!reset&&tile.rubble===m.rubble?.length&&data[u+2]===H&&f.now[k-1]===0&&f.now[k+1]===0&&f.now[k-W]===0&&f.now[k+W]===0&&tile.moving===f.running.length)continue
+   const drop=base(k)-H,scar=clamp(drop*.044)
    const left=value(f,k-1),right=value(f,k+1),top=value(f,k-W),bottom=value(f,k+W)
    const nx=(left-right)*.05,ny=(top-bottom)*.05,nz=1/sqrt(nx*nx+ny*ny+1)
    const cavity=clamp((left+right+top+bottom-4*H)*.018)
@@ -212,33 +244,27 @@ export function renderGround(v,s,anchors){
    const depth=clamp((H+140)*.006)
    const light=(.54+max(0,(.72-.58*nx-.43*ny)*nz)*.77)*(1-.65*cavity)*(.61+depth*.45)
    const ore=.92+.17*sin(y*.039+x*.027+H*.28)
-   const strength=light*ore*(.52+.8*stone)*(1-.45*scar)
+   const strength=shade[d]*light*ore*(.52+.8*stone)*(1-.45*scar)
    data[u]=x;data[u+1]=y+C;data[u+2]=H
    data[u+3]=nx*nz;data[u+4]=ny*nz;data[u+5]=nz
    data[u+6]=strength*(.32+.197*depth+.067*(1-nz))+.17*track
    data[u+7]=strength*(.306+.073*depth)+.13*track
    data[u+8]=strength*(.326-.034*depth)+.071*track
+   if(y>1310){
+    const grass=smooth((y-1420+78*sin(x*.012)+42*sin(y*.039+x*.028))/437)
+    const sun=shade[d]*light*ore*(.62+.72*stone)
+    data[u+6]+=(sun*(.206+.122*stone)-data[u+6])*grass
+    data[u+7]+=(sun*(.196+.113*stone)-data[u+7])*grass
+    data[u+8]+=(sun*(.132+.088*stone)-data[u+8])*grass
+   }
    data[u+9]=7+scar*.4
-   if(i+1<w&&j+1<h){
-    const limit=2130+(bank[k&65535]-.5)*39
-    if(y>limit)continue
+   if(reset&&i+1<w&&j+1<h){
+    if(y>2290)continue
     indices[p++]=d;indices[p++]=d+1;indices[p++]=d+w
     indices[p++]=d+1;indices[p++]=d+w+1;indices[p++]=d+w
    }
   }
-  // Contact shadows stay under the base and on the sunward face of a cut.
-  for(const a of anchors){
-   if(a.down)continue
-   const r=(a.r||220)*1.25,bx=a.x+.2*r,by=a.y-C+.25*r
-   if(bx+r<x0||by+r<y0||bx-r>x1||by-r>y1)continue
-   for(let j=max(0,floor((by-r-y0)/S));j<h&&y0+j*S<by+r;j++)
-    for(let i=max(0,floor((bx-r-x0)/S));i<w&&x0+i*S<bx+r;i++){
-     const U=(x0+i*S-bx)/r,V=(y0+j*S-by)/r,b=(j*w+i)*10
-     const power=1-.76*smooth(1-U*U-V*V)
-     data[b+6]*=power;data[b+7]*=power;data[b+8]*=power
-    }
-  }
-  tile=v.bench={key,data,indices,index:indices.subarray(0,p),state:m}
+  tile=v.bench={key,data,indices,index:reset?indices.subarray(0,p):tile.index,state:m,revision,shade,rubble:m.rubble?.length,moving:f.running.length}
  }
  let data=tile.data
  if(cpu){

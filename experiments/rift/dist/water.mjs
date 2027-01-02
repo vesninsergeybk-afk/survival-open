@@ -87,14 +87,14 @@ export class Basin{
   const offset=l.d*alt/l.c
   const dx=(abs(l.u)*l.w+abs(l.v)*l.h/l.c)*.5/l.scale,dy=(abs(l.v)*l.w+abs(l.u)*l.h/l.c)*.5/l.scale
   const cx=l.x-offset*l.v,cy=l.y-offset*l.u
-  let i0=max(delta?-48:-13,floor((cx-dx)/tileSize)),i1=min(delta?48:14,ceil((cx+dx)/tileSize))
+  let i0=max(delta?-48:-13,floor((cx-dx)/tileSize)),i1=min(delta?90:14,ceil((cx+dx)/tileSize))
   let j0=max(delta?-48:-18,floor((cy-dy)/tileSize)),j1=min(delta?48:18,ceil((cy+dy)/tileSize))
   for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){
    const x=i*tileSize,y=j*tileSize
    if(!delta&&((x>120&&x<480)||x<-864||x>=480&&Math.abs(y+48-56)>240))continue
    const [u,v]=l.screen(x+48,y+48,-alt)
    if(u<-rad||v<-rad||u>l.w+rad||v>l.h+rad)continue
-   const key=step*20000+(delta?10000:0)+(j+48)*100+i
+   const key=step*65536+(delta?32768:0)+(j+48)*192+(i+48)
    if(!this.cache.has(key)){
     const tile=buildTile(x,y,step,delta?shore:bank)
     // Keep fine shoreline tiles bounded even after repeated inspection flights.
@@ -166,6 +166,7 @@ export class Basin{
     const dx=abs(o.x-X-48),dy=abs(o.y-Y-48)
     return max(0,dx-48)**2+max(0,dy-48)**2<o.outer&&(dx+48)**2+(dy+48)**2>o.inner
    })
+   const hot=s.boil?.filter(o=>abs(o.x-X-48)<o.r+64&&abs(o.y-Y-48)<o.r+64)
    const fires=heat.filter(o=>abs(o.x-X-48)<o.r+64&&abs(o.y-Y-48)<o.r+64)
    const m=mirrors.filter(o=>abs(o.x-X-48)<88&&abs(o.y-Y-48)<88)
    const shade=banks.filter(o=>abs(o.x-X-48)<52+o.r+o.h*q&&abs(o.y-Y-48)<52+o.r+o.h*q)
@@ -193,6 +194,21 @@ export class Basin{
      h+=wave*(trail?.93:1.55)
      const deriv=-sin(phi)*envelope*.47/d
      gx+=dx*deriv;gy+=dy*deriv;foam+=max(0,wave)*(trail?.33:.47)
+    }
+    if(hot?.length)for(const a of hot){
+     const u=(x-a.x)/a.r,v=(y-a.y)/a.r
+     const cloud=sin(x*.039-y*.018+t*1.1)*cos(y*.044+x*.024+t*.33)
+     const power=max(0,1-u*u-v*v+.18*cloud)*min(1.7,a.heat)
+     if(power<=0)continue
+     const phase=x*.069+y*.082+t*7+a.phase+cloud
+     const cross=x*.094-y*.061-t*5.2
+     const bubble=sin(phase)*cos(cross)
+     const radial=sqrt(u*u+v*v+.003),surge=8*radial-t*4.4
+     h+=power*(4+2.9*bubble+3.1*sin(surge)+2*cloud)
+     const dx=cos(phase)*cos(cross),dy=sin(phase)*sin(cross),rim=24*cos(surge)/(radial*a.r)
+     gx+=power*(.2*dx-.27*dy+rim*u)
+     gy+=power*(.24*dx+.177*dy+rim*v)
+     foam+=power*(.8+.51*bubble+.31*cloud)
     }
     const edge=clip(depth*.21),bankFoam=depth>7.5||depth< -2.5?0:clip(1-abs(depth-2.55-(sa*ct-ca*st)*1.27)*.29)
     const drift=cos(.149*y+.031*x-t*.65)*2.34+sin(.179*x+.067*y+t*.8)*1.76

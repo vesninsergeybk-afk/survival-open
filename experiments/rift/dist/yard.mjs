@@ -1,3 +1,5 @@
+import {fabricate} from './shipwright.mjs'
+import {leviathan} from './leviathan.mjs'
 import {industrial} from './industry.mjs'
 import {buildColossus} from './colossus-art.mjs'
 // Meshes use world units. The bow points down local -y. z is height above the flight deck.
@@ -523,7 +525,7 @@ export function geometry(name){
  if(cache.has(name))return cache.get(name)
  let [type,id,level,skin]=name.split(':')
  const h=new Hull()
- let mesh=buildColossus(h,type,+id)??industrial(h,type,+id,+level)??buildSalvo(h,type,+id)??buildBastion(h,type,+id)??buildAbyss(h,type,+id)??buildBiome(h,type,+id)??machine(h,type,+id,+level)??buildRelic(h,type,+id)??buildAsset(h,type,+id,+level)??landscape(type,+id,level)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
+ let mesh=fabricate(h,type,+id,+level)??leviathan(h,type,+id,+level)??buildColossus(h,type,+id)??industrial(h,type,+id,+level)??buildSalvo(h,type,+id)??buildBastion(h,type,+id)??buildAbyss(h,type,+id)??buildBiome(h,type,+id,+level)??machine(h,type,+id,+level)??buildRelic(h,type,+id)??buildAsset(h,type,+id,+level)??landscape(type,+id,level)??(type==='shard'?debris(+id):type==='jet'?jet():type==='hauler'?enemy('ark'):type==='hero'?kestrel(+level,+id,skin):type==='gate'||type==='node'||type==='relay'?rotor(type):type==='rock'||type==='ore'?asteroid(+id,type==='ore',+level):enemy(type))
  if(mesh===h.data)detail(h,type,+id||0,+level)
  const vertices=new Float32Array(mesh)
  const glassHull=+level&&(type==='hero'||type==='corsair')

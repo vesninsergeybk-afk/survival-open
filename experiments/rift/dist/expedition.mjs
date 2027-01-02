@@ -92,7 +92,7 @@ export function strikePart(s,a,n,by,api){
   }
   return true
  }
- if(by==='nano'&&a.compressed&&!s.hive.squeeze)return true
+ if(by==='nano'&&a.compressed&&!s.hive.squeeze&&!(s.mission.cascade&&dist(s.p,a)<139))return true
  // A chain explosion and the second comet must not count as a second salvo.
  if(by==='comet'&&a.last>s.t-1.6)return true
  if(by==='rocket'&&a.volley!==undefined&&s.t-a.volley<2&&a.burst>=155)return true
@@ -115,7 +115,7 @@ function clear(s,api){
 }
 export function failLaunch(s,api){
  clear(s,api)
- s.mission={phase:'trip',cy:pit.y,n:0,holes:[],stone:[],warn:[],since:s.t,goal:rim,orbit:false}
+ s.mission={cascade:true,phase:'trip',cy:pit.y,n:0,holes:[],stone:[],warn:[],since:s.t,goal:rim,orbit:false}
  const m=s.mission
  for(let i=0;i<75;i++){
   const u=i*2.39996,r=445+(i*743%1300)
@@ -144,17 +144,17 @@ function interlude(s,dt,api){
   breakGround(s,m.goal,api,170)
   s.ships=s.ships.filter(a=>!a.aa||dist(a,m.goal)>380)
   if(++m.towers===2){
-   m.blackout=true;startPlant(s,api)
+   m.blackout=true;if(m.cascade){rupture(s,api);return}startPlant(s,api)
    notice(s,'Радиолокационная сеть отключена. Теперь высота за вами.')
   }else batteries(s,api)
  }else if(m.phase==='railway'){
-  if(d<485)m.travel=min(1,m.travel+dt/36)
+  if(d<485)m.travel=min(1,m.travel+dt/(m.cascade?23:36))
   const a=m.goal=rescueLane(m.travel)
   if(m.travel>m.next){
    wing(s,a,api,2);m.next+=.31;s.saveId++
   }
   if(m.travel>=1){
-   m.crew=true;earn(s,1,'Спасение');startPlant(s,api)
+   m.crew=true;earn(s,1,'Спасение');if(m.cascade){rupture(s,api);return}startPlant(s,api)
    notice(s,'Шахтёры вышли на связь. Ремонтные дроны помогут в бою.')
   }
  }else if(m.phase==='regulator'){
@@ -220,6 +220,11 @@ function breach(s,api){
  m.contact=0;openContact(s,api)
  api.fx(s,'flux',a)
 }
+function rupture(s,api){
+ const m=s.mission
+ checkpoint(s,'fault',{...pit,label:'Дно котловины'},m.crew?'Бригада замкнула цепь. Уходите от элеватора!':'Радары погасли. Вся энергия идёт в недра!',24)
+ s.hive.cool=0;m.warn=[];m.field=false;m.chain=1
+}
 function appear(s,api){
  const m=s.mission
  checkpoint(s,'rise',pit,'Под дном карьера есть ещё один потребитель…',50)
@@ -231,6 +236,7 @@ function appear(s,api){
 }
 function weak(s,api){
  const m=s.mission,i=m.part,b=m.boss
+ m.fromX=b.x;m.fromY=b.y;m.prevDir=b.dir
  const p=m.orbit?[2,1,0,3]:[1,2,0,3]
  const j=p[i]
  const titles=m.orbit?['Блок наведения','Бронезамок','Сердце щита','Реактор']:['Шарнир','Пусковая шахта','Нервный узел','Сердце машины']
@@ -253,7 +259,19 @@ function boss(s,dt,api){
   return
  }
  const u=(t-m.since)*.21+m.part*1.68
+ if(!m.orbit&&t>=(m.stampAt||0)){
+  const foot=(m.stepNo=(m.stepNo??-1)+1)%6
+  m.stampAt=t+1.54
+  const w=u+foot*PI/3
+  const o={x:b.x+cos(w)*354,y:b.y+sin(w)*354,at:t+.8,r:116,foot}
+  m.warn.push(o);m.foot={...o,start:t}
+ }
  b.x=sin(t*.19)*185;b.y=m.cy+cos(t*.16)*160;b.dir=u;b.hp=a.hp/a.max
+ if(!m.orbit){
+  const q=min(1,(t-m.since)*.68)
+  b.x=(m.fromX||0)*(1-q)+b.x*q;b.y=(m.fromY||m.cy)*(1-q)+b.y*q
+  b.dir=(m.prevDir||0)*(1-q)+u*q
+ }
  a.x=b.x+cos(u)*176;a.y=b.y+sin(u)*176;a.homeX=a.x;a.homeY=a.y
  m.goal.x=a.x;m.goal.y=a.y
  const d=dist(b,p)
@@ -341,6 +359,7 @@ export function missionTarget(s){return s.mission.goal}
 export function missionTask(s){
  if(colActive(s))return colLine(s)
  const m=s.mission,q=m.phase,a=part(s)
+ if(q==='fault')return 'Цепная реакция · к центру котловины'
  if(q==='trip'&&s.t-m.since<2.1)return 'Запуск · набор тяги'
  if(m.ring)return waveDashCue(s)?'Рывок навстречу волне':'Следите за ударной волной'
  if(m.warn.some(a=>a.beam!=null&&!a.done))return 'Уйдите с линии луча'
@@ -363,6 +382,7 @@ export function missionPhase(s){
  if(colActive(s))return 'Спящий колосс · разлом корпуса'
  const m=s.mission
  if(m.orbit)return (m.sector+1)+'/5 · '+names[m.sector]
+ if(m.cascade&&m.n<3)return m.n?'Карьер · перегрузка':'Карьер · главная линия'
  if(m.phase==='boss')return 'Землерой · '+(m.part+1)+'/4'
  return m.n<3?'Карьер · приводы '+m.n+'/3':'Северный карьер'
 }
@@ -475,7 +495,7 @@ export function missionUse(s,api){
   case 'rim':
    s.hive.gift=true;s.hive.found=true;s.hive.cool=0
    startPlant(s,api)
-   brief(s,'Три линии питания','Ива открывает канал Роя. Внутри активного поля Рой распадается. Сначала разбейте распределитель ручным оружием. Пройдите в привод Роем и удерживайте «Сжать». Высоко над карьером дежурит ПВО.')
+   brief(s,'Обратный ток','Ива нашла общий привод. Сбейте распределитель ракетами или рельсой. Отправьте Рой в дробилку и зажмите «Сжать». Обратный ток пройдёт по всей цепи. С высоты вас заметит ПВО.')
    break
   case 'valve':breach(s,api);break
   case 'scan':
@@ -579,6 +599,7 @@ export function advanceMission(s,i,dt,api){
   if(s.mode!=='play')return
   interlude(s,dt,api)
  }
+ if(m.cascade&&m.phase==='machine'&&s.hive.left&&dist(p,engines[m.n])<134)s.hive.squeeze=true
  if(m.field&&swarm(s)&&dist(p,engines[m.n])<383){
   s.hive.left=0;s.hive.cool=4;p.inv=1.6
   const a=engines[m.n],u=atan2(p.y-a.y,p.x-a.x)
@@ -628,11 +649,23 @@ export function advanceMission(s,i,dt,api){
      brief(s,'Аварийный резерв','Бур питается от передвижного накопителя. Догоните вагонетку и ударьте «Голубой кометой» чуть впереди неё. Когда накопитель взорвётся, погасите импульсом обе мачты и ведите Рой к буру.')
     }
    }break
+  case 'fault':{
+   const elapsed=t-m.since
+   if(m.chain<3&&elapsed>1.3+(m.chain-1)*2.1){
+    const j=m.chain++,a=engines[j]
+    detach(s,j,a,2.3*j+t*.19);m.n=j+1
+    breakGround(s,a,api,412);api.fx(s,'nova',a)
+    for(let i=1;i<=5;i++)breakGround(s,{x:a.x*(1-i/6),y:pit.y+(a.y-pit.y)*(1-i/6)},api,154)
+   }
+   if(m.chain===3&&dist(p,pit)<690)appear(s,api)
+   break
+  }
   case 'rise':{
    const e=t-m.since
    if(e>m.fired*.91&&m.fired<11){
-    const j=m.fired++,r=1650-j*155
-    breakGround(s,{x:r*cos(j*2.45),y:pit.y+r*sin(j*2.45)},api,260)
+    const j=m.fired++,r=m.orbit?1650-j*155:90+j*41
+    breakGround(s,{x:r*cos(j*2.45),y:pit.y+r*sin(j*2.45)},api,m.orbit?260:j<4?329:196)
+    if(!m.orbit&&j%3===0){api.fx(s,'nova',pit);s.events.push({type:'sound',audioOnly:true,audioKey:'rock-cut',x:0,y:pit.y,z:13})}
    }
    if(e>11)weak(s,api);break
   }

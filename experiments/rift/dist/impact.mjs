@@ -184,3 +184,4 @@ export class Impact{
   this.waves=this.waves.filter(w=>w.t<w.span)
  }
 }
+

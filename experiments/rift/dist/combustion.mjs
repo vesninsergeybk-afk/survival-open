@@ -1,3 +1,5 @@
+import {thermalSheet,plumeReady} from './convection.mjs'
+import {texture} from './textures.mjs'
 // Field fires. Time comes from the simulation, so pausing or reloading never
 // advances a plume. The burn mark and the actual light sources live in delta.
 const {min,max,sin,cos,floor,hypot}=Math
@@ -7,8 +9,7 @@ const fract=x=>x-floor(x)
 const rand=x=>fract(sin(321.7*x)*43758.5453)
 const atlas=typeof Image==='function'?new Image():null
 let ready=false
-if(atlas)atlas.src='art/combustion.webp'
-export const fireReady=atlas?atlas.decode().then(()=>ready=true,()=>false):Promise.resolve(false)
+export const fireReady=atlas?Promise.all([texture(atlas,'art/combustion.webp'),plumeReady]).then(()=>ready=true,()=>false):Promise.resolve(false)
 const W=112,H=160,smokeRow=4*H
 
 export function tongue(c,age,seed,x,y,width,height,lean,opacity){
@@ -16,7 +17,7 @@ export function tongue(c,age,seed,x,y,width,height,lean,opacity){
  const f=floor(age*(20+5*rand(seed))+32*rand(seed+1))&31
  c.save();c.translate(x,y);c.transform(rand(seed+3)>.5?-1:1,0,-lean/height,1,0,0)
  c.globalAlpha*=clip(opacity)
- c.drawImage(atlas,(f%8)*W+1,(f>>3)*H+1,W-2,H-2,-width*.5,-height*.866,width,height)
+ if(!thermalSheet(c,age*(33+5*rand(seed))+47*rand(seed+1),width,height))c.drawImage(atlas,(f%8)*W+1,(f>>3)*H+1,W-2,H-2,-width*.5,-height*.866,width,height)
  c.restore()
 }
 export function soot(c,n,x,y,r,opacity){
@@ -116,7 +117,7 @@ function plume(v,s,a,q,units){
   const opacity=heat*cover(px+lean*.4,py-h*.42,w)*(center?1:.91)
   c.setTransform(j%2?-d:d,0,-d*lean/h,d,px*d,py*d)
   c.globalAlpha=opacity
-  c.drawImage(atlas,(f%8)*W+1,(f>>3)*H+1,W-2,H-2,-w*.5,-h*.866,w,h)
+  if(!thermalSheet(c,clock*(32+7*k)+47*k,w,h*1.21))c.drawImage(atlas,(f%8)*W+1,(f>>3)*H+1,W-2,H-2,-w*.5,-h*.866,w,h)
  }
  c.setTransform(d,0,0,d,0,0)
  if(slow||r<5)return
@@ -148,7 +149,7 @@ export function fires(v,s,obj,point,dt){
   const age=s.t-mark.t,big=mark.burn===2||mark.r>60,span=mark.out!=null?mark.out-mark.t:mark.burn===2?17:9
   if(age<.12||age>=span+5)continue
   const seed=.037*mark.x+.073*mark.y
-  const r=l.scale*(big?28+20*rand(seed):16+9*rand(seed))
+  const r=l.scale*(mark.bank?10:mark.tree?13:big?28+20*rand(seed):16+9*rand(seed))
   const [x,y]=l.screen(mark.x,mark.y,-p.z)
   if(x < -6*r||x>w+6*r||y < -4*r||y>h+9*r)continue
   active.push({x,y,r,age,span,seed,power:mark.burn?(mark.heat??1):0,steam:mark.steam,priority:r*ramp((span+5-age)/5)/(1+hypot(x-w/2,y-h/2)/w)})

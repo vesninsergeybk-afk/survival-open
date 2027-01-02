@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {create,wildfire,estuary,step,woodland,restore,snapshot,unit,damage,descent} from './dist/delta.mjs'
 import {sweep,firefront,weatherStep} from './dist/biosphere.mjs'
@@ -8,7 +9,10 @@ import {meet,decide,gate} from './dist/wings.mjs'
 
 const run=(s,n)=>{for(let j=0;j<n;j++){step(s);s.events.length=0}}
 const s=wildfire()
-assert.equal(woodland(s).length,13779)
+assert.equal(woodland(s).length,15813)
+// The original 13,779 trees keep their v11 order, height and position.
+assert.equal(createHash('sha256').update(JSON.stringify(woodland(s).slice(0,13779))).digest('hex'),'c215c7875b6e7516f15ebc2d418b70dbf89fe83db82c25f5b82014b6260e33cd')
+assert(woodland(s).slice(13779,14353).every(a=>a.y>=3645))
 assert.equal(woodland(s),woodland(create()))
 assert(woodland(s).slice(4431).every(a=>shore(a.x,a.y)>12))
 const start=s.wrecks[0]

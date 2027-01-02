@@ -1,0 +1,171 @@
+0.14.0
+d5323af6b5170839e4c8affec1467c183108ba505ea30d8122c6cb891e7dbaa4  Survivor-0.14.0.html
+
+----- suites14c -----
+balance.test.mjs ok
+campaign.test.mjs ok
+demolition.test.mjs ok
+encounters.test.mjs ok
+expedition.test.mjs ok
+frontier.test.mjs ok
+geology.test.mjs ok
+landfall.test.mjs ok
+mastery.test.mjs ok
+physics.test.mjs ok
+pilot.test.mjs ok
+southern.test.mjs ok
+squadron.test.mjs ok
+strait.test.mjs ok
+swarm-pass.test.mjs ok
+voyage.test.mjs ok
+watershed.test.mjs ok
+
+----- campaign.test.mjs -----
+229 Вычислитель 4622 104 2371 -334 11 true undefined 
+244 Носовой излучатель 363 104 -1836 -1958 0 true 1 
+245 Кормовой реактор 1484 104 -1770 -1920 0 true undefined Рельса · выполнено
+250 Вычислитель 1087 104 -2959 -2377 0 true undefined Рельса · выполнено
+Ground rail play Запустите стартовый стол 2 105 255
+rail won Уход с поверхности 452 seconds 132 kills 3 rescued
+rail Delta + orbit 700 seconds 1 transports
+jam 0 route 135 [ 2, 3, 2 ] 0 11 Пролетите через врата
+jam 1 kit 135 [ 2, 3, 2 ] 0 11 Пролетите через врата
+jam 2 won 135 [ 2, 3, 2 ] 0 13 Пролетите через врата
+rescue 0 route 135 [ 2, 3, 2 ] 0 11 Пролетите через врата
+rescue 1 kit 135 [ 2, 3, 2 ] 0 19 Пролетите через врата
+rescue 2 won 102 [ 2, 3, 2 ] 0 15 Пролетите через врата
+ghost 0 route 135 [ 2, 3, 2 ] 2 13 Пролетите через врата
+ghost 1 kit 135 [ 2, 3, 2 ] 2 15 Пролетите через врата
+ghost 2 won 135 [ 2, 3, 2 ] 2 13 Пролетите через врата
+254 Вычислитель 4622 92 2370 -333 11 true undefined 
+269 Носовой излучатель 363 92 -1836 -1958 0 true 1 
+271 Кормовой реактор 1575 92 -1685 -1872 0 true undefined Комета · выполнено
+281 Вычислитель 1219 92 -3148 -2173 15 false undefined Бросок Роя
+Ground swarm play Запустите стартовый стол 3 100 287
+rockets won Уход с поверхности 486 seconds 125 kills 3 rescued
+rockets Delta + orbit 749 seconds 2 transports
+jam 0 route 135 [ 2, 3, 2 ] 0 8 Пролетите через врата
+jam 1 kit 135 [ 2, 3, 2 ] 0 10 Пролетите через врата
+jam 2 won 135 [ 2, 3, 2 ] 0 11 Пролетите через врата
+rescue 0 route 135 [ 2, 3, 2 ] 0 8 Пролетите через врата
+rescue 1 kit 135 [ 2, 3, 2 ] 0 19 Пролетите через врата
+rescue 2 won 108 [ 2, 3, 2 ] 0 12 Пролетите через врата
+ghost 0 route 135 [ 2, 3, 2 ] 2 12 Пролетите через врата
+ghost 1 kit 135 [ 2, 3, 2 ] 2 14 Пролетите через врата
+ghost 2 won 135 [ 2, 3, 2 ] 2 11 Пролетите через врата
+
+----- physics.test.mjs -----
+{ peak: 19, felled: 15, charred: 17, splashes: 1 }
+Physics, save, rain, contacts and Iva route OK
+
+----- strait.test.mjs -----
+Cuts on opposing slopes open local notches, then a through pass
+Held cutter, resumed mid-cut, tower buried, loot once
+Scout reports, artillery, hangar reserve, eastern dodge
+Bank residue, oil parcels, deterministic replay 4499 -2395 5
+8 advanced trees, locks, swaps, exact refunds
+Guidance, retarget, swarm feed cap and tactical queue passed
+Four new cross-branch links, repair route and 3/3 strait reward passed
+Bounded stall credit, cooldown and expired swarm order passed
+Last displayed pair survives a slow frame, stale confirmation rejected
+
+----- watershed.test.mjs -----
+Coastal collapse, afloat 1076.6051740837408 3215.275846038221 talus 12 trees 5
+Observer jammed, terrain cancels tracking
+Tug and escort interruption passed
+
+----- squadron.test.mjs -----
+Same ship and course. Tick, HP lost, with pulse: 165 36 246
+Same ship and course. Tick, HP lost, with pulse: 270 129 246
+Same ship and course. Tick, HP lost, with pulse: 330 118 246
+Unopposed arrival. Observed ion needle fan roll loop
+Flight reassigned, reports independent of hidden ship, destroyed stations silent
+Shipyard to Battery. Distance at launch and after 3.5s: 2662 1756
+
+----- browser14 -----
+menu gap 640 25.03125
+menu gap 568 8.875
+menu gap 915 55.453125
+menu gap 1216 99.953125
+Strait Налёт · Дозор · Подойдите со стороны скалы
+stage 0 IV / ПРИЁМ
+Срыв захвата
+«Комета» сбивает прицел и прерывает подготовку выстрела у поражённых машин.
+Изучить за 4 спл. и 1 очк.
+stage 1 V / ВАРИАНТ А
+Магнитный след
+В течение 5 с ракеты охотятся за отмеченной целью, игнорируя её ловушки.
+Вне боя вариант можно сменить бесплатно.
+Изучить за 6 спл. и 1 очк.
+stage 3 VI / МАСТЕРСТВО
+Горячее ядро
+Если до взрыва у цели уже были подавлены системы, её соседи теряют связь и ПРО на 2 с.
+Изучить за 8 спл. и 1 очк.
+overflow 1216 [ [ 0, 0 ], [ 0, 0 ], [ 0, 0 ], [ 0, 4 ], [ 0, 0 ] ]
+overflow 844 [ [ 0, 0 ], [ 0, 0 ], [ 0, 1 ], [ 0, 4 ], [ 0, 0 ] ]
+overflow 640 [ [ 0, 0 ], [ 0, 0 ], [ 0, 3 ], [ 0, 4 ], [ 0, 0 ] ]
+installed { '0': [ 0, 2, 3 ] }
+archive РАЗЛОМ
+ЛИНИЯ НЕБА
+ВЫЖИВШИЙ
+НАЧАТЬ ВЫЛЕТ
+Пилот
+Дельта
+Космос
+Над р
+campaign Доберитесь до ремонтного дока
+loaded 26
+single file passed
+outpost start Срежьте склон или уничтожьте башню
+First shore Найдите вычислитель на крейсере
+8,1
+Коснитесь врага или нажмите «Атаковать»
+Излучатель · 399 м / Импульс + выстрел
+Отмена
+Серия
+Атаковать
+ИМПУЛЬС → РЕЛЬСА
+Цель ›
+quick fired
+swarm launched
+cards 18
+links, resizes passed
+overflow 1216 [ 0, 0, 0, 0, 0 ]
+overflow 844 [ 0, 0, 0, 0, 0 ]
+overflow 640 [ 0, 0, 0, 0, 0 ]
+raid Налёт · Кузня · Подойдите со стороны скалы
+drag fired
+small { x: 0, y: 0, width: 640, height: 304 }
+manual 7,5
+Проведите по врагам или выберите оружие
+Излучатель · 399 м / Импульс + выстрел
+Мест в серии · 2
+Импульс
+Комета
+Рельса
+Отмена
+Авто
+Назад
+Исполнить
+Цель ›
+manual command executed
+target contact executed { x: 582.28125, y: 261.046875, width: 50, height: 50 }
+drag fired
+renderer canvas3d
+keyboard cancel <button class="" type="button" id="tacticalMode" style="--s: 94.375%;" disabled=""> <b class="">Замедлить</b><small class="">через 0.8 с</small></button> /  []
+after <button class="" type="button" id="tacticalMode" style="--s: 94.375%;" disabled=""> <b class="">Замедлить</b><small class="">через 0.5 с</small></button> /  []
+saved suppression via keyboard without network
+
+----- wing14 -----
+gap 640 31.84375
+gap 844 41.9453125
+mission Перехватите связного · 1928 м до Батареи
+fired 9 с
+wing ok
+
+----- webgl14b -----
+renderer canvas3d
+keyboard cancel <button class="" type="button" id="tacticalMode" style="--s: 94.375%;" disabled=""> <b class="">Замедлить</b><small class="">через 0.9 с</small></button> /  []
+after <button class="" type="button" id="tacticalMode" style="--s: 94.375%;" disabled=""> <b class="">Замедлить</b><small class="">через 0.6 с</small></button> /  []
+saved suppression via keyboard without network
+final renderer canvas3d

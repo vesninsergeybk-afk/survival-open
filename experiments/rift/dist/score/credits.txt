@@ -1,0 +1,11 @@
+Выживший · Музыка орбитальных сцен
+Scott Buckley — Meanwhile (из оригинала 59–127 с) и Eyes in the Void (171–245 с).
+CC BY 4.0 International: https://creativecommons.org/licenses/by/4.0/
+Музыка: https://www.scottbuckley.com.au/
+Оригиналы уже входили в раннюю редакцию этого проекта (assets/audio/music):
+Meanwhile — https://www.scottbuckley.com.au/library/meanwhile/
+Eyes in the Void — https://www.scottbuckley.com.au/library/eyes-in-the-void/
+Адаптация 0.9.9: укороченные отрывки, перекрывающий переход 3 с для петли, выравнивание громкости, MP3.
+orbit-calm.mp3 — Meanwhile; orbit-boss.mp3 — Eyes in the Void.
+Исходные Git blob: 2f32cf81841dfddf5265e5a174e2b5edf1956471 / 42f42726f9418d0b2213edaef20d4d4b0366552f.
+Эта лицензия не распространяется автоматически на отдельную музыку Ивы, реплики или Ascent.

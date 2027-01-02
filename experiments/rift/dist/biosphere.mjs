@@ -30,6 +30,12 @@ function grid(trees){
  cells.set(trees,g)
  return g
 }
+export function appendTree(trees,a){
+ const g=grid(trees),k=key(floor(a.x/size),floor(a.y/size))
+ if(!g.has(k))g.set(k,[])
+ g.get(k).push(trees.length)
+ trees.push(a)
+}
 export function localTrees(trees,x,y,r,visit){
  const g=grid(trees)
  for(let i=floor((x-r)/size);i<=floor((x+r)/size);i++)
@@ -70,7 +76,8 @@ export function thicken(trees,rng,valid){
 export function fall(s,id,a,u,t,force=1){
  const fallen=s.felled??={}
  if(fallen[id]&&fallen[id].t<=t)return false
- fallen[id]={dir:u,t,duration:(.59+a.r*.008)/min(2,max(.85,force))}
+ if(!fallen[id])(s.toppling??=[]).push(id)
+ fallen[id]={dir:u,t,force,duration:(.59+a.r*.008)/min(2,max(.85,force))}
  return true
 }
 // Sweep the entire segment. A low wing can clip a canopy before ground contact.
@@ -136,7 +143,7 @@ export function firefront(s,shore,hurt,trees,damage){
    const score=d*(1-.5*cos(atan2(dy,dx)-wind))
    if(score<best){best=score;next=j}
   })
-  if(next<0||wet>.71||s.rain>.56||age<1.13||a.nextSpread>s.t||(a.depth||0)>=3||(a.children||0)>=(a.burn===2?3:1))continue
+  if(s.grass||next<0||wet>.71||s.rain>.56||age<1.13||a.nextSpread>s.t||(a.depth||0)>=3||(a.children||0)>=(a.burn===2?3:1))continue
   if(pending.length>=3)continue
   const b=trees[next]
   a.nextSpread=s.t+1.86-speed*.012

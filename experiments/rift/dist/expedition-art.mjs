@@ -87,8 +87,13 @@ export function expeditionArt(v,s,obj,point,beam,visible){
  if(m.orbit)space(v,s)
  g.save();g.translate(l.v*s.p.z*l.d/l.c,l.u*s.p.z*l.d/l.c)
  if(!m.orbit&&l.y< -2200){
-  if(l.y< -4200){g.fillStyle='#353632';g.fillRect(-8800,-12500,17600,12300)}
+  if(l.y< -5330){g.fillStyle='#353632';g.fillRect(-8800,-12500,17600,12300)}
   renderGround(v,s,[...m.stone,...engines,...(m.rubble||[])])
+  if(l.y> -5050)for(let i=0;i<228;i++){
+   const x=i*36-4100,y=pit.y+1841+137*sin(x*.008)+86*cos(i*91)+108*sin(i*1.15)
+   const a={x,y}
+   if(visible(a,77))obj('rock:'+i%5+':2',a,11+19*(1+sin(i*8.01)),2,i*.746,.32)
+  }
   obj('mast',rim,115)
   if(m.phase==='ferry'||m.phase==='railway'){
    for(let j=0;j<=60;j++){
@@ -129,6 +134,11 @@ export function expeditionArt(v,s,obj,point,beam,visible){
     return
    }
    obj('excavator:'+i+lod,a,k,floor)
+   for(let j=0;j<5;j++){
+    const w=j*1.257+u*.44,o={x:a.x+k*.82*cos(w),y:a.y+k*.82*sin(w)}
+    obj('foot:'+i+lod,o,k*.37,floor+31,w-PI/2)
+    if(j%2===0)obj('nozzle:0'+lod,o,k*.18,floor+63,-t*.81)
+   }
    obj('winch:'+i+lod,a,k*1.4,87,u)
    if(m.phase!=='machine'||m.n!==i||m.contact===0)obj('auger:'+i+lod,{x:a.x-1.51*k*sin(u),y:a.y+1.51*k*cos(u)},k*.47,77,-t*1.22,u*.14,i===2?.14:.88)
    if(i===2)obj('auger:2',a,125,133,t*.73)
@@ -159,18 +169,35 @@ export function expeditionArt(v,s,obj,point,beam,visible){
   c.save();c.translate(...point(o,o.z+age*83));c.rotate(o.a)
   c.globalAlpha=.46*(1-age);c.drawImage(art.plume,0,540,180,180,-r,-r,2*r,2*r);c.restore()
  }
- if(b&&visible(b,610)){
-  const rise=m.phase==='rise'?sat((e-2)/8):m.phase==='sink'?sat(1-e/6):1
-  const h=rise*92-54,u=b.dir||e*.25
-  const id=m.orbit?3:0
-  if(!m.orbit)disk(g,b.x,b.y,max(35,300*rise),'#120e0f9f')
-  if(rise>0){
-   obj('borer:'+id+lod,b,255*rise,h,u,0,m.phase==='sink'?e*.16:0)
-   obj('auger:'+id+lod,b,83*rise,h+121*rise,-t*.86)
+ if(b&&visible(b,820)){
+  const f=m.phase==='rise'?sat((e-1.6)/7.6):m.phase==='sink'?sat(1-e/5.7):1
+  const rise=f*f*(3-2*f),h=38-(1-rise)*455,u=b.dir??0,id=m.orbit?3:0
+  if(!m.orbit){
+   light(g,b.x,b.y,497,'#100d17',.96)
+   if(f<1)for(let k=0;k<8;k++){
+    const a=2.4*k,r=149+k*23,z={x:b.x+r*cos(a),y:b.y+r*sin(a),h:0,r:157,a}
+    smoke(v,z,e-.61*k,point)
+   }
+  }
+  if(m.orbit||rise>.05){
+   if(!m.orbit)for(let j=0;j<6;j++){
+    const w=u+j*PI/3,step=m.foot?.foot===j?sin(PI*sat((t-m.foot.start)/.8)):0
+    const l=334+step*44,off=cos(t*3+j)*8
+    const foot={x:b.x+l*cos(w),y:b.y+l*sin(w)}
+    const arm={x:b.x+224*cos(w),y:b.y+224*sin(w)}
+    const base=28+step*106+off-(1-rise)*388
+    light(g,foot.x+36,foot.y+37,149,'#0e1114',.89)
+    obj('foot:'+j+lod,foot,112,base,w-PI/2,step*.23,-.19)
+    obj('winch:'+j%3+lod,arm,146,h+56,w-PI/2,0,-.29+step*.42)
+    obj('nozzle:0'+lod,arm,56,h+105,w+t*.61)
+    if(rise>.9)light(c,...point(foot,base+49),46,'#ff630d',.54)
+   }
+   obj('borer:'+id+lod,b,255,h,u,0,m.phase==='sink'?e*.16:0)
+   obj('auger:'+id+lod,b,83,h+121,-t*.86)
    for(let j=0;j<3;j++){
     const w=u+j*T/3+PI/2
-    const a={x:b.x-sin(w)*246*rise,y:b.y+cos(w)*246*rise}
-    obj('auger:'+id+lod,a,61*rise,h+45,w+t*1.6,.41)
+    const a={x:b.x-sin(w)*246,y:b.y+cos(w)*246}
+    obj('auger:'+id+lod,a,61,h+45,w+t*1.6,.41)
    }
   }
  }

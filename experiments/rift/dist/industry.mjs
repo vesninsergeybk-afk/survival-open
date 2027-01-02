@@ -10,7 +10,57 @@ export function industrial(h,type,id,detail){
   })
   h.solid(loop(x,y,z),loop(X,Y,Z),c)
  }
- if(type==='conduit'||type==='scrap'){
+ if(type==='scarp'){
+  // Quantised profiles keep geometry reusable between different breaks.
+  const k=id%7,v=Math.floor(id/7),depth=.14*(v%10+1),height=.22*(Math.floor(v/10)+1)
+  const rim=[[-1,-.61],[-.7,-.94],[.17,-1],[.84,-.86],[1,-.31],[.92,.68],[.53,1],[-.46,.92],[-.96,.68]]
+  const levels=detail?6:4,tilt=.12*sin(k*2),peak=.97+.112*cos(k*8.6)
+  const loop=(t,lip)=>rim.map(([x,y],j)=>{
+   const u=1.09-.35*t+.11*sin(k*9+4*t+j*7.7)-lip
+   return [x*u+t*.18*sin(k),y*u*depth+.18*t*cos(k),height*(t*(peak+.052*cos(j*2.7+k))+tilt*x-.081*y)]
+  })
+  // One continuous shell. Shared loops need no caps between sediment layers.
+  function band(A,B,ref,col,cap=false){
+   const mat=detail?3:0
+   for(let j=0;j<A.length;j++){
+    const i=(j+1)%A.length
+    h.tri(A[j],A[i],B[i],ref,col,mat);h.tri(A[j],B[i],B[j],ref,col,mat)
+   }
+   if(cap){
+    const c=[0,1,2].map(j=>B.reduce((n,a)=>n+a[j],0)/B.length)
+    c[2]+=.08
+    for(let j=0;j<B.length;j++)h.tri(c,B[j],B[(j+1)%B.length],[c[0],c[1],0],col,mat)
+   }
+   return B
+  }
+  let previous=loop(-.14,0)
+  for(let j=0;j<levels;j++){
+   const a=j/levels,b=(j+1)/levels,ref=[0,0,height*(a+b)*.5]
+   if(j===1||detail&&j===levels-2)previous=band(previous,loop(a+.024,.003),[0,0,height*a],0xbf784c)
+   previous=band(previous,loop(b-.014,.045),ref,[0x4a4044,0x64565a,0x72594d,0x766663,0x52505b,0x8e6956,0x82736e,0x9a8673][Math.min(7,Math.floor(a*8)+k%2)],j===levels-1)
+  }
+  // Jointed outcrops conceal the segment boundaries.
+  for(let j=0;j<(detail?9:4);j++){
+   const a=j*2.4+k*5,x=.92*cos(a),y=.88*depth*sin(a),r=.21+.15*(1+sin(a*23))
+   const z=height*(.45+.32*cos(a*15)+.15*r)
+   const face=(t)=>(detail?rim:rim.filter((_,i)=>!(i%2))).map(([u,v],n)=>[x*(1-.35*t)+u*r*(1-.25*t),y*(1-.33*t)+v*r*depth,z*t*(1+.1*sin(n*3+k))])
+   const mid=detail?band(face(-.1),face(.69),[x*.9,y*.9,z*.31],0x554847):face(-.1)
+   band(mid,face(1),[x*.8,y*.8,z*.74],j%2?0x8c6f5f:0x736766,true)
+  }
+ }else if(type==='watcher'){
+  disc(-.24,.56,.59,ink);disc(.31,.53,.06,orange,1);disc(.37,.45,.22,iron)
+  for(const i of [-1,1]){
+   strut(.2*i,0,.2,.79*i,0,.43,.105,steel)
+   for(let j=-1;j<2;j++){
+    const x=i*(.82-.1*Math.abs(j)),y=j*.31
+    h.box(x,y,.39,.39,.29,.45,iron,0,-.12*i)
+    h.disc(x,y,.61,.135,.05,ink,0,8)
+    h.disc(x,y,.66,.068,.017,light,1,7)
+   }
+   for(let j=0;j<6;j++)h.box((j-2.5)*.11,.38*i,.48,.05,.22,.07,steel,0,.21*i)
+  }
+  disc(.58,.28,.16,ink);disc(.74,.16,.03,light,1)
+ }else if(type==='conduit'||type==='scrap'){
   for(let i of [-1,1])h.tube(i*.113,0,0,-1,1,.075,.075,iron,0,6)
   h.box(0,0,0,.088,2,.07,id?light:ink,id?1:0)
   for(let y of [-.7,.2])h.box(0,y,-.09,.45,.09,.19,ink)

@@ -7,10 +7,10 @@ export function startForm(h,t,mods){
  h.left=swarmDuration(mods)
 }
 export function enterForm(h,t){
- h.duration=h.left;h.born=t;h.mass=0;h.rig=false;h.stand=0;h.trace=[]
+ h.surge=null;h.duration=h.left;h.born=t;h.mass=0;h.rig=false;h.stand=0;h.trace=[]
 }
 export function closeForm(h,p,t){
- h.left=0;h.fold=t;h.cool=24;h.feast=null
+ h.left=0;h.surge=null;h.fold=t;h.cool=Math.max(9,16-h.mass*.13);h.feast=null
  p.inv=max(p.inv,.94)
 }
 export function feed(s,n){
@@ -25,8 +25,8 @@ export function field(s,i,dt,mods){
   if(h.trace.length>34)h.trace.shift()
  }
  h.squeeze=!!i.fire;h.feast=null;h.screen=mods.includes(1)&&h.mass>=3
- const range=(i.fire?97:151)+min(h.mass*1.35,69)+(mods.includes(2)?42:0)
- const bite=(i.fire?188:106)*(1+h.mass*.036)*(mods.includes(2)?1.55:1)*dt
+ const range=(h.surge?228:i.fire?129:168)+min(h.mass*1.35,69)+(mods.includes(2)?42:0)
+ const bite=(h.surge?288:i.fire?226:124)*(1+h.mass*.036)*(mods.includes(2)?1.55:1)*dt
  return {range,bite}
 }
 export const reformBonus=(s)=>({radius:159+s.hive.mass*2,damage:53+s.hive.mass*2})

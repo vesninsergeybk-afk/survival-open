@@ -111,6 +111,21 @@ void main(){
     if(depth<0.)discard;
    }
    vec3 surface=normalize(n+turn*vec3(wave*.14+crosscut*.12,detail*.2+wave*.21,0.));
+   // Each droplet creates an expanding, fading capillary wave. The phase
+   // lives on the lake, independent of the view matrix.
+   float rings=0.;
+   if(rain>.12){
+    vec2 g=P.xy*.047;
+    vec2 cell=floor(g);
+    float seed=hash(vec3(cell,41.));
+    vec2 dr=fract(g)-vec2(.31+seed*.38,.31+.38*hash(vec3(cell,9.)));
+    float age=fract(t*1.63+seed*12.);
+    float d=length(dr);
+    float mask=rain*step(seed,rain)*(1.-age)*smoothstep(.0,.11,age);
+    float x=(d-.295*age)*38.;
+    rings=mask*(1.-smoothstep(.1,1.29,abs(x)));
+    surface=normalize(surface+turn*vec3(dr/(d+.001)*rings*.18*clamp(x,-1.,1.),0.));
+   }
    vec3 eye=vec3(0.,0.,1.);
    vec3 ray=reflect(-eye,surface);
    float glancing=pow(1.-clamp(surface.z,0.,1.),3.);
@@ -137,7 +152,7 @@ void main(){
    float glints=pow(max(0.,dot(surface,normalize(halfV+vertical*.9))),58.);
    float fleck=smoothstep(.06,.49,detail+.56*crosscut+.54*swell);
    tint+=vec3(.91,.859,.66)*fleck*(.103+.95*glints)*(1.-.75*rain);
-   tint+=glitter+vec3(.62,.85,.82)*wash+skyState.y*vec3(.6,.81,1.);
+   tint+=vec3(.2,.37,.45)*rings+glitter+vec3(.62,.85,.82)*wash+skyState.y*vec3(.6,.81,1.);
    gl_FragColor=vec4(tint,1.);
    return;
  }
@@ -158,7 +173,11 @@ void main(){
    grit*=.87+.31*max(0.,dot(n,L));
    grit+=vec3(.063,.044,.026)*bed*slope;
    grit+=vec3(.72,.19,.029)*cut*crack*smoothstep(.61,.85,mass);
-   gl_FragColor=vec4(grit+skyState.y*.26,1.);
+   // Erosion stops gradually inside the real forest texture under the mesh.
+   float apron=P.y+5700.+74.*sin(.008*P.x)+42.*cos(.021*P.x)+104.*(shard-.5)+38.*(grain-.5);
+   float cover=1.-smoothstep(1530.,2090.,max(apron,abs(P.x)-233.));
+   if(cover<.002)discard;
+   gl_FragColor=vec4((grit+skyState.y*.26)*cover,cover);
    return;
  }
  vec3 base=C.rgb;
@@ -173,7 +192,26 @@ void main(){
  float bounce=max(0.,dot(n,mix(vec3(.56,.78,.11),vertical*.6-L*.7,delta)));
  vec3 halfSun=vec3(.96,.91,.77)*pow(max(0.,dot(n,halfV)),32.);
  vec3 col=base*(sky+sunColor*sun);
- if(C.w<.5){
+ if(C.w>6.4){
+   vec3 q=P*vec3(21.,21.,12.);
+   float grain=noise(q*3.1);
+   float erosion=noise(q*.47+.46*grain);
+   float oxide=smoothstep(.615,.96,erosion+.115*grain);
+   vec2 panel=q.xy*vec2(1.37,2.4)+q.z*vec2(.31,.6);
+   panel.x+=floor(panel.y)*.396;
+   vec2 cut=abs(fract(panel)-.5);
+   float inlay=smoothstep(.427,.495,max(cut.x,cut.y));
+   float grille=step(.73,hash(vec3(floor(panel),4.)))*smoothstep(.31,.45,cut.y)*step(.45,fract(9.*panel.x));
+   vec2 uv=fract(q.xy*vec2(.31,.63)+.11);
+   float rivet=1.-smoothstep(.007,.036,length(uv-vec2(.071,.077)));
+   float groove=1.-smoothstep(.005,.033,min(uv.x,uv.y));
+   float edge=smoothstep(.962,.991,max(uv.x,uv.y));
+   vec3 metal=mix(base,vec3(.39,.219,.12),oxide);
+   metal=mix(metal,vec3(.14,.226,.139),smoothstep(.62,.85,noise(q*.19)+.2*grain)*up);
+   float rough=.92+.24*grain-.16*inlay-.37*grille-.33*groove+.17*edge+.23*rivet;
+   col=metal*(sky+sunColor*sun+.162*bounce)*rough+halfSun*(.27+.38*wet)*(1.-oxide);
+   col+=vec3(.22,.38,.48)*rim*.51;
+ }else if(C.w<.5){
    // Weathered enamel. UVs are attached to the part, not the camera.
    vec3 Q=P*(max(max(abs(P.x),abs(P.y)),abs(P.z))<1.6?17.:1.);
    float grain=noise(Q*2.7);
@@ -335,6 +373,16 @@ function windTile(){
  for(let i=0;i<a.length;i++)a[i]=(seed=(1664525*seed+1013904223)>>>0)/2147483648-1
  return a
 }
+// Tiled stone grain in world coordinates. Bake the two noise octaves once.
+let stoneGrain
+function strataTile(wind){
+ const a=new Uint16Array(512*512)
+ for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+  const u=x+18*Math.sin(y*Math.PI/128),v=y+13*Math.cos(x*Math.PI/64)
+  a[x+(y<<9)]=241+77*windSample(wind,u/8,v/16)+41*windSample(wind,u*.5,v*.5)+21*wind[(x+257*y)&65535]
+ }
+ return a
+}
 function windSample(a,x,y){
  const i=Math.floor(x),j=Math.floor(y),k=(j&255)<<8,n=((j+1)&255)<<8
  const m=i&255,u=(i+1)&255,s=x-i,t=y-j
@@ -384,11 +432,17 @@ function software(canvas){
   end(){c.putImageData(img,0,0)},
   water({data:a,index:idx,alt,time,rock},l){
    wind??=windTile()
+   if(rock)stoneGrain??=strataTile(wind)
    const k=l.scale*dpr,ox=l.ox*dpr-.5,oy=l.oy*dpr-.5
    for(let i=0;i<a.length;i+=10){
     const dx=a[i]-l.x,dy=a[i+1]-l.y,h=a[i+2]-alt,D=dx*l.v+dy*l.u
-    a[i+3]=a[i]*.125+a[i+1]*.03+(rock?0:time*.88)
-    a[i+4]=a[i+1]*.39-a[i]*.047-(rock?0:time*2.1)
+    if(rock){
+     const y=a[i+1]+5700+74*sin(.008*a[i])+42*cos(.021*a[i])
+     const fade=min(1,max(0,(2090-max(y,abs(a[i])-233))/560))
+     a[i+5]=fade*fade*(3-2*fade)
+    }
+    a[i+3]=rock?a[i]*.97+a[i+1]*.24:a[i]*.125+a[i+1]*.03+time*.88
+    a[i+4]=rock?a[i+1]*1.17-a[i]*.18+h*.71:a[i+1]*.39-a[i]*.047-time*2.1
     a[i]=ox+k*(dx*l.u-dy*l.v);a[i+1]=oy+k*(D*l.c-h*l.d);a[i+2]=k*(D*l.d+h*l.c)
    }
    const detailed=k>.76,phaseU=time*.61,phaseV=time*5.61
@@ -407,6 +461,7 @@ function software(canvas){
     const bounded=lo>=3.5&&hi<=4.5
     if(bounded&&hi<3.9999)continue
     const wet=rock||bounded&&lo>4.0001
+    const soft=rock&&(a[j+5]<1||a[r+5]<1||a[s+5]<1)
     const z0=a[j+2],z1=a[r+2],z2=a[s+2]
     const u0=a[j+3],u1=a[r+3],u2=a[s+3],v0=a[j+4],v1=a[r+4],v2=a[s+4]
     const r0=a[j+6],r1=a[r+6],r2=a[s+6],g0=a[j+7],g1=a[r+7],g2=a[s+7],b0=a[j+8],b1=a[r+8],b2=a[s+8]
@@ -418,12 +473,14 @@ function software(canvas){
       if(f<-.00001||t<-.00001||o<-.00001||(!wet&&mask0*o+mask1*f+mask2*t<4))continue
       const d=z0*o+z1*f+z2*t
       if(d<depth[h0])continue
+      const coverage=soft?o*a[j+5]+f*a[r+5]+t*a[s+5]:1
+      if(coverage<.002)continue
       depth[h0]=d
       const base=o*r0+f*r1+t*r2
       let light=255,glow=0
       if(rock){
        const U=o*u0+f*u1+t*u2,V=o*v0+f*v1+t*v2
-       light=246+74*windSample(wind,U*.48,V*.21)+52*windSample(wind,U*2.18,V*1.6)
+       light=stoneGrain[(Math.floor(U)&511)|((Math.floor(V)&511)<<9)]
       }else if(detailed){
        const U=o*u0+f*u1+t*u2,V=o*v0+f*v1+t*v2
        const swell=windSample(wind,U,V),micro=windSample(wind,U*1.67+phaseU,V*1.85+phaseV+swell*.44)
@@ -434,7 +491,7 @@ function software(canvas){
       const red=min(255,light*base+glow)
       const green=min(255,light*(o*g0+f*g1+t*g2)+glow)
       const blue=min(255,light*(o*b0+f*b1+t*b2)+glow)
-      px[h0]=(red|0)|(green<<8)|(blue<<16)|0xff000000
+      px[h0]=(red|0)|(green<<8)|(blue<<16)|(soft?(255*min(1,coverage+.0001))<<24:0xff000000)
      }
     }
    }
@@ -456,7 +513,10 @@ function software(canvas){
     if(det<=.00001)continue
     const z0=z+k*tr(i,2),z1=z+k*tr(i+10,2)-z0,z2=z+k*tr(i+20,2)-z0
     const rgb=pixel(a,i,tr(i+3,0),tr(i+3,1),nz,tint,f,material,source)
-    const blend=(material===5||material===3)&&det>3
+    const blend=(material===5||material===3)&&det>3&&
+     (a[i+3]!==a[i+13]||a[i+3]!==a[i+23]||a[i+4]!==a[i+14]||a[i+4]!==a[i+24]||
+      a[i+5]!==a[i+15]||a[i+5]!==a[i+25]||a[i+6]!==a[i+16]||a[i+6]!==a[i+26]||
+      a[i+7]!==a[i+17]||a[i+7]!==a[i+27]||a[i+8]!==a[i+18]||a[i+8]!==a[i+28])
     let dr1,dg1,db1,dr2,dg2,db2
     if(blend){
      const b=pixel(a,i+10,tr(i+13,0),tr(i+13,1),tr(i+13,2),tint,f,material,source)
@@ -518,14 +578,17 @@ export class Renderer {
  light(x,y,r,col,power){
    if(this.lights.length<8)this.lights.push({x,y,r,col,power})
  }
- object(key,x,y,size,angle=0,roll=0,pitch=0,z=0,flash=0,tint=[1,1,1]){
+ object(key,x,y,size,angle=0,roll=0,pitch=0,z=0,flash=0,tint=[1,1,1],swarm=false){
   const l=this.lens,xyz=l.screen(x,y,z),k=size*l.scale
-  const r=typeof key==='string'?k*(/^(hero|ark|boss|dart|hunter|ram|gun|corsair)/.test(key)?52:1.73):Infinity
+  const r=typeof key==='string'?k*(key.startsWith('scarp:')?7:key.startsWith('fin:')?2.36:/^(hero|ark|boss|dart|hunter|ram|gun|corsair)/.test(key)?52:1.73):Infinity
   if(xyz[0]<-r||xyz[1]<-r||xyz[0]>l.w+r||xyz[1]>l.h+r)return
   for(const a of this.lights){
     const amt=1-((x-a.x)**2+(y-a.y)**2)/(a.r*a.r)
     if(amt>0)tint=tint.map((v,i)=>v+a.col[i]*amt*amt*a.power)
   }
+  // Keep the pilot visible over half-buried armour without changing aim or parallax.
+  if((swarm||typeof key==='string'&&key.startsWith('hero:'))&&
+     (x>-4110&&x<-860&&y> -3010&&y< -1120||y< -4700&&y> -7900))xyz[2]+=389*l.scale
   const rotation=l.matrix(angle,roll,pitch)
   this.engine.object(key,xyz,rotation,k,flash,tint)
   if(!this.lake||typeof key!=='string'||this.queue.length>=100||!l.day.near(x,y,z+l.day.alt,r/l.scale))return

@@ -313,6 +313,18 @@ export function phenomenon(v,s,obj,point,beam,dt){
  }
  if(h.stage==='battle'&&h.nest){
   const a=h.nest,u=point(a),col=a.open?gold:red
+  if(h.decoy?.until>t){
+   const b=h.decoy
+   obj('hero:-1:1:damaged',b,1.1,b.z,t*.5,0,0,.17,[.2,1.58,1.95])
+   light(c,...point(b),74,'#6aecff',.64)
+  }
+  if(a.ward)for(let j of [-1,1]){
+   const b={x:p.x+36*cos(t+j*1.57),y:p.y+36*sin(t+j*1.57),z:p.z}
+   obj('shard:2',b,9,p.z,t);light(c,...point(b),31,'#70fff4',.67)
+  }
+  for(const b of h.fly)if(b.frost>t)light(c,...point(b),29,'#80cbff',.66)
+  else if(b.kind===0&&b.scatterUntil>t&&h.voices?.includes(0))beam(a,b,'#92ffb569',1.4)
+
   const fold=sat((t-(a.openAt??(a.open?t-1:t)))*1.44),k=fold*fold*(3-2*fold)
   const pulse=.5+.5*sin(t*4.8)
   for(let j=0;j<9;j++){

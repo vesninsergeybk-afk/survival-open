@@ -33,13 +33,16 @@ export const peaks=[
  [3250,1106,90,81],[3109,1129,98,72],[2290,1643,146,184],
  [2461,1650,119,113],[2560,1746,83,59],[3146,2758,201,219],
  [2964,2891,99,79],[2879,2994,103,99],[1080,3380,111,157],
- [1224,3320,78,72]
+ [1224,3320,78,72],
+ [-3540,3830,222,228],[-1030,3900,206,194],[2100,3830,215,221],[-4150,-1450,218,191],
+ [5420,-2670,193,241],[5990,-130,252,238],[5370,2340,228,252],
+ [5230,-2840,118,155],[6090,-590,161,182],[5650,2830,129,160],[4890,2560,115,114],[5600,80,155,194],[6390,-2040,126,150]
 ]
-const {sin,cos,abs,min,sqrt}=Math
+const {sin,cos,abs,min,max,sqrt}=Math
 function oval(x,y){return sqrt(x*x+y*y)}
 // Negative on water. Leave the low frequency shape continuous along each
 // channel so all scales, including the tactical map, share a single contour.
-export function shore(x,y){
+export function shore(x,y,legacy=false){
  const bar=sin(.013*x+.009*y)*14+sin(.027*x-.017*y)*8+cos(.052*x+.043*y)*4
  let d=3700-x+128*sin(.0029*y)+80*sin(.009*y+.6)+30*cos(.019*y)
  if(x>2200){
@@ -59,5 +62,18 @@ export function shore(x,y){
   if(y>2290)d=min(d,oval((x-809)*.88,(y-2945+(x-809)*.17)*1.05)-415)
  }
  if(y>3000)d=min(d,3670-y+96*sin(.004*x)+50*sin(.0093*x-.8))
+ if(!legacy&&y>3000){
+   const cut=sin(x*.012+y*.006)*26+cos(x*.021-y*.014)*15
+   for(const cx of [-3400,-900,2220])d=max(d,603-oval((x-cx)*.82,(y-3810)*1.25)+cut)
+ }
+ if(!legacy&&x>4120){
+  const u=x-5490,v=y+2650,m=x-6080,n=y+130,a=x-5390,b=y-2380
+  const tide=sin(.009*x+.006*y)*51+cos(.015*x-.011*y)*28+sin(.004*x-.012*y)*58
+  const north=min(805-oval(u+v*.45,v*.7),oval(u+478,v-350)-288)
+  const mid=min(825-oval(m*.92,n*.78),oval(m-680,n-375)-275)
+  const south=min(799-oval(a*.84-b*.27,b*.96),oval(a+104,b+640)-221)
+  d=max(d,min(x-4270,max(north,mid,south,274-oval((x-6400)*.68,y+2020),162-oval(x-4930,y+1060),200-oval(x-6470,y-3160))+tide))
+ }
  return d+bar
 }
+

@@ -1,7 +1,8 @@
+import {bluff} from './strata.mjs'
 // Ecological dressing for the Delta. All coordinates, scatter and silhouettes
 // are stable across respawns. Elevation and shoreline come from the flight map.
 import {canopyTile} from './foliage.mjs'
-import {canopy,meadow,disturbance} from './grove.mjs'
+import {timber,canopy,meadow,disturbance} from './grove.mjs'
 import {peaks,shore} from './atlas.mjs'
 const {cos,sin,PI,floor,min,max,sqrt,hypot}=Math,T=2*PI
 function stream(seed){
@@ -12,81 +13,7 @@ const tint=(c,a)=>min(255,(c>>16)*a)<<16|min(255,(c>>8&255)*a)<<8|min(255,(c&255
 function region(x,y){return y<-1700&&x>-2090&&x<2030?3:x<-2070&&y<1450?2:x>1500?1:0}
 // Continuous fans have the same topology along each contour. Deposit softer
 // talus at the base, cut exposed strata through the middle and round the crest.
-function bluff(h,id){
- const [x,y,r,H]=peaks[id],height=H/r,area=region(x,y)
- const seed=stream(9783+id*8487),shift=seed()*T
- const [soil,moss,shale,cap]=[
- [0x52603c,0x697944,0x706d5e,0xb5ab91],
- [0x47604c,0x638d62,0x79878a,0xdedbc0],
- [0x825c40,0xb47c4c,0x99624a,0xe3aa6b],
- [0x42353b,0x77443c,0x605660,0xb09e9c]][area]
- const n=r>152?88:60,bands=r>152?27:18
- const tilt=.06+seed()*.24,az=seed()*T
- const rim=Array.from({length:n},(_,i)=>{
-  const a=T*(i+.22*seed())/n,u=a+shift
-  return {a,edge:1+.08*cos(u*5)+.058*sin(a*7-shift)+.046*sin(u*13)+seed()*.053,
-   fold:.49*cos(3*u)+.2*sin(7*a+shift)+.123*sin(u*16)+.09*cos(21*a)+.14*seed()}
- })
- const capPoint=[tilt*cos(az),tilt*sin(az),height]
- const layers=Array.from({length:bands+1},(_,j)=>{
-  const v=j/bands
-  return rim.map(({a,edge,fold})=>{
-   if(j===bands)return capPoint
-   const k=v*(1-v),u=a+.12*v*sin(4*a+shift)
-   const R=(1-v)*edge+.28*k*fold+.026*sin(23*v+.67*sin(a*3+shift))*sin(PI*v)
-   const strata=.09*sin(24*v+sin(a*3+shift))
-   const q=v*v*(3-2*v)+k*min(1,(1-v)*3.25)*(.55*fold+.21*sin(10*u+7*v)+strata+.115*(seed()-.5))
-   return [cos(u)*R+capPoint[0]*v,sin(u)*R+capPoint[1]*v,height*min(.995,max(0,q))]
-  })
- })
- // Average the area-weighted normals across adjacent triangles. Keep part of
- // the face normal at each vertex so a cliff edge survives the smoothing.
- const mesh=new Float32Array((bands*2-1)*n*30),ref=[]
- let cursor=0
- function emit(A,B,C){
-  const x=B[0]-A[0],y=B[1]-A[1],z=B[2]-A[2],u=C[0]-A[0],v=C[1]-A[1],w=C[2]-A[2]
-  const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u,k=1/(sqrt(nx*nx+ny*ny+nz*nz)||1)
-  // Paint per vertex after accumulating the shared normals. Snow and moss
-  // follow the slope across triangle boundaries.
-  for(const p of [A,B,C]){
-   if(!p.normal)p.normal=[0,0,0]
-   const m=p.normal
-   m[0]+=nx;m[1]+=ny;m[2]+=nz
-   ref.push(m)
-   mesh[cursor++]=p[0];mesh[cursor++]=p[1];mesh[cursor++]=p[2]
-   mesh[cursor++]=nx*k;mesh[cursor++]=ny*k;mesh[cursor++]=nz*k
-   cursor+=3;mesh[cursor++]=3
-  }
- }
- for(let j=0;j<bands;j++)for(let i=0;i<n;i++){
-  const k=(i+1)%n,A=layers[j][i],B=layers[j][k],C=layers[j+1][i],D=layers[j+1][k]
-  emit(A,B,C)
-  if(j<bands-1)emit(C,B,D)
- }
- for(let i=0;i<ref.length;i++){
-  const m=ref[i],u=i*10+3,k=6.9/(sqrt(m[0]*m[0]+m[1]*m[1]+m[2]*m[2])||1)
-  const x=mesh[u]+m[0]*k,y=mesh[u+1]+m[1]*k,z=mesh[u+2]+m[2]*k
-  const a=1/(sqrt(x*x+y*y+z*z)||1)
-  mesh[u]=x*a;mesh[u+1]=y*a;mesh[u+2]=z*a
-  const X=mesh[u-3],Y=mesh[u-2],Z=mesh[u-1]/height,steep=z*a
-  const ripple=.075*sin(X*12+sin(Y*14)+shift)+.047*cos(Y*24-X*13)+.03*sin(Y*54+X*31)
-  const ramp=t=>min(1,max(0,t))
-  const snow=H>163?ramp((Z-.71+ripple)*10)*ramp((steep-.19)*2.6):0
-  const cover=ramp((.36+ripple-Z)*6)*ramp((steep-.28)*2.8)
-  const ledge=sin(Z*29+X*4+Y*3+shift)
-  const bleaching=ramp((steep-.38)*1.32+.19*ledge+.27*Z)
-  const soilMix=ramp(1.34-Z*12)
-  const brightness=(.93+.056*ledge+.034*cos(X*27+Y*12)+.06*Z)
-  for(let k=0;k<3;k++){
-   const channel=c=>(c>>(16-k*8))&255
-   let c=channel(shale)*(1-bleaching)+channel(cap)*bleaching
-   c=c*(1-cover)+channel(moss)*cover
-   c=c*(1-soilMix)+channel(soil)*soilMix
-   mesh[u+3+k]=(c*(1-snow)+channel(0xe4ecf1)*snow)*brightness/255
-  }
- }
- h.data=mesh
-}
+
 // A split outcrop and its scatter of smaller, aligned stones.
 function outcrop(h,id){
  const seed=stream(7213+id*643),col=[0x7a7763,0x8c9283,0x885742,0x554955][id%4]
@@ -138,8 +65,10 @@ function marker(h,id){
  h.box(0,.68,-.042,.33,.91,.12,slate,0,.89)
  for(let j=0;j<4;j++)h.box(0,.32+j*.18,.074,.29,.11,.038,j===1?ivory:steel)
 }
-export function buildBiome(h,type,id){
- if(type==='bluff')bluff(h,id)
+export function buildBiome(h,type,id,level){
+ if(type==='bluff')bluff(h,id,level||0)
+ else if(type==='slab')slab(h,id)
+ else if(type==='wood')timber(h,id)
  else if(type==='canopy')canopy(h,id)
  else if(type==='skerry')outcrop(h,id)
  else if(type==='sedge')fan(h,id)
@@ -195,6 +124,12 @@ function onScreen(v,o,margin){
 export function drawTree(v,s,obj,a,j,f=0,fallAngle=a.a){
  const r=a.r,z=v.lens.scale,g=v.sky
  if(!onScreen(v,a,r*z*1.65))return
+ const rest=s.felled?.[j]
+ if(rest?.broken){
+  shade(g,a.x,a.y,r*.34,r*.19,.68)
+  obj('wood:'+(j%5+5),a,r,0,fallAngle)
+  return
+ }
  const patch=sin(a.x*.008+a.y*.003)+.7*cos(a.y*.014-a.x*.003)
  const area=region(a.x,a.y)
  const broad=patch>.34||area===1&&patch>-.6
@@ -213,7 +148,7 @@ export function drawTree(v,s,obj,a,j,f=0,fallAngle=a.a){
  // preserving the tree's initial yaw. No last-minute turn around the roots.
  let dx=.49,dy=.62,bank=0,pitch=0
  if(f){
-  const turn=f*1.52,height=cos(turn),tilt=sin(turn),d=a.a-fallAngle
+  const turn=f*(rest?.turn??1.52),height=cos(turn),tilt=sin(turn),d=a.a-fallAngle
   dx=dx*height+cos(fallAngle)*tilt*.64
   dy=dy*height+sin(fallAngle)*tilt*.64
   bank=Math.asin(tilt*cos(d));pitch=Math.atan2(tilt*sin(d),height)
@@ -236,19 +171,26 @@ export function drawTree(v,s,obj,a,j,f=0,fallAngle=a.a){
  const tone=scorch&&!burnt?[1-.49*scorch,1-.94*scorch,1-.97*scorch]:f&&!burnt?[.91,.73,.68]:area===3?[.89,.63,.61]:area===2?[1.32,.82,.62]:area===1?[.82,1,1.15]:undefined
  const level=burnt?24:far?16:near?8:0
  if(f){
-  const q=size*f
-  g.save();g.translate(a.x,a.y);g.rotate(fallAngle)
-  g.fillStyle='#141d13a3';g.fillRect(0,-r*.09,q,r*.21)
-  g.fillStyle='#a5754b';g.fillRect(0,-r*.05,q*.87,r*.1);g.restore()
-  if(!v.reduce&&f<1){
-   g.fillStyle=burnt?'#594335':'#9caa4a'
-   for(let n=0;n<9;n++){
-    const u=n*2.4+j,d=q*(.45+.2*(n%4))
-    g.fillRect(a.x+d*cos(u)+q*cos(fallAngle),a.y+d*sin(u)+q*sin(fallAngle),2,3)
+  const q=size*sin(f*(rest?.turn??1.52))
+  if(!rest?.wet){
+   g.save();g.translate(a.x,a.y);g.rotate(fallAngle)
+   shade(g,q*.42,r*.04,q*.54,r*.125,.85)
+   g.restore()
+  }
+  if(!v.reduce&&f<1&&f>.3){
+   g.save()
+   const time=min(1,(f-.3)/.7)
+   g.globalAlpha=sin(PI*time)
+   for(let n=0;n<11;n++){
+    const u=n*2.4+j,d=q*(.16+.12*(n%4))*time
+    const x=a.x+d*cos(u)+q*cos(fallAngle)+time*s.windX*.19,y=a.y+d*sin(u)+q*sin(fallAngle)+time*s.windY*.19
+    g.fillStyle=burnt?'#594335':n%2?'#b3b653':'#749440'
+    g.beginPath();g.ellipse(x,y,1+r*.035,.8,u+time*5,0,T);g.fill()
    }
+   g.restore()
   }
  }
- obj('canopy:'+(leaf+level),a,size,f*r*(burnt?.052:.17),a.a,bank,pitch,0,tone)
+ obj('canopy:'+(leaf+level),a,size,f*r*(rest?.wet?.032:burnt?.052:.083),a.a,bank,pitch,0,tone)
 }
 
 // Broken runs of the old maglev line. The overgrown path between the wreck
@@ -326,7 +268,7 @@ export function decorate(v,s,obj,inView){
  const l=v.lens,g=v.sky,z=l.scale
  v.groundHeight=s.p.z
  for(let i=0;i<peaks.length;i++){
-  if(i===0&&s.broken)continue
+  if(i===0&&s.broken||s.terrain?.[i]?.gone)continue
   const [x,y,r,height]=peaks[i]
   if(!inView({x,y},r*3))continue
   shade(g,x+.44*height,y+.33*height,r*1.51,r*1.45,.84)
@@ -355,4 +297,21 @@ export function decorate(v,s,obj,inView){
    }
   }
  }
+}
+
+// Fracture planes retain sharp normals. The mineral band is part of the
+// slab and rotates with it as the rock rolls off the escarpment.
+function slab(h,id){
+ const rng=stream(8917+id*173),N=7+id%4,th=.39+.36*rng()
+ const rim=Array.from({length:N},(_,i)=>{
+  const a=(i+.32*rng())*T/N
+  return [cos(a)*(.79+.26*rng()),sin(a)*(.59+.33*rng()),.16*rng()-.06]
+ })
+ const plane=(z,w,dx)=>rim.map(([x,y,a])=>[x*w+dx,y*w,th*(z+a+.22*x-.14*y)])
+ const n=plane(-.7,.74,.08),m=plane(-.13,1,0),b=plane(-.045,1.015,-.015)
+ const top=plane(.74,.67,-.13)
+ h.solid(n,m,id%2?0x544238:0x5d554b,3)
+ h.solid(m,b,id%2?0xb79471:0x928779,3)
+ h.solid(b,top,id%3?0x977659:0x75635c,3)
+ for(let k=0;k<N;k++)h.tri(top[k],top[(k+1)%N],[-.05,.05,th*.89],[0,0,0],k%2?0xa38d76:0x987e65,3)
 }

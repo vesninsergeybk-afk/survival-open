@@ -1,10 +1,10 @@
+import {texture} from './textures.mjs'
 import {light,art,line,disk} from './view.mjs'
 import {shore} from './atlas.mjs'
 const {min,max,cos,sin,PI,hypot,floor,abs,exp}=Math
 const TAU=2*PI,sat=u=>min(1,max(0,u)),fract=x=>x-floor(x),noise=i=>fract(sin(i*315.344+64)*3569.6)
 const atlas=new Image()
-atlas.src='art/weather.webp'
-export const painted=atlas.decode().then(()=>true,()=>false)
+export const painted=texture(atlas,'art/weather.webp').then(()=>true,()=>false)
 function puff(c,n,x,y,r,alpha,turn=0,ratio=1){
  if(r<.1||alpha<.003)return
  c.save();c.globalAlpha=sat(alpha);c.translate(x,y);c.rotate(turn)

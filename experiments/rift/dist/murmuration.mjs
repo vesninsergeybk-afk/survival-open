@@ -74,7 +74,7 @@ export function host(v,s,obj,point){
 }
 export function murmuration(v,s,obj,point,dt){
  const c=v.c,h=s.hive,p=s.p,t=s.t,z=v.lens.scale
- const live=h.left>0,ramp=live?sat((t-h.born)/.75):1-sat((t-h.fold)/.69)
+ const live=h.left>0,rush=live?h.surge:null,ramp=rush?1:live?sat((t-h.born)/.62):1-sat((t-h.fold)/.69)
  if(!live&&!(ramp>0)){v.cloud=null;return}
  const k=ramp*ramp*(3-2*ramp),f=h.feast,scope=h.squeeze?.65:1
  const cap=v.eco?332:816,base=v.eco?146:342
@@ -88,7 +88,10 @@ export function murmuration(v,s,obj,point,dt){
  const energy=(live?sat((.85-(t-h.born))/.85):ramp)
  if(energy>.05){
   light(c,X,Y,105*energy,'#a6ffed',energy*.63)
-  ring(c,X,Y,92*(1-energy)+4,'#a0ffdf7b',1.8/z)
+  for(let j=0;j<9;j++){
+   const a=j*2.39+energy*.67,r=26+(1-energy)*(63+22*sin(j))
+   line(c,X+cos(a)*r,Y+sin(a)*r*.72,X+cos(a)*(r+18),Y+sin(a)*(r+18)*.72,'#b4ffed90',1.65/z)
+  }
  }
  const ds=min(.061,max(.002,dt))
  const tail=h.trace,age=min(1,(t-(tail.at(-1)?.t??t))/.05)
@@ -110,7 +113,15 @@ export function murmuration(v,s,obj,point,dt){
   let tx=mix(head.x,end.x,l)+along*cos(ahead)-across*sin(ahead)
   let ty=mix(head.y,end.y,l)+along*sin(ahead)+across*cos(ahead)
   let tz=p.z+span*.71*sin(phase)+size*.102*cos(a)
-  if(f&&j%6!==0){
+  if(rush){
+   const angle=rush.dir,dist=83-u*370,twist=wing*T/3+u*5.4+t*6.4
+   const spread=(19+92*sin(PI*u))*(.4+.74*b)
+   const side=spread*cos(twist)+12*sin(a)
+   tx=p.x+dist*cos(angle)-side*sin(angle)
+   ty=p.y+dist*sin(angle)+side*cos(angle)
+   tz=p.z+spread*.65*sin(twist)
+   q.x=tx;q.y=ty;q.z=tz;q.vx=cos(angle)*775;q.vy=sin(angle)*775
+  }else if(f&&j%6!==0){
    const w=(f.r+10+size*.23)*(.56+.78*b),r=t*(4.93+u)+j*2.4
    tx=f.x+cos(r)*w;ty=f.y+sin(r)*w;tz=f.z+sin(r*2+u*6)*w*.73
   }
@@ -121,10 +132,10 @@ export function murmuration(v,s,obj,point,dt){
    q[vel]+=((target-q[axis])*13-q[vel]+align)*drag
    q[axis]+=q[vel]*ds
   }
-  const x=mix(x0,q.x,k),y=mix(y0,q.y,k),height=mix(z0,q.z,k),gem=j%11===2
+  const x=rush?tx:mix(x0,q.x,k),y=rush?ty:mix(y0,q.y,k),height=rush?tz:mix(z0,q.z,k),gem=j%11===2
   const [ex,ey]=point({x,y},height)
   const r=(2.7+2.6*b)*(gem?1.39:1)*max(1,.77/z)*(.56+.44*k)
-  swarm.body(x,y,height,r,atan2(q.vy,q.vx),.61*sin(a),.26*cos(j+t*15),false,gem)
+  swarm.body(x,y,height,r*(rush?1.31:1),atan2(q.vy,q.vx),.61*sin(a),.26*cos(j+t*15),false,gem)
   if(j%4===0){
    const su=point({x:x-.024*k*q.vx,y:y-.024*k*q.vy},height-.024*k*q.vz)
    line(c,ex,ey,...su,gem?'#ffc061be':'#77fdff58',1.18/z)
